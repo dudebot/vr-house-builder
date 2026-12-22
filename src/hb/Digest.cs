@@ -38,7 +38,15 @@ public static class Digest
         }
         // a run of edits, good and bad, from a fixed pseudo-random sequence
         uint seed = 12345; int Rnd(int m) { seed = seed * 1103515245 + 12345; return (int)((seed >> 16) % (uint)m); }
-        var undo = HBEdit.NewBatch(HBEdit.MAX_OPS); int ok = 0;
+        var undo = HBEdit.NewBatch(HBEdit.MAX_OPS); int ok = 0; var xy0 = new int[2];
+        var tl = new List<int>(); var al = new double[1];
+        for (int k = 0; k < 300; k++)
+        {
+            int o = HBStore.At(Rnd(HBStore.Count(t))), lv = t[o + 1] == HBSchema.K_LEVEL ? t[o] : t[o + 2]; double px = Rnd(14000) - 1000, py = Rnd(10000) - 1000;
+            HBTools.SnapPoint(t, lv, px, py, 300, xy0); tl.AddRange(xy0); HBTools.SnapWallEnd(t, lv, xy0[0], xy0[1], px + Rnd(3000), py + Rnd(3000), 300, xy0); tl.AddRange(xy0);
+            int w = HBTools.NearestWall(t, lv, px, py, 2000, al); tl.Add(w); if (w >= 0) { tl.Add(HBTools.FitOpening(t, w, al[0], 813)); var ops = HBEdit.NewBatch(60); HBTools.MoveWall(t, ops, t[w], 100 * (Rnd(5) - 2), 100 * (Rnd(5) - 2)); tl.Add(ops[0] == 0 ? -1 : HBEdit.Apply(t, ops, undo)); }
+        }
+        P("tools", tl.ToArray(), tl.Count);
         for (int k = 0; k < 400 && HBStore.Count(t) > 3; k++)
         {
             int o = HBStore.At(Rnd(HBStore.Count(t))); var ops = HBEdit.NewBatch(40);

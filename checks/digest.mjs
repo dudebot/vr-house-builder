@@ -29,6 +29,14 @@ for (let i = 0; i < t[0]; i++) {
 }
 let seed = 12345; const Rnd = m => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 16) % m; };
 const undo = HBEdit.NewBatch(HBEdit.MAX_OPS); let ok = 0;
+const tl = [], al = new Float64Array(1), xy0 = new Int32Array(2), { HBTools } = K;
+for (let k = 0; k < 300; k++) {
+  const o = HBStore.At(Rnd(t[0])), lv = t[o + 1] === S.K_LEVEL ? t[o] : t[o + 2], px = Rnd(14000) - 1000, py = Rnd(10000) - 1000;
+  HBTools.SnapPoint(t, lv, px, py, 300, xy0); tl.push(...xy0); HBTools.SnapWallEnd(t, lv, xy0[0], xy0[1], px + Rnd(3000), py + Rnd(3000), 300, xy0); tl.push(...xy0);
+  const w = HBTools.NearestWall(t, lv, px, py, 2000, al); tl.push(w);
+  if (w >= 0) { tl.push(HBTools.FitOpening(t, w, al[0], 813)); const ops = HBEdit.NewBatch(60); HBTools.MoveWall(t, ops, t[w], 100 * (Rnd(5) - 2), 100 * (Rnd(5) - 2)); tl.push(ops[0] === 0 ? -1 : HBEdit.Apply(t, ops, undo)); }
+}
+P('tools', new Int32Array(tl));
 for (let k = 0; k < 400 && t[0] > 3; k++) {
   const o = HBStore.At(Rnd(t[0])), ops = HBEdit.NewBatch(40);
   if (Rnd(12) === 0) HBEdit.AddDelete(ops, t, t[o]);

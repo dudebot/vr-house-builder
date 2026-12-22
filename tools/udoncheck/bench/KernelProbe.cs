@@ -35,5 +35,16 @@ public class KernelProbe : UdonSharpBehaviour
     public void DoBegin() { HBFlow.Begin(table, level, m, phi); }
     public void DoStep() { phase = HBFlow.Step(table, m, f, cls, right, up, fix, pull, phi, speed, list, budget); }
     public void DoSnap() { int[] p = new int[2]; HBGrid.SnapEnd(1, 500, 0, 0, 1700.0, 2900.0, p); code = p[0]; count = p[1]; }
+    public void DoTools()
+    {
+        int[] xy = new int[2]; double[] s = new double[1];
+        HBTools.SnapPoint(table, level, budget, count, 300, xy); list[0] = xy[0]; list[1] = xy[1];
+        HBTools.SnapWallEnd(table, level, xy[0], xy[1], budget + 1234, count - 777, 300, xy); list[2] = xy[0]; list[3] = xy[1];
+        int w = HBTools.NearestWall(table, level, budget, count, 3000, s);
+        list[4] = w; if (w < 0) return;
+        list[5] = HBTools.FitOpening(table, w, s[0], 813);
+        ops = HBEdit.NewBatch(40); HBTools.MoveWall(table, ops, table[w], 100, -100);
+        code = ops[0] > 0 ? HBEdit.Apply(table, ops, undo) : -1;
+    }
     public void DoAccept() { int[] r = new int[1]; bytes = HBSync.Accept(table, packed, null, r); code = r[0]; }
 }

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>House builder preview</title>
+<style>
+:root{--ink:#1f2a33;--dim:#5b6a75;--panel:#ffffffee;--line:#d5dde2;--on:#0b6e75;--bg:#dfe8ec}
+*{box-sizing:border-box}body{margin:0;font:14px/1.4 system-ui,sans-serif;color:var(--ink);background:var(--bg);overflow:hidden}
+canvas{display:block;touch-action:none}
+.panel{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+#left{left:12px;top:12px;width:178px;max-height:calc(100vh - 24px);overflow:auto}
+#right{right:12px;top:12px;width:290px;max-height:calc(100vh - 24px);overflow:auto}
+h1{font-size:15px;margin:0 0 8px}h2{font-size:12px;margin:12px 0 5px;color:var(--dim);font-weight:600}
+button,select{font:inherit;color:inherit;border:1px solid var(--line);background:#fff;border-radius:7px;padding:5px 9px;cursor:pointer}
+button[aria-pressed=true]{background:var(--on);border-color:var(--on);color:#fff}button:focus-visible,select:focus-visible{outline:2px solid var(--on);outline-offset:1px}
+.tools{display:grid;gap:4px}.tools button{text-align:left}.row{display:flex;gap:4px;flex-wrap:wrap}.row>*{flex:1}
+select{width:100%;margin-top:4px}ul{margin:4px 0;padding-left:17px}li{margin:2px 0}
+.key{display:flex;align-items:center;gap:7px;margin:2px 0}.key i{width:14px;height:14px;border-radius:3px;flex:none}
+#say{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;background:#1f2a33ee;color:#fff;padding:7px 14px;border-radius:8px;max-width:60vw;text-align:center}
+details{margin-top:8px}summary{cursor:pointer;color:var(--on)}p{margin:6px 0}.good{color:#1d7a46}.poor{color:#a4481c}.small{font-size:12px;color:var(--dim)}
+</style></head><body>
+<div id="left" class="panel"><h1>House builder</h1>
+<div class="tools" id="tools"></div>
+<div id="options"></div>
+<h2>Show</h2><div class="tools" id="shows"></div>
+<h2>Level</h2><div class="row" id="levels"></div>
+<h2>View</h2><div class="row"><button id="v3d">3D</button><button id="vtop">Plan</button></div>
+<h2>Edit</h2><div class="row"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+<h2>Grid</h2><select id="grid" aria-label="Grid"><option value="0,100">Square, 100 mm</option><option value="0,500">Square, 500 mm</option><option value="0,1000">Square, 1 m</option><option value="1,500">Hex, 500 mm</option><option value="1,1000">Hex, 1 m</option></select>
+<h2>House</h2><div class="row"><button id="open">Open</button><button id="save">Save</button></div>
+<select id="sample" aria-label="Samples"><option value="">Load a sample</option></select><input id="file" type="file" accept=".json" hidden>
+</div>
+<div id="right" class="panel"><h1>Flow on this level</h1><div id="legend"></div><div id="flowText"></div>
+<h2>Commanding position (tradition)</h2><div id="command"></div>
+<h2>Worth a look</h2><div id="advice"></div>
+<details><summary>What is tradition, what is simulated</summary>
+<p><b>Tradition.</b> Feng shui pictures <i>chi</i> coming in at the front door. It should wander through every room, not shoot straight out of a window or back door, and not go stale in corners. A bed, desk or stove is best placed where you see the door, are not in line with it, and have a solid wall behind you.</p>
+<p><b>Simulation.</b> The page treats the floor plan like a shallow pool: something enters at the front door and drains at windows, back doors and stairs. Walls stop it, furniture slows it. The colours are how fast it moves in each spot. All doors count as open.</p>
+<p><b>What it is not.</b> A teaching aid, not airflow engineering. It says nothing about draughts, heating or ventilation.</p></details>
+<p class="small" id="stats"></p></div>
+<div id="say" role="status"></div>
+<script type="module">/*BUNDLE*/</script></body></html>

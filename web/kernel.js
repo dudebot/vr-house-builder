@@ -1106,8 +1106,12 @@ export const HBFrame = {
       n = HBFrame.Emit(m, n, k, 6, (x + w | 0), 38, (head - 38 | 0), 0, 38, depth, id, 1);
       if ((hd >= 10)) n = HBFrame.Emit(m, n, k, 7, (x - 38 | 0), head, (w + 76 | 0), 1, hd, depth, id, ((depth > 100) ? 3 : 2));
       let above = (head + hd | 0);
-      let plate = ((under - above | 0) >= 78);
+      let plate = ((under - above | 0) >= 151);
       if (plate) {
+        n = HBFrame.Emit(m, n, k, 11, (x - 38 | 0), above, (w + 76 | 0), 1, 38, depth, id, 1);
+        above = (above + 38 | 0);
+      }
+      else while (((under - above | 0) >= 38)) {
         n = HBFrame.Emit(m, n, k, 11, (x - 38 | 0), above, (w + 76 | 0), 1, 38, depth, id, 1);
         above = (above + 38 | 0);
       }
@@ -1123,9 +1127,17 @@ export const HBFrame = {
       }
     }
     for (let s = HBFrame.Layout(start, start); ((s + 38 | 0) <= stop); s = (s + 406 | 0)) {
-      if (!HBFrame.Free(taken, used, s, (s + 38 | 0))) continue;
-      n = HBFrame.Emit(m, n, HBFrame.PanelAt(info, (s + 19 | 0)), 3, s, 38, stud, 0, 38, depth, 0, 1);
-      used = HBFrame.Take(taken, used, s, (s + 38 | 0));
+      let at = s;
+      for (let i = 0; (i < used); i++) {
+        let a = taken[Math.imul(i, 2)], b = taken[(Math.imul(i, 2) + 1 | 0)];
+        if (((s >= b) || (a >= (s + 38 | 0)))) continue;
+        if ((s < a)) at = (a - 38 | 0);
+        else if (((s + 38 | 0) > b)) at = b;
+        if ((at !== s)) break;
+      }
+      if ((((at < start) || ((at + 38 | 0) > stop)) || !HBFrame.Free(taken, used, at, (at + 38 | 0)))) continue;
+      n = HBFrame.Emit(m, n, HBFrame.PanelAt(info, (at + 19 | 0)), 3, at, 38, stud, 0, 38, depth, 0, 1);
+      used = HBFrame.Take(taken, used, at, (at + 38 | 0));
     }
     return HBFrame.Backers(t, o, m, n, info, taken, used, stud, depth);
   },
@@ -2343,5 +2355,118 @@ export const HBSync = {
     let b = t[5];
     if (HBSync.Newer(seen, b)) b = seen;
     t[5] = (((b + 1 | 0)) & 65535);
+  },
+};
+
+export const HBTools = {
+  SnapPoint(t, level, x, y, reach, xy) {
+    let best = (reach * reach);
+    let found = false;
+    let end = HBStore.At(t[0]);
+    for (let w = 8; (w < end); w = (w + 12 | 0)) {
+      if (((t[(w + 1 | 0)] !== 2) || (t[(w + 2 | 0)] !== level))) continue;
+      for (let e = 0; (e < 2); e++) {
+        let px = t[(w + (((e === 0) ? 3 : 5)) | 0)], py = t[(w + (((e === 0) ? 4 : 6)) | 0)];
+        let dx = (px - x), dy = (py - y), d = ((dx * dx) + (dy * dy));
+        if ((d < best)) {
+          best = d;
+          xy[0] = px;
+          xy[1] = py;
+          found = true;
+        }
+      }
+    }
+    if (!found) HBGrid.Snap(t[3], t[4], x, y, xy);
+  },
+  SnapWallEnd(t, level, x0, y0, x, y, reach, xy) {
+    HBTools.SnapPoint(t, level, x, y, reach, xy);
+    let dx = (xy[0] - x), dy = (xy[1] - y);
+    let onEnd = false;
+    let end = HBStore.At(t[0]);
+    if ((((dx * dx) + (dy * dy)) <= (reach * reach))) for (let w = 8; ((w < end) && !onEnd); w = (w + 12 | 0)) if ((((t[(w + 1 | 0)] === 2) && (t[(w + 2 | 0)] === level)) && (((((t[(w + 3 | 0)] === xy[0]) && (t[(w + 4 | 0)] === xy[1]))) || (((t[(w + 5 | 0)] === xy[0]) && (t[(w + 6 | 0)] === xy[1]))))))) onEnd = true;
+    if ((onEnd && (((xy[0] !== x0) || (xy[1] !== y0))))) return;
+    let grid = t[3], size = t[4];
+    let on = new Int32Array(2);
+    HBGrid.Snap(grid, size, x0, y0, on);
+    if (((on[0] === x0) && (on[1] === y0))) {
+      HBGrid.SnapEnd(grid, size, x0, y0, x, y, xy);
+      return;
+    }
+    HBGrid.SnapEnd(grid, size, 0, 0, (x - x0), (y - y0), xy);
+    xy[0] = (xy[0] + x0 | 0);
+    xy[1] = (xy[1] + y0 | 0);
+  },
+  NearestWall(t, level, x, y, reach, along) {
+    let best = (-1);
+    let s = new Float64Array(1);
+    let end = HBStore.At(t[0]);
+    for (let w = 8; (w < end); w = (w + 12 | 0)) {
+      if (((t[(w + 1 | 0)] !== 2) || (t[(w + 2 | 0)] !== level))) continue;
+      let d = HBRules.WallDistance(t, w, x, y, s);
+      if ((d < reach)) {
+        reach = d;
+        best = w;
+        along[0] = s[0];
+      }
+    }
+    return best;
+  },
+  OpeningSize(type, which) {
+    if ((type === 3)) return ((which === 0) ? 1200 : ((which === 1) ? 1200 : 900));
+    if ((type === 4)) return ((which === 0) ? 1500 : ((which === 1) ? 2130 : 0));
+    return ((which === 0) ? (((type === 0) ? 813 : 915)) : ((which === 1) ? 2080 : 0));
+  },
+  FitOpening(t, w, along, width) {
+    let MARGIN = 115;
+    let len = (Math.trunc(Math.floor(HBStore.WallLength(t, w))) | 0);
+    if ((len < (width + 230 | 0))) return (-1);
+    let at = Math.imul(HBGrid.Round((((along - (width * 0.5))) / 50)), 50);
+    at = Math.max(115, Math.min(((len - width | 0) - 115 | 0), at));
+    let ops = new Int32Array(32);
+    let n = HBGeom.WallOpenings(t, t[w], ops);
+    for (let i = 0; (i < n); i++) {
+      let a = t[(ops[i] + 4 | 0)], b = (a + t[(ops[i] + 5 | 0)] | 0);
+      if (((at < (b + 76 | 0)) && ((a - 76 | 0) < (at + width | 0)))) return (-1);
+    }
+    return at;
+  },
+  OnWall(t, w, x, y, s) {
+    return (HBRules.WallDistance(t, w, x, y, s) < 2);
+  },
+  MoveWall(t, ops, id, dx, dy) {
+    let o = HBStore.Find(t, id);
+    if (((o < 0) || (((dx === 0) && (dy === 0))))) return;
+    let end = HBStore.At(t[0]), level = t[(o + 2 | 0)];
+    let s = new Float64Array(1);
+    for (let w = 8; (w < end); w = (w + 12 | 0)) {
+      if ((t[(w + 2 | 0)] !== level)) continue;
+      if ((t[(w + 1 | 0)] === 2)) {
+        let a = ((w === o) || HBTools.OnWall(t, o, t[(w + 3 | 0)], t[(w + 4 | 0)], s)), b = ((w === o) || HBTools.OnWall(t, o, t[(w + 5 | 0)], t[(w + 6 | 0)], s));
+        if ((!a && !b)) continue;
+        let r = HBEdit.AddCopy(ops, t, t[w]);
+        if ((r < 0)) return;
+        if (a) {
+          ops[(r + 3 | 0)] = (ops[(r + 3 | 0)] + dx | 0);
+          ops[(r + 4 | 0)] = (ops[(r + 4 | 0)] + dy | 0);
+        }
+        if (b) {
+          ops[(r + 5 | 0)] = (ops[(r + 5 | 0)] + dx | 0);
+          ops[(r + 6 | 0)] = (ops[(r + 6 | 0)] + dy | 0);
+        }
+      }
+      else if ((((t[(w + 1 | 0)] === 4) && (t[(w + 8 | 0)] === 0)) && (t[(w + 9 | 0)] === 0))) {
+        let e = (-1);
+        let x0 = t[(o + 3 | 0)], y0 = t[(o + 4 | 0)];
+        if ((((x0 === t[(o + 5 | 0)]) && (dx !== 0)) && HBTools.Touches(t[(o + 4 | 0)], t[(o + 6 | 0)], t[(w + 4 | 0)], t[(w + 6 | 0)]))) e = ((x0 === t[(w + 3 | 0)]) ? 3 : ((x0 === t[(w + 5 | 0)]) ? 5 : (-1)));
+        else if ((((y0 === t[(o + 6 | 0)]) && (dy !== 0)) && HBTools.Touches(t[(o + 3 | 0)], t[(o + 5 | 0)], t[(w + 3 | 0)], t[(w + 5 | 0)]))) e = ((y0 === t[(w + 4 | 0)]) ? 4 : ((y0 === t[(w + 6 | 0)]) ? 6 : (-1)));
+        if ((e < 0)) continue;
+        let r = HBEdit.AddCopy(ops, t, t[w]);
+        if ((r < 0)) return;
+        ops[(r + e | 0)] = (ops[(r + e | 0)] + (((e === 3) || (e === 5)) ? dx : dy) | 0);
+      }
+    }
+  },
+  Touches(a0, a1, b0, b1) {
+    return ((Math.min(Math.max(a0, a1), b1) - Math.max(Math.min(a0, a1), b0) | 0) > 0);
   },
 };

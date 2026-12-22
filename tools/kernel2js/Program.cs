@@ -144,7 +144,7 @@ class Translator
     {
         var op = a.OperatorToken.Text; var l = Expr(a.Left);
         if (op == "=") return $"{l} = {Expr(a.Right)}";
-        if (a.Left is not IdentifierNameSyntax) throw No(a); // the target would be worked out twice
+        if (a.Left is not IdentifierNameSyntax && !(a.Left is ElementAccessExpressionSyntax && !a.Left.DescendantNodes().Any(n => n is InvocationExpressionSyntax or AssignmentExpressionSyntax or PostfixUnaryExpressionSyntax))) throw No(a); // the target is worked out twice, so it must have no side effects
         return $"{l} = {Binary(op[..^1], a.Left, a.Right, Ty(a.Left), a)}";
     }
 

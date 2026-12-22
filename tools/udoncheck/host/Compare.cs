@@ -97,6 +97,7 @@ static class Compare
                 Settle(lv, "after moving a wall 100 mm", path);
                 Set("ops", (int[])Get<int[]>("undo").Clone()); Call("DoApply");
             }
+            for (int k = 0; k < 30; k++) { Set("level", levels[rng.Next(levels.Count)]); Set("budget", rng.Next(14000) - 1000); Set("count", rng.Next(10000) - 1000); Call("DoTools"); }
             // random edits, most of them refused by the rules, must agree too
             for (int k = 0; k < 40; k++)
             {
