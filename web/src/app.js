@@ -213,15 +213,21 @@ function plan(e) { // the batch the current tool would commit at the pointer
   }
   return null;
 }
+/// What Remove would take: the solid under the pointer, or a doorway or floor hole seen at floor height.
+function target() {
+  const p = pick([S.K_WALL, S.K_OPENING, S.K_FURNITURE, S.K_STAIR, S.K_ELECTRICAL, S.K_PLUMBING, S.K_FLOOR]), g = ground(); if (!g) return p;
+  const id = T.EmptyAt(table, level, g[0], g[1]), far = q => q.distanceTo(ray.ray.origin); if (!id) return p;
+  return !p || far(v3(p.x, p.y, p.z + G.Elevation(table, level))) > far(hitAt) - 0.05 ? { id } : p;
+}
 function hover(e) {
   aim(e); if (drag) return dragWall();
-  if (tool === 'remove') { const p = pick([S.K_WALL, S.K_OPENING, S.K_FURNITURE, S.K_STAIR, S.K_ELECTRICAL, S.K_PLUMBING, S.K_FLOOR]); setGhost(p ? new Int32Array(1) : null, false, p?.id); return; }
+  if (tool === 'remove') { const p = target(); setGhost(p ? new Int32Array(1) : null, false, p?.id); return; }
   if (tool === 'move') { const p = pick([S.K_WALL]); setGhost(p ? new Int32Array(1) : null, true, p?.id); return; }
   const p = plan(e); if (p?.ops) setGhost(p.ops); else if (p?.point) { setGhost(new Int32Array(1)); const z = G.Elevation(table, level) + (p.point[2] ?? 0), q = new THREE.Mesh(cube, GOOD); q.position.copy(v3(p.point[0], p.point[1], z + (p.point.length > 2 ? 0 : 1200))); q.scale.set(0.12, p.point.length > 2 ? 0.12 : 2.4, 0.12); ghost.add(q); } else setGhost(null);
 }
 function click(e) {
   aim(e);
-  if (tool === 'remove') { const p = pick([S.K_WALL, S.K_OPENING, S.K_FURNITURE, S.K_STAIR, S.K_ELECTRICAL, S.K_PLUMBING, S.K_FLOOR]); if (!p) return; const ops = HBEdit.NewBatch(60), what = label(HBStore.Find(table, p.id)); if (!HBEdit.AddDelete(ops, table, p.id)) return say('Too much hangs on it.'); if (!commit(ops)) say(`Removed ${what} #${p.id}.`); setGhost(null); return; }
+  if (tool === 'remove') { const p = target(); if (!p) return; const ops = HBEdit.NewBatch(60), what = label(HBStore.Find(table, p.id)); if (!HBEdit.AddDelete(ops, table, p.id)) return say('Too much hangs on it.'); if (!commit(ops)) say(`Removed ${what} #${p.id}.`); setGhost(null); return; }
   const p = plan(e); if (!p) return; if (p.no) return say(p.no);
   if (p.ops) { const code = commit(p.ops); if (code) return; if (tool === 'wall') { const done = p.point; drawing = joined(done, p.ops[2]) ? null : done; } else drawing = tool === 'run' ? p.point ?? null : null; }
   else drawing = p.point; hover(e);
@@ -232,8 +238,8 @@ function dragWall() {
   const at = ground(); if (!at) return; const w = drag.wall, size = table[S.GRID_SIZE], step = Math.min(size, 500);
   let d = (at[0] - drag.x) * drag.nx + (at[1] - drag.y) * drag.ny; d = Math.round(d / step) * step; if (d === drag.at) return;
   // always from the wall's starting place, so the drag is one undo step
-  const t = drag.table.slice(), ops = HBEdit.NewBatch(64), back = HBEdit.NewBatch(64); let code = 0;
-  if (d) { T.MoveWall(t, ops, w, Math.round(drag.nx * d), Math.round(drag.ny * d)); code = HBEdit.Apply(t, ops, back); }
+  const t = drag.table.slice(), ops = HBEdit.NewBatch(HBEdit.MAX_OPS), back = HBEdit.NewBatch(HBEdit.MAX_OPS); let code = 0;
+  if (d) { if (!T.MoveWall(t, ops, w, Math.round(drag.nx * d), Math.round(drag.ny * d))) return say('Too much hangs on that wall.'); code = HBEdit.Apply(t, ops, back); }
   if (code) return say('Cannot go there: ' + HBRules.Text(code) + '.'); drag.at = d; drag.ops = d ? ops : null; table = t; build(); startFlow(); setGhost(new Int32Array(1), true, w);
 }
 let down = null; const el = renderer.domElement;
@@ -243,7 +249,7 @@ el.addEventListener('pointerdown', e => {
 });
 el.addEventListener('pointermove', e => { if (tool !== 'look') hover(e); });
 el.addEventListener('pointerup', e => {
-  if (drag) { const d = drag; drag = null; table = d.table; if (d.ops) { const ops = HBEdit.NewBatch(64); T.MoveWall(table, ops, d.wall, Math.round(d.nx * d.at), Math.round(d.ny * d.at)); commit(ops); } else changed(); return; }
+  if (drag) { const d = drag; drag = null; table = d.table; if (d.ops) { const ops = HBEdit.NewBatch(HBEdit.MAX_OPS); T.MoveWall(table, ops, d.wall, Math.round(d.nx * d.at), Math.round(d.ny * d.at)); commit(ops); } else changed(); return; }
   if (e.button || tool === 'look' || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return; click(e);
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') { drawing = null; setGhost(null); } if (e.key === 'r' || e.key === 'R') facing = (facing + (table[S.GRID_KIND] ? 30 : 90)) % 360; if (e.key === 'z' && (e.ctrlKey || e.metaKey)) { e.shiftKey ? step(redo, undo, 'redo') : step(undo, redo, 'undo'); e.preventDefault(); } });

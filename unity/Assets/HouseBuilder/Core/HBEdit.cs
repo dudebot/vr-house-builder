@@ -122,6 +122,7 @@ namespace HouseBuilder
                 int id = ops[p + 1];
                 int o = HBStore.Find(t, id);
                 if (ops[p] == OP_DELETE && o < 0) { code = HBRules.NO_SUCH_ID; break; }
+                if (o >= 0 && ops[p] == OP_PUT && t[o + HBSchema.KIND] != ops[p + 1 + HBSchema.KIND]) { code = HBRules.BAD_EDIT; break; } // a wall never turns into a chair
                 if (o >= 0) { undo[u] = OP_PUT; System.Array.Copy(t, o, undo, u + 1, HBSchema.STRIDE); }
                 else { undo[u] = OP_DELETE; undo[u + 1] = id; }
                 if (ops[p] == OP_DELETE) HBStore.Delete(t, id);
@@ -162,6 +163,19 @@ namespace HouseBuilder
             }
             t[HBSchema.REVISION] = t[HBSchema.REVISION] + 1;
             return HBRules.OK;
+        }
+
+        /// What a batch takes for granted: the present state of every record it changes or deletes. Sent
+        /// along, so the referee can refuse a change that was worked out from an older house.
+        public static int[] Expect(int[] t, int[] ops)
+        {
+            int[] e = NewBatch(System.Math.Max(1, ops[0]));
+            for (int i = 0; i < ops[0]; i++)
+            {
+                int p = 1 + i * OPSTRIDE;
+                if (ops[p] != OP_GRID && ops[p + 1] > 0) AddCopy(e, t, ops[p + 1]);
+            }
+            return e;
         }
 
         /// True while the table still holds exactly what this batch left behind, so its undo is safe.

@@ -44,8 +44,11 @@ public static class LayoutJson
         var root = doc.RootElement;
         if (root.GetProperty("format").GetString() != Format) throw new FormatException("not a " + Format + " file");
         if (root.GetProperty("version").GetInt32() != 1) throw new FormatException("unknown version");
+        if (root.TryGetProperty("units", out var un) && un.GetString() != "mm") throw new FormatException("lengths must be in mm, not " + un.GetString());
         name = root.TryGetProperty("name", out var nm) ? nm.GetString() : "";
         var g = root.GetProperty("grid");
+        if (g.GetProperty("kind").GetString() is not ("square" or "hex")) throw new FormatException("unknown grid kind");
+        if (g.GetProperty("size").GetInt32() is < 10 or > 2000) throw new FormatException("grid size out of range");
         var t = HBStore.Create(Capacity, g.GetProperty("kind").GetString() == "hex" ? HBGrid.HEX : HBGrid.SQUARE, g.GetProperty("size").GetInt32());
         var rec = new int[HBSchema.STRIDE];
         int top = 0;

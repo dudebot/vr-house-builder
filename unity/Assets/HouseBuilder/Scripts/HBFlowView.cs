@@ -49,7 +49,16 @@ public class HBFlowView : UdonSharpBehaviour
     public void Show(int[] table, int level)
     {
         Init();
-        _table = table; _level = level; _painting = false; _begun = true;
+        _table = table; _level = level;
+        if (_drafting) { _again = true; return; } // finish this rough picture first, or a moving wall never shows one
+        Restart();
+    }
+
+    private bool _drafting, _again;
+
+    private void Restart()
+    {
+        _again = false; _painting = false; _begun = true; _drafting = true;
         HBFlow.Begin(_table, _level, _m, _phi);
         HBFlow.Draft(_m, 8);
     }
@@ -60,6 +69,7 @@ public class HBFlowView : UdonSharpBehaviour
         sheet.enabled = value;
         for (int i = 0; i < dots.Length; i++) dots[i].gameObject.SetActive(false);
         for (int i = 0; i < rushLines.Length; i++) rushLines[i].enabled = false;
+        _drafting = false;
         if (value && _begun) Show(_table, _level);
     }
 
@@ -96,7 +106,9 @@ public class HBFlowView : UdonSharpBehaviour
         FindPaths();
         Lines(z);
         Words();
-        if (_m[HBFlow.SETTLED_YET] == 0) HBFlow.Refine(_m, 40);
+        _drafting = false;
+        if (_again) Restart();
+        else if (_m[HBFlow.SETTLED_YET] == 0) HBFlow.Refine(_m, 40);
     }
 
     private void FindPaths()

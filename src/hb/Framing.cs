@@ -2,7 +2,10 @@ namespace HouseBuilder;
 
 public record Member(int Panel, int Role, int X, int Z, int Len, bool Lying, int Face, int Depth, int Opening, int Plies)
 {
-    public string Lumber => "2x" + (Lying && Role == HBFrame.R_HEADER ? Face : Depth) switch { <= 92 => "4", <= 140 => "6", <= 184 => "8", <= 235 => "10", _ => "12" };
+    int Wide => Lying && Role == HBFrame.R_HEADER ? Face : Depth;
+    /// The board to buy, and what to do to it when no board has that width.
+    public string Lumber => "2x" + Wide switch { <= 89 => "4", <= 140 => "6", <= 184 => "8", <= 235 => "10", _ => "12" };
+    public string Rip => Wide is 89 or 140 or 184 or 235 or 286 ? "" : $"rip to {Wide} mm";
     public string Role_ => HBFrame.RoleName(Role);
 }
 public class Panel { public string Name; public int Wall, Index, From, To, Height, Depth; public List<Member> Members = new(); public int Length => To - From; }
@@ -11,13 +14,15 @@ public class FramedWall { public int Id, Offset, Level, Problem; public string N
 /// The kernel's member list as objects, with panel names such as L1-W03-B.
 public static class Framing
 {
+    /// Level records from the ground up. L1 is the lowest in every file, whatever order they were drawn in.
+    public static List<int> Levels(int[] t) => Enumerable.Range(0, HBStore.Count(t)).Select(HBStore.At).Where(o => t[o + HBSchema.KIND] == HBSchema.K_LEVEL).OrderBy(o => t[o + HBSchema.LV_ELEV]).ToList();
+
     public static List<FramedWall> All(int[] t)
     {
         var res = new List<FramedWall>(); var m = new int[HBFrame.MSTRIDE * 1000]; var info = new int[HBFrame.INFO];
         int lv = 0;
-        for (int i = 0; i < HBStore.Count(t); i++)
+        foreach (int l in Levels(t))
         {
-            int l = HBStore.At(i); if (t[l + HBSchema.KIND] != HBSchema.K_LEVEL) continue;
             lv++; int w = 0;
             for (int j = 0; j < HBStore.Count(t); j++)
             {
@@ -40,6 +45,7 @@ public static class Framing
         if ((p & HBFrame.P_ANGLE) != 0) s.Add("meets another wall at an angle: bevel on site");
         if ((p & HBFrame.P_CROWDED) != 0) s.Add("opening too close to a panel end for king and jack studs");
         if ((p & HBFrame.P_LONG) != 0) s.Add("panel longer than the transport limit");
+        if ((p & HBFrame.P_SHIM) != 0) s.Add("thin gap between header and top plate: shim it");
         return string.Join("; ", s);
     }
     /// 12'-3 1/2" to the nearest sixteenth.

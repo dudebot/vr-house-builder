@@ -45,7 +45,7 @@ public class HBHand : UdonSharpBehaviour
     private void Start()
     {
         _from = new int[3]; _at = new int[3]; _xy = new int[2]; _along = new double[1];
-        _ops = HBEdit.NewBatch(64); _undo = HBEdit.NewBatch(64);
+        _ops = HBEdit.NewBatch(HBEdit.MAX_OPS); _undo = HBEdit.NewBatch(HBEdit.MAX_OPS);
         _boxes = new int[HBGeom.BSTRIDE * 40];
         Label();
         HideGhost();
@@ -235,6 +235,12 @@ public class HBHand : UdonSharpBehaviour
         return true;
     }
 
+    private float FloorDistance()
+    {
+        Vector3 o = view.transform.InverseTransformPoint(tip.position), d = view.transform.InverseTransformDirection(tip.forward);
+        return (HBGeom.Elevation(house.table, house.level) * 0.001f - o.y) / d.y;
+    }
+
     private void Aim()
     {
         bool hit = Cast();
@@ -248,6 +254,12 @@ public class HBHand : UdonSharpBehaviour
         if (id > 0) { int o = HBStore.Find(house.table, id); if (o < 0 || house.table[o + HBSchema.LEVEL] != house.level) id = 0; }
         if (_tool == T_MOVE || _tool == T_REMOVE)
         {
+            if (_tool == T_REMOVE)
+            {
+                // a doorway without a door and a hole in the floor have nothing to hit: look at the floor there
+                double[] f = new double[2];
+                if (OnFloor(f) && (!hit || _hit.distance > FloorDistance() - 0.05f)) { int empty = HBTools.EmptyAt(house.table, house.level, f[0], f[1]); if (empty > 0) id = empty; }
+            }
             if (id > 0 && _tool == T_MOVE && house.table[HBStore.Find(house.table, id) + HBSchema.KIND] != HBSchema.K_WALL) id = 0;
             if (id == _hoverId && _lastX != int.MinValue) return;
             _hoverId = id; _lastX = 0;
@@ -466,7 +478,7 @@ public class HBHand : UdonSharpBehaviour
         CopyTable();
         _ops[0] = 0;
         int d = DragDistance();
-        HBTools.MoveWall(_scratch, _ops, _dragWall, HBGrid.Round(_normX * d), HBGrid.Round(_normY * d));
+        if (!HBTools.MoveWall(_scratch, _ops, _dragWall, HBGrid.Round(_normX * d), HBGrid.Round(_normY * d))) { _dragSteps = was; Say("Too much hangs on that wall."); return; }
         if (_ops[0] > 0 && HBEdit.Apply(_scratch, _ops, _undo) != HBRules.OK) { _dragSteps = was; return; }
         view.Show(_scratch);
         flow.Show(_scratch, house.level);

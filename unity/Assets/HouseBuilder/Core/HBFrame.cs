@@ -17,7 +17,7 @@ namespace HouseBuilder
 
         // info[]: how the wall was cut
         public const int I_START = 0, I_END = 1, I_PANELS = 2, I_DEPTH = 3, I_STUD = 4, I_PROBLEM = 5, I_SEAMS = 8, INFO = 40;
-        public const int P_NONE = 0, P_HEADROOM = 1, P_ANGLE = 2, P_CROWDED = 4, P_LONG = 8;
+        public const int P_NONE = 0, P_HEADROOM = 1, P_ANGLE = 2, P_CROWDED = 4, P_LONG = 8, P_SHIM = 16;
 
         public static string RoleName(int role)
         {
@@ -45,30 +45,70 @@ namespace HouseBuilder
         /// Placeholder header depth by opening width.
         public static int HeaderDepth(int width) { return width <= 1200 ? 140 : width <= 1800 ? 184 : width <= 2400 ? 235 : 286; }
 
-        /// How far this end of the wall runs past its centre-line point: plus where it runs through a corner,
-        /// minus where it stops against another wall, 0 for a free end or a straight joint. The wall with the
-        /// lower id runs through a corner.
+        /// Id of the wall that carries straight on from this end of wall o, or 0.
+        static int CarriesOn(int[] t, int o, int px, int py)
+        {
+            double len = HBStore.WallLength(t, o);
+            double ux = (t[o + HBSchema.X1] - t[o + HBSchema.X0]) / len, uy = (t[o + HBSchema.Y1] - t[o + HBSchema.Y0]) / len;
+            int end = HBStore.At(t[HBSchema.COUNT]);
+            for (int w = HBSchema.HEADER; w < end; w += HBSchema.STRIDE)
+            {
+                if (w == o || t[w + HBSchema.KIND] != HBSchema.K_WALL || t[w + HBSchema.LEVEL] != t[o + HBSchema.LEVEL]) continue;
+                double wl = HBStore.WallLength(t, w);
+                double sin = (ux * (t[w + HBSchema.Y1] - t[w + HBSchema.Y0]) - uy * (t[w + HBSchema.X1] - t[w + HBSchema.X0])) / wl;
+                if (sin > 0.05 || sin < -0.05) continue;
+                for (int e = 0; e < 2; e++)
+                {
+                    int dx = t[w + (e == 0 ? HBSchema.X0 : HBSchema.X1)] - px, dy = t[w + (e == 0 ? HBSchema.Y0 : HBSchema.Y1)] - py;
+                    if (dx * dx + dy * dy <= 100) return t[w];
+                }
+            }
+            return 0;
+        }
+
+        /// How far this end of the wall runs past its end point: plus where it runs through a corner, minus
+        /// where it stops against another wall, 0 for a free end or a straight joint. At a corner the wall
+        /// with the lower id runs through. Two walls in one line count as one run, and win from a single wall.
         public static int EndShift(int[] t, int o, int which, int[] info)
         {
             int px = t[o + (which == 0 ? HBSchema.X0 : HBSchema.X1)], py = t[o + (which == 0 ? HBSchema.Y0 : HBSchema.Y1)];
-            double len = HBStore.WallLength(t, o);
-            double ux = (t[o + HBSchema.X1] - t[o + HBSchema.X0]) / len, uy = (t[o + HBSchema.Y1] - t[o + HBSchema.Y0]) / len;
+            double len = HBStore.WallLength(t, o), way = which == 0 ? -1 : 1;
+            // unit vector pointing out of this end
+            double vx = way * (t[o + HBSchema.X1] - t[o + HBSchema.X0]) / len, vy = way * (t[o + HBSchema.Y1] - t[o + HBSchema.Y0]) / len;
             int end = HBStore.At(t[HBSchema.COUNT]), shift = 0;
+            int partner = CarriesOn(t, o, px, py);
+            int rank = partner > 0 ? System.Math.Min(partner, t[o]) : t[o];
             double[] s = new double[1];
             bool cut = false;
             for (int w = HBSchema.HEADER; w < end; w += HBSchema.STRIDE)
             {
                 if (w == o || t[w + HBSchema.KIND] != HBSchema.K_WALL || t[w + HBSchema.LEVEL] != t[o + HBSchema.LEVEL]) continue;
                 double wl = HBStore.WallLength(t, w);
-                double vx = (t[w + HBSchema.X1] - t[w + HBSchema.X0]) / wl, vy = (t[w + HBSchema.Y1] - t[w + HBSchema.Y0]) / wl;
-                double sin = System.Math.Abs(ux * vy - uy * vx);
-                if (sin < 0.05) continue; // carries straight on
+                double wx = (t[w + HBSchema.X1] - t[w + HBSchema.X0]) / wl, wy = (t[w + HBSchema.Y1] - t[w + HBSchema.Y0]) / wl;
+                double sin = vx * wy - vy * wx;
+                if (sin < 0.05 && sin > -0.05) continue; // carries straight on
                 if (HBRules.WallDistance(t, w, px, py, s) > Depth(t[w + HBSchema.W_THICK]) * 0.5 + 1) continue;
-                if (sin < 0.99) info[I_PROBLEM] = info[I_PROBLEM] | P_ANGLE;
-                bool atEnd = s[0] < 60 || s[0] > wl - 60;
-                int half = HBGrid.Round(Depth(t[w + HBSchema.W_THICK]) * 0.5 / sin);
-                if (atEnd && t[o] < t[w]) { if (!cut) shift = System.Math.Max(shift, half); }
-                else { shift = cut ? System.Math.Min(shift, -half) : -half; cut = true; }
+                double steep = System.Math.Abs(sin);
+                if (steep < 0.99) info[I_PROBLEM] = info[I_PROBLEM] | P_ANGLE;
+                // from this end point on to the other wall's centre line; not 0 when the ends do not quite meet
+                double ahead = ((t[w + HBSchema.X0] - px) * wy - (t[w + HBSchema.Y0] - py) * wx) / sin;
+                double half = Depth(t[w + HBSchema.W_THICK]) * 0.5 / steep;
+                bool through = false;
+                if (s[0] < 60 || s[0] > wl - 60)
+                {
+                    int e = s[0] < 60 ? 0 : 1;
+                    int other = CarriesOn(t, w, t[w + (e == 0 ? HBSchema.X0 : HBSchema.X1)], t[w + (e == 0 ? HBSchema.Y0 : HBSchema.Y1)]);
+                    if (partner > 0) through = other == 0 || rank < System.Math.Min(other, t[w]);
+                    else through = other == 0 && t[o] < t[w];
+                }
+                if (through)
+                {
+                    if (!cut && partner == 0) shift = System.Math.Max(shift, HBGrid.Round(ahead + half));
+                    continue; // of two walls in line, each simply runs up to the other
+                }
+                int back = HBGrid.Round(ahead - half);
+                shift = cut ? System.Math.Min(shift, back) : back;
+                cut = true;
             }
             return shift;
         }
@@ -92,7 +132,7 @@ namespace HouseBuilder
             int stud = height - 3 * PLY, under = height - 2 * PLY; // underside of the top plates
             info[I_START] = start; info[I_END] = stop; info[I_DEPTH] = depth; info[I_STUD] = stud;
 
-            int[] ops = new int[32];
+            int[] ops = new int[HBSchema.MAX_OPENINGS];
             int count = HBGeom.WallOpenings(t, t[o], ops);
             int panels = Seams(t, ops, count, start, stop, info);
             info[I_PANELS] = panels;
@@ -148,6 +188,7 @@ namespace HouseBuilder
                 bool plate = under - above >= 2 * PLY + 75; // room for cripples worth cutting
                 if (plate) { n = Emit(m, n, k, R_FLAT, x - PLY, above, w + 2 * PLY, 1, PLY, depth, id, 1); above += PLY; }
                 else while (under - above >= PLY) { n = Emit(m, n, k, R_FLAT, x - PLY, above, w + 2 * PLY, 1, PLY, depth, id, 1); above += PLY; } // pack it solid
+                if (!plate && under > above) info[I_PROBLEM] = info[I_PROBLEM] | P_SHIM;
                 bool below = sill > 2 * PLY + 10;
                 if (below) n = Emit(m, n, k, R_SILL, x, sill - PLY, w, 1, PLY, depth, id, 1);
                 // cripples keep the stud layout above and below the opening
@@ -266,13 +307,14 @@ namespace HouseBuilder
                         int x = t[ops[i] + HBSchema.O_OFFSET] - 3 * PLY, y = t[ops[i] + HBSchema.O_OFFSET] + t[ops[i] + HBSchema.O_WIDTH] + 3 * PLY;
                         if (b > x && b < y) b = y;
                     }
-                    if (b - a > MAX_PANEL) info[I_PROBLEM] = info[I_PROBLEM] | P_LONG;
-                    if (b >= stop) break;
                 }
+                if (stop - b < MIN_PANEL) break; // what is left would be a sliver: keep it in this panel
+                if (b - a > MAX_PANEL) info[I_PROBLEM] = info[I_PROBLEM] | P_LONG;
                 k++;
                 info[I_SEAMS + k] = b;
                 a = b;
             }
+            if (stop - a > MAX_PANEL) info[I_PROBLEM] = info[I_PROBLEM] | P_LONG;
             k++;
             info[I_SEAMS + k] = stop;
             return k;

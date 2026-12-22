@@ -137,6 +137,27 @@ public class HouseMaker
         Pipe(u, V, 50, 7000, 700, -160, 7000, 700, 2900); Pipe(g, V, 40, 9350, 8130, 450, 9350, 8130, 2740); Pipe(u, V, 40, 9350, 8130, 0, 9350, 8130, 2900);
     }
 
+    /// Every awkward joint and opening found so far, so the export check meets them each time.
+    public static HouseMaker Joints()
+    {
+        const int H = 2440;
+        var h = new HouseMaker(HBGrid.SQUARE, 50);
+        int u = h.Level(H + 300, H, 300), g = h.Level(0, H, 300); // upper level first: numbering must go by height
+        h.Floor(g, 0, 0, 14000, 9000); h.Floor(u, 2000, 2000, 8000, 8000);
+        int s = h.Wall(g, 0, 0, 14000, 0, true), e = h.Wall(g, 14000, 0, 14000, 9000, true), n = h.Wall(g, 14000, 9000, 0, 9000, true), w = h.Wall(g, 0, 9000, 0, 0, true);
+        h.Wall(g, 3000, 3000, 5000, 3000); h.Wall(g, 5000, 3000, 7000, 3000);       // two walls in one line ...
+        h.Wall(g, 5000, 3000, 5000, 0);                                            // ... and one that ends where they meet
+        h.Wall(g, 3000, 6000, 5000, 6000); h.Wall(g, 5000, 6000, 7000, 6000); h.Wall(g, 5000, 6000, 5000, 7500); h.Wall(g, 5000, 4500, 5000, 6000); // a cross of four
+        h.Wall(g, 9000, 4000, 13000, 4000); h.Wall(g, 11000, 4040, 11000, 6000);   // ends 40 mm past the other's centre line
+        int sliver = h.Wall(g, 8500, 7500, 12500, 7500); h.Open(sliver, 500, 1500, HBSchema.OP_WINDOW); h.Open(sliver, 2200, 1650, HBSchema.OP_WINDOW);
+        h.Open(s, 1000, 1000, HBSchema.OP_WINDOW, 1400, 900);                      // head at 2300: no room for a full header
+        h.Open(s, 6500, 915, HBSchema.OP_ENTRY, 2100); h.Open(s, 9000, 2400, HBSchema.OP_WINDOW, 1000, 1000);
+        h.Open(n, 2000, 915, HBSchema.OP_BACKDOOR); h.Open(e, 3000, 1200, HBSchema.OP_WINDOW); h.Open(w, 5000, 1200, HBSchema.OP_PASSAGE, 2130);
+        int a = h.Wall(u, 2000, 2000, 8000, 2000, true); h.Wall(u, 8000, 2000, 8000, 8000, true); h.Wall(u, 8000, 8000, 2000, 8000, true); h.Wall(u, 2000, 8000, 2000, 2000, true);
+        h.Open(a, 2000, 1500, HBSchema.OP_WINDOW);
+        return h;
+    }
+
     /// A small house on the hex grid, to show the other lattice.
     public static HouseMaker Hexagon()
     {

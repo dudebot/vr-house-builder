@@ -7,6 +7,10 @@ export function readLayout(json) {
   const d = typeof json === 'string' ? JSON.parse(json) : json;
   if (d.format !== FORMAT) throw new Error('not a ' + FORMAT + ' file');
   if (d.version !== 1) throw new Error('unknown version');
+  if ((d.units ?? 'mm') !== 'mm') throw new Error('lengths must be in mm, not ' + d.units);
+  if (d.grid.kind !== 'square' && d.grid.kind !== 'hex') throw new Error('unknown grid kind');
+  if (!(Number.isInteger(d.grid.size) && d.grid.size >= 10 && d.grid.size <= 2000)) throw new Error('grid size out of range');
+  const whole = v => Number.isInteger(v) && v === (v | 0); // must survive the trip into an Int32Array
   const t = HBStore.Create(CAPACITY, d.grid.kind === 'hex' ? HBGrid.HEX : HBGrid.SQUARE, d.grid.size);
   const rec = new Int32Array(S.STRIDE);
   let top = 0;
@@ -16,9 +20,10 @@ export function readLayout(json) {
       rec.fill(0); rec[0] = e.id; rec[1] = k; rec[2] = k === S.K_LEVEL ? 0 : e.level;
       names.forEach((name, f) => {
         const words = S.EnumNames(k, S.F + f), v = words ? words.split(',').indexOf(e[name]) : e[name];
-        if (!Number.isInteger(v) || (words && v < 0)) throw new Error(`${S.KindName(k)} ${e.id}: bad ${name}`);
+        if (!whole(v) || (words && v < 0)) throw new Error(`${S.KindName(k)} ${e.id}: bad ${name}`);
         rec[S.F + f] = v;
       });
+      if (!whole(e.id) || (k !== S.K_LEVEL && !whole(e.level))) throw new Error(`${S.KindName(k)}: bad id or level`);
       if (!(e.id >= 1 && e.id <= 65000) || HBStore.Find(t, e.id) >= 0) throw new Error(`${S.KindName(k)}: id ${e.id} is out of range or used twice`);
       if (!HBStore.Put(t, rec, 0)) throw new Error('too many records');
       top = Math.max(top, e.id);

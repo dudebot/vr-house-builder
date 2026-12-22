@@ -8,7 +8,9 @@ if [ ! -f "$S/BTLx_2_3_1.local.xsd" ]; then
   # The schema includes the whole X3D schema for optional 3D shapes, which these files do not use.
   sed -e 's#<xs:include schemaLocation="https://www.web3d.org[^>]*/>#<xs:complexType name="X3DShapeNode"/>#' "$S/BTLx_2_3_1.xsd" > "$S/BTLx_2_3_1.local.xsd"
 fi
-./hb >/dev/null 2>&1 || true; pids=()
-for l in samples/*.json; do n=$(basename "$l" .json); ( ./hb export "$l" "out/$n" > "out/$n.log"; .cache/py/bin/python -I checks/export.py "out/$n" "$l" "$S" >> "out/$n.log" 2>&1 ) & pids+=($!); done
+./hb sample joints out/joints.json > /dev/null; pids=()
+for l in samples/*.json out/joints.json; do n=$(basename "$l" .json); ( ./hb export "$l" "out/$n" > "out/$n.log"; .cache/py/bin/python -I checks/export.py "out/$n" "$l" "$S" >> "out/$n.log" 2>&1 ) & pids+=($!); done
 rc=0; for p in "${pids[@]}"; do wait "$p" || rc=1; done
-for l in samples/*.json; do n=$(basename "$l" .json); echo "== $n"; cat "out/$n.log"; done; exit $rc
+for l in samples/*.json out/joints.json; do n=$(basename "$l" .json); echo "== $n"; cat "out/$n.log"; done
+./hb leaks 60 || rc=1
+exit $rc

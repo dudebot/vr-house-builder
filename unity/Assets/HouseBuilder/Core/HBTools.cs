@@ -74,7 +74,7 @@ namespace HouseBuilder
             if (len < width + 2 * MARGIN) return -1;
             int at = HBGrid.Round((along - width * 0.5) / 50) * 50;
             at = System.Math.Max(MARGIN, System.Math.Min(len - width - MARGIN, at));
-            int[] ops = new int[32];
+            int[] ops = new int[HBSchema.MAX_OPENINGS];
             int n = HBGeom.WallOpenings(t, t[w], ops);
             for (int i = 0; i < n; i++)
             {
@@ -100,17 +100,37 @@ namespace HouseBuilder
             return n + 1;
         }
 
+        /// Id of an opening without a door, or a hole in the floor, at a point of the plan. They have no
+        /// solid to point at, so this is how a hand or a mouse gets hold of them. 0 when there is none.
+        public static int EmptyAt(int[] t, int level, double x, double y)
+        {
+            int end = HBStore.At(t[HBSchema.COUNT]);
+            double[] s = new double[1];
+            for (int o = HBSchema.HEADER; o < end; o += HBSchema.STRIDE)
+            {
+                if (t[o + HBSchema.LEVEL] != level) continue;
+                if (t[o + HBSchema.KIND] == HBSchema.K_OPENING && t[o + HBSchema.O_TYPE] == HBSchema.OP_PASSAGE)
+                {
+                    int w = HBStore.Find(t, t[o + HBSchema.O_WALL]);
+                    if (HBRules.WallDistance(t, w, x, y, s) < t[w + HBSchema.W_THICK] * 0.5 + 150 && s[0] > t[o + HBSchema.O_OFFSET] && s[0] < t[o + HBSchema.O_OFFSET] + t[o + HBSchema.O_WIDTH]) return t[o];
+                }
+                else if (t[o + HBSchema.KIND] == HBSchema.K_FLOOR && t[o + HBSchema.FL_TYPE] == HBSchema.FLOOR_VOID
+                    && y > t[o + HBSchema.Y0] && y < t[o + HBSchema.Y1] && x > HBGeom.FloorEdge(t, o, 0, y) && x < HBGeom.FloorEdge(t, o, 1, y)) return t[o];
+            }
+            return 0;
+        }
+
         static bool OnWall(int[] t, int w, int x, int y, double[] s)
         {
             return HBRules.WallDistance(t, w, x, y, s) < 2;
         }
 
         /// Slides a wall and takes along what touches it: ends of other walls, and floor edges under it.
-        /// Fills ops; Apply still has the last word.
-        public static void MoveWall(int[] t, int[] ops, int id, int dx, int dy)
+        /// Fills ops; Apply still has the last word. False when more hangs on it than the batch can hold.
+        public static bool MoveWall(int[] t, int[] ops, int id, int dx, int dy)
         {
             int o = HBStore.Find(t, id);
-            if (o < 0 || (dx == 0 && dy == 0)) return;
+            if (o < 0 || (dx == 0 && dy == 0)) return true;
             int end = HBStore.At(t[HBSchema.COUNT]), level = t[o + HBSchema.LEVEL];
             double[] s = new double[1];
             for (int w = HBSchema.HEADER; w < end; w += HBSchema.STRIDE)
@@ -121,7 +141,7 @@ namespace HouseBuilder
                     bool a = w == o || OnWall(t, o, t[w + HBSchema.X0], t[w + HBSchema.Y0], s), b = w == o || OnWall(t, o, t[w + HBSchema.X1], t[w + HBSchema.Y1], s);
                     if (!a && !b) continue;
                     int r = HBEdit.AddCopy(ops, t, t[w]);
-                    if (r < 0) return;
+                    if (r < 0) return false;
                     if (a) { ops[r + HBSchema.X0] += dx; ops[r + HBSchema.Y0] += dy; }
                     if (b) { ops[r + HBSchema.X1] += dx; ops[r + HBSchema.Y1] += dy; }
                 }
@@ -133,10 +153,11 @@ namespace HouseBuilder
                     else if (y0 == t[o + HBSchema.Y1] && dy != 0 && Touches(t[o + HBSchema.X0], t[o + HBSchema.X1], t[w + HBSchema.X0], t[w + HBSchema.X1])) e = y0 == t[w + HBSchema.Y0] ? HBSchema.Y0 : y0 == t[w + HBSchema.Y1] ? HBSchema.Y1 : -1;
                     if (e < 0) continue;
                     int r = HBEdit.AddCopy(ops, t, t[w]);
-                    if (r < 0) return;
+                    if (r < 0) return false;
                     ops[r + e] += e == HBSchema.X0 || e == HBSchema.X1 ? dx : dy;
                 }
             }
+            return true;
         }
 
         static bool Touches(int a0, int a1, int b0, int b1)

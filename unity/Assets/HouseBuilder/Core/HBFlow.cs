@@ -15,7 +15,7 @@ namespace HouseBuilder
         public const int MAX_SIDE = 64, MAX_CELLS = 4096, CELL = 250;
 
         // m[]: the job and its results
-        public const int NX = 0, NY = 1, OX = 2, OY = 3, SIZE = 4, LEVEL = 5, PHASE = 6, CURSOR = 7, LIVE = 8, SWEEPS = 9, HEAD = 10, SOURCES = 11, SINKS = 12, REACHED = 13, SEALED = 14, DEAD = 15, RUSH = 16, SUBCURSOR = 17, SINK_TAIL = 18, LIMIT = 19, SETTLED_YET = 20;
+        public const int NX = 0, NY = 1, OX = 2, OY = 3, SIZE = 4, LEVEL = 5, PHASE = 6, CURSOR = 7, LIVE = 8, SWEEPS = 9, HEAD = 10, SOURCES = 11, SINKS = 12, REACHED = 13, SEALED = 14, DEAD = 15, RUSH = 16, SUBCURSOR = 17, SINK_TAIL = 18, LIMIT = 19, SETTLED_YET = 20, ROW = 21;
         public const int META = 24;
         public const int IDLE = 0, LINKS = 1, WALLS = 2, THINGS = 3, INDEX = 4, REACH = 5, OUTSIDE = 6, SOLVE = 7, SPEED = 8, DONE = 9;
         public const int MAX_SWEEPS = 400;
@@ -59,7 +59,7 @@ namespace HouseBuilder
             if (nx != m[NX] || ny != m[NY] || ox != m[OX] || oy != m[OY] || size != m[SIZE] || level != m[LEVEL])
                 for (int i = 0; i < phi.Length; i++) phi[i] = 0.5;
             m[NX] = nx; m[NY] = ny; m[OX] = ox; m[OY] = oy; m[SIZE] = size; m[LEVEL] = level;
-            m[CURSOR] = 0; m[SUBCURSOR] = 0; m[LIVE] = 0; m[SWEEPS] = 0; m[SOURCES] = 0; m[SINKS] = 0; m[REACHED] = 0; m[SEALED] = 0; m[DEAD] = 0; m[RUSH] = 0;
+            m[CURSOR] = 0; m[SUBCURSOR] = 0; m[ROW] = 0; m[LIVE] = 0; m[SWEEPS] = 0; m[SOURCES] = 0; m[SINKS] = 0; m[REACHED] = 0; m[SEALED] = 0; m[DEAD] = 0; m[RUSH] = 0;
             m[LIMIT] = MAX_SWEEPS; m[SETTLED_YET] = any ? 0 : 1;
             m[PHASE] = any ? LINKS : DONE;
         }
@@ -106,7 +106,7 @@ namespace HouseBuilder
             return m[PHASE];
         }
 
-        static void Next(int[] m, int phase) { m[PHASE] = phase; m[CURSOR] = 0; m[SUBCURSOR] = 0; }
+        static void Next(int[] m, int phase) { m[PHASE] = phase; m[CURSOR] = 0; m[SUBCURSOR] = 0; m[ROW] = 0; }
 
         // Which cells are floor: their centre is on a slab and not in a void.
         static int StepLinks(int[] t, int[] m, int[] cls, double[] right, double[] up, double[] fix, double[] pull, double[] speed, int budget)
@@ -134,8 +134,11 @@ namespace HouseBuilder
             }
             int nx = m[NX], size = m[SIZE], cells = 0;
             int ay = Clamp((t[o + HBSchema.Y0] - m[OY]) / size, 0, m[NY] - 1), by = Clamp((t[o + HBSchema.Y1] - m[OY]) / size, 0, m[NY] - 1);
-            for (int y = ay; y <= by; y++)
+            // as many rows as the budget allows, the rest next time
+            int row = System.Math.Max(ay, m[ROW]);
+            for (; row <= by && cells < budget; row++)
             {
+                int y = row;
                 double cy = m[OY] + (y + 0.5) * size;
                 if (cy < t[o + HBSchema.Y0] || cy > t[o + HBSchema.Y1]) continue;
                 double left = HBGeom.FloorEdge(t, o, 0, cy), rightmost = HBGeom.FloorEdge(t, o, 1, cy);
@@ -150,8 +153,10 @@ namespace HouseBuilder
                     cls[i] = C_SEALED; // inside, until something reaches it
                 }
             }
+            if (row <= by) { m[ROW] = row; m[CURSOR] = o; return cells + 5; }
+            m[ROW] = 0;
             m[CURSOR] = o + HBSchema.STRIDE;
-            return cells / 2 + 5;
+            return cells + 5;
         }
 
         static int Clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -170,7 +175,7 @@ namespace HouseBuilder
             double ux = (t[o + HBSchema.X1] - x) / len, uy = (t[o + HBSchema.Y1] - y) / len;
             double e = t[o + HBSchema.W_THICK] * 0.5 + 5; // reach the face of a wall it butts against
             int cost = Cut(m, right, up, x - ux * e, y - uy * e, x + ux * (len + e), y + uy * (len + e), 0, 0, 0, cls, fix, pull);
-            int[] ops = new int[32];
+            int[] ops = new int[HBSchema.MAX_OPENINGS];
             int n = HBGeom.WallOpenings(t, t[o], ops);
             for (int i = 0; i < n; i++)
             {
@@ -205,6 +210,9 @@ namespace HouseBuilder
         {
             int nx = m[NX], ny = m[NY], size = m[SIZE], hits = 0;
             double ox = m[OX] + size * 0.5, oy = m[OY] + size * 0.5; // centre of cell 0
+            // A line exactly through a cell centre would count as passing it on both sides and let the flow
+            // slip through a diagonal wall. Plans are in whole mm, so a hair to the side settles it.
+            ax += 0.013; bx += 0.013;
             double dx = bx - ax, dy = by - ay;
             double lox = System.Math.Min(ax, bx), hix = System.Math.Max(ax, bx), loy = System.Math.Min(ay, by), hiy = System.Math.Max(ay, by);
             // links to the right: horizontal, on each row the line passes
@@ -359,14 +367,14 @@ namespace HouseBuilder
                 if (m[CURSOR] == 0) tail = m[LIVE];
                 for (int i = m[CURSOR]; i < stop; i++)
                 {
-                    if (cls[i] == C_SEALED && speed[i] > 0) { cls[i] = C_OUT; list[tail] = i; tail++; }
+                    if (cls[i] == C_SEALED) { if (speed[i] > 0) { cls[i] = C_OUT; list[tail] = i; tail++; } else m[SEALED] = m[SEALED] + 1; }
                     speed[i] = 0;
                 }
                 m[SINK_TAIL] = tail; m[CURSOR] = stop;
                 if (stop >= n) { m[SUBCURSOR] = 1; m[CURSOR] = m[LIVE]; }
                 return used0 + 1;
             }
-            int c = m[CURSOR], end = m[SINK_TAIL], used = 0;
+            int c = m[CURSOR], end = m[SINK_TAIL], used = 0, first = end;
             while (c < end && used < budget)
             {
                 int i = list[c];
@@ -377,14 +385,8 @@ namespace HouseBuilder
                 if (i >= nx && up[i - nx] > 0 && cls[i - nx] == C_SEALED) { cls[i - nx] = C_OUT; list[end] = i - nx; end++; }
             }
             m[CURSOR] = c; m[SINK_TAIL] = end;
-            if (c >= end)
-            {
-                int inside = 0;
-                for (int i = 0; i < n; i++) if (cls[i] == C_SEALED) inside++;
-                m[SEALED] = inside;
-                Next(m, SOLVE);
-                return used + n / 4;
-            }
+            m[SEALED] = m[SEALED] - (end - first); // what was just found to be outside is not a sealed room
+            if (c >= end) Next(m, SOLVE);
             return used + 1;
         }
 

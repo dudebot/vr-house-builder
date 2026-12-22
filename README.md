@@ -1,0 +1,39 @@
+# VR house builder
+
+Lay out a whole house by hand in VRChat, watch the feng shui flow change as you move walls, look through the walls at studs, wiring and pipes, and export drawings a panel framer can start from.
+
+![The sample house with the flow on the floor](docs/screenshots/1-flow.png)
+
+**Try it now:** open `web/preview.html` in a browser. No server, no headset. It loads the same files and runs the same code as the world.
+
+**In VRChat:** follow [unity/SETUP.md](unity/SETUP.md).
+
+> The flow is a teaching aid, not airflow engineering. The framing is not engineered and not for construction without review.
+
+## The command line
+
+Needs the .NET 8 SDK, for example in `~/.dotnet`.
+
+```
+./hb sample two-storey house.json     a sample to start from
+./hb info house.json                  sizes, bytes, advice
+./hb flow house.json                  the flow as text
+./hb export house.json DIR            plan, panels, BTLx, cut lists
+./hb unpack output_log.txt house.json get a house out of the VRChat log
+```
+
+## How it fits together
+
+| Folder | What |
+|---|---|
+| `unity/Assets/HouseBuilder/Core` | **all the rules**, in C# that UdonSharp accepts: layout, edits, undo, sync, flow, framing |
+| `unity/Assets/HouseBuilder/Scripts` | the world: shared house, drawing, flow on the floor, hand tool |
+| `src/hb` | command line, JSON and exports |
+| `web` | the browser preview. `kernel.js` is generated from `Core` by `tools/kernel2js` |
+| `tools/udoncheck` | the SDK's UdonSharp compiler and Udon VM, hosted outside Unity |
+| `tools/netsim` | the real sync script on a pretend network |
+| `checks` | `checks/all.sh` runs everything |
+
+After changing `Core`, run `checks/all.sh`: it rebuilds the browser page and proves the three copies still agree.
+
+More: [what VRChat allows](docs/FEASIBILITY.md), [the flow](docs/FLOW.md), [export](docs/EXPORT.md), [measurements](docs/MEASURED.md), [decisions and open ends](docs/DECISIONS.md).

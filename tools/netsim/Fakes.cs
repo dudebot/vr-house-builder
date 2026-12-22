@@ -39,8 +39,8 @@ namespace VRC.Udon.Common { public struct SerializationResult { public bool succ
 namespace VRC.Udon.Common.Interfaces { public enum NetworkEventTarget { All, Owner, Others, Self } public interface IUdonEventReceiver { } }
 namespace VRC.SDKBase
 {
-    public class VRCPlayerApi { public int playerId; public bool isLocal => Net.Current.player == this; public bool IsOwner(UnityEngine.GameObject g) => Net.Current.owner == this; }
-    public static class Networking { public static bool IsOwner(UnityEngine.GameObject g) => Net.Current.owner == Net.Current.player; public static VRCPlayerApi LocalPlayer => Net.Current.player; }
+    public class VRCPlayerApi { public int playerId; public string displayName => "player " + playerId; public bool isLocal => Net.Current.player == this; public bool IsOwner(UnityEngine.GameObject g) => Net.Current.owner == this; }
+    public static class Networking { public static bool IsOwner(UnityEngine.GameObject g) => Net.Current.owner == Net.Current.player; public static VRCPlayerApi GetOwner(UnityEngine.GameObject g) => Net.Current.owner; public static VRCPlayerApi LocalPlayer => Net.Current.player; }
     public static class Utilities { public static bool IsValid(object o) => o != null; }
     public class VRCUrl { }
 }
@@ -121,12 +121,13 @@ public static class Net
         });
     }
 
-    public static Client Join(string sample)
+    public static Client Join(string sample, bool early = false)
     {
         var c = new Client { player = new VRC.SDKBase.VRCPlayerApi { playerId = ++nextId } };
         c.owner = All.FirstOrDefault(x => x.here)?.owner ?? c.player; if (!All.Any(x => x.here && x.player == c.owner) && c.owner != c.player) c.owner = All.First(x => x.here).player;
         c.house = new HBHouse { client = c, view = new HBView(), flow = new HBFlowView(), hand = new HBHand(), sampleCode = sample, codeField = new TMPro.TMP_InputField() };
-        All.Add(c); As(c, () => { Call(c.house, "Start"); c.house.OnPlayerRestored(c.player); });
+        All.Add(c); if (early && Wire.Length > 0) { As(c, () => { snap.SetValue(c.house, Wire.Clone()); c.house.OnDeserialization(); Call(c.house, "Start"); }); return c; }
+        As(c, () => { Call(c.house, "Start"); c.house.OnPlayerRestored(c.player); });
         if (Wire.Length > 0) { var b = (byte[])Wire.Clone(); At(Now + 0.3 + Lag(), c, () => { if (c.owner == c.player) return; snap.SetValue(c.house, b); c.house.OnDeserialization(); }); }
         return c;
     }

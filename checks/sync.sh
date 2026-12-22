@@ -2,7 +2,7 @@
 # Runs the real HBHouse.cs for several players on a pretend, unreliable VRChat network.
 set -euo pipefail
 cd "$(dirname "$0")/.."; export PATH="$HOME/.dotnet:$PATH" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1; mkdir -p out; rc=0
-dotnet build tools/netsim -c Release -v q -clp:ErrorsOnly | grep error || true
+dotnet build tools/netsim -c Release -v q -clp:ErrorsOnly > out/build-sync.txt || { cat out/build-sync.txt; exit 1; }
 dotnet tools/netsim/bin/Release/net8.0/netsim.dll unity/Assets/HouseBuilder/Data/two-storey.txt "${1:-60}" || rc=1
 # the way out of the world: log lines back to JSON
 ./hb unpack out/output_log_sim.txt out/from-log.json; ./hb unpack out/sim.bin out/from-bin.json

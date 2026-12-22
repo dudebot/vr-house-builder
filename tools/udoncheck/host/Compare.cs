@@ -15,6 +15,11 @@ static class Compare
     static readonly HashSet<string> warmed = new();
     static int calls, bad; static readonly SortedDictionary<string, (int n, double total, double worst)> time = new();
 
+    // Processor time of this thread: other programs on the machine do not count.
+    struct Spec { public long sec, nsec; }
+    [System.Runtime.InteropServices.DllImport("libc")] static extern int clock_gettime(int id, out Spec t);
+    static double Cpu() { clock_gettime(3, out var t); return t.sec * 1000.0 + t.nsec / 1e6; }
+
     static uint Addr(string f) => prog.SymbolTable.GetAddressFromSymbol(f);
     static object Clone(object v) => v is Array a ? a.Clone() : v;
     static T Get<T>(string f) => (T)type.GetField(f).GetValue(plain);
@@ -43,9 +48,9 @@ static class Compare
     {
         type.GetMethod(method).Invoke(plain, null);
         vm.SetProgramCounter(prog.EntryPoints.GetAddressFromSymbol(method));
-        var sw = Stopwatch.StartNew();
+        double from = Cpu();
         uint r = vm.Interpret();
-        double ms = sw.Elapsed.TotalMilliseconds;
+        double ms = Cpu() - from;
         time.TryGetValue(method, out var t); bool first = !warmed.Contains(method); warmed.Add(method);
         if (!first) time[method] = (t.n + 1, t.total + ms, Math.Max(t.worst, ms)); // the first call pays for .NET's own compiling
         calls++;
@@ -111,7 +116,7 @@ static class Compare
             Set("packed", Get<byte[]>("bytes")); Call("DoAccept");
         }
         Console.WriteLine($"{calls} calls compared field by field, {bad} differences");
-        Console.WriteLine("time on the Udon VM hosted by .NET on this machine, ms:");
+        Console.WriteLine("processor time on the Udon VM hosted by .NET on this machine, ms:");
         foreach (var k in time) Console.WriteLine($"  {k.Key,-14}{k.Value.n,5} calls   average {k.Value.total / k.Value.n,8:F2}   worst {k.Value.worst,8:F2}");
         return bad == 0 ? 0 : 1;
     }

@@ -129,8 +129,8 @@ public static class HouseBuilderScene
         Menu(core, hand, flow);
         foreach (UdonSharpBehaviour b in new UdonSharpBehaviour[] { view, flow, hand, core }) { UdonSharpEditorUtility.CopyProxyToUdon(b); EditorUtility.SetDirty(b); }
 
-        EditorSceneManager.SaveScene(scene, ScenePath);
-        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        if (!EditorSceneManager.SaveScene(scene, ScenePath)) { Debug.LogError("House Builder: could not save " + ScenePath); return; }
+        if (!EditorBuildSettings.scenes.Any(s => s.path == ScenePath)) EditorBuildSettings.scenes = EditorBuildSettings.scenes.Append(new EditorBuildSettingsScene(ScenePath, true)).ToArray();
         AssetDatabase.SaveAssets();
         Debug.Log("House Builder: scene saved to " + ScenePath + ". Press Play to try it in ClientSim.");
     }
@@ -156,7 +156,7 @@ public static class HouseBuilderScene
             new[] { "TOOL", "Wall|h_ToolWall", "Door, window|h_ToolOpening", "Furniture|h_ToolFurniture", "Floor, hole|h_ToolFloor", "Wire, pipe|h_ToolRun", "Move wall|h_ToolMove", "Remove|h_ToolRemove" },
             new[] { "TYPE", "Next type|h_NextOption", "Previous type|h_PrevOption", "Turn furniture|h_Turn", "Stop drawing|h_Stop", "Undo mine|c_Undo", "Redo mine|c_Redo", "Change grid|h_ToggleGrid" },
             new[] { "SHOW", "Flow|h_ToggleFlow", "X-ray wires, pipes|h_ToggleXray", "X-ray studs|h_ToggleStuds", "Go up, add level|h_LevelUp", "Go down|h_LevelDown", "New empty plot|c_NewPlot", "Sample house|c_LoadSample", "Bring last back|c_BringBack" },
-            new[] { "SAVE", "Save 1|c_Save1", "Save 2|c_Save2", "Save 3|c_Save3", "Load 1|c_Load1", "Load 2|c_Load2", "Load 3|c_Load3" },
+            new[] { "SAVE", "Save 1|c_Save1", "Save 2|c_Save2", "Save 3|c_Save3", "Load 1|c_Load1", "Load 2|c_Load2", "Load 3|c_Load3", "Allow a load|c_Allow" },
         };
         for (int c = 0; c < columns.Length; c++)
         {

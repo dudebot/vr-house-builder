@@ -16,8 +16,9 @@ namespace HouseBuilder
         }
 
         /// Owner: checks and applies a request. result[0] gets the rule code. Returns the bytes to
-        /// broadcast (ids filled in), or null when refused. expect, when given, is the batch being
-        /// undone: the undo is refused if any of it changed since. undo receives the reverse batch.
+        /// broadcast (ids filled in), or null when refused. expect, when given, is what the request takes
+        /// for granted (see HBEdit.Expect), or for an undo the batch being undone; if any of it changed
+        /// since, the request is refused. undo receives the reverse batch.
         public static byte[] Accept(int[] t, byte[] request, byte[] expect, int[] result, int[] undo)
         {
             int[] ops = HBEdit.FromBytes(request);
@@ -25,7 +26,7 @@ namespace HouseBuilder
             if (expect != null && expect.Length > 0)
             {
                 int[] was = HBEdit.FromBytes(expect);
-                if (was[0] == 0 || !HBEdit.Untouched(t, was)) { result[0] = HBRules.STALE_UNDO; return null; }
+                if (was[0] == 0 || !HBEdit.Untouched(t, was)) { result[0] = HBRules.STALE; return null; }
             }
             result[0] = HBEdit.Apply(t, ops, undo);
             if (result[0] != HBRules.OK) return null;
@@ -52,12 +53,12 @@ namespace HouseBuilder
         }
 
         /// A snapshot arrived. Loads it if it is a newer history, or further along the same one.
-        /// force loads it whatever its number: for a client that just joined or lost its place.
-        public static int Snapshot(int[] t, byte[] snap, bool force)
+        /// first loads it whatever its number: for a client that has nothing yet.
+        public static int Snapshot(int[] t, byte[] snap, bool first)
         {
             if (HBPack.Check(snap) != HBPack.OK) return NEED_SNAPSHOT;
             int b = HBPack.BaselineOf(snap);
-            bool take = force || Newer(b, t[HBSchema.BASELINE]) || (b == t[HBSchema.BASELINE] && HBPack.RevisionOf(snap) > t[HBSchema.REVISION]);
+            bool take = first || Newer(b, t[HBSchema.BASELINE]) || (b == t[HBSchema.BASELINE] && HBPack.RevisionOf(snap) > t[HBSchema.REVISION]);
             if (!take) return IGNORE;
             return HBPack.Unpack(snap, t) == HBPack.OK ? APPLIED : NEED_SNAPSHOT;
         }

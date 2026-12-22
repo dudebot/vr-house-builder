@@ -4,7 +4,7 @@ namespace HouseBuilder
     public static class HBRules
     {
         public const int OK = 0, UNKNOWN_KIND = 1, NO_LEVEL = 2, OUT_OF_RANGE = 3, WALL_SHORT = 4, WALL_OVERLAP = 5,
-            NO_WALL = 6, OPENING_OUTSIDE = 7, OPENING_OVERLAP = 8, BAD_TYPE = 9, BAD_SIZE = 10, IN_USE = 11, TABLE_FULL = 12, NO_SUCH_ID = 13, STALE_UNDO = 14, BAD_EDIT = 15;
+            NO_WALL = 6, OPENING_OUTSIDE = 7, OPENING_OVERLAP = 8, BAD_TYPE = 9, BAD_SIZE = 10, IN_USE = 11, TABLE_FULL = 12, NO_SUCH_ID = 13, STALE = 14, BAD_EDIT = 15, OTHER_HOUSE = 16, BUSY = 17, WALL_FULL = 18;
 
         public const int LIMIT = 30000; // 30 m from the origin each way
 
@@ -26,7 +26,10 @@ namespace HouseBuilder
                 case IN_USE: return "something still depends on it";
                 case TABLE_FULL: return "the house is full";
                 case NO_SUCH_ID: return "it is already gone";
-                case STALE_UNDO: return "someone changed it since";
+                case STALE: return "someone changed it since";
+                case OTHER_HOUSE: return "the house was replaced meanwhile";
+                case BUSY: return "the house is changing hands, try again in a moment";
+                case WALL_FULL: return "that wall has too many openings";
                 case BAD_EDIT: return "malformed edit";
                 default: return "error";
             }
@@ -124,10 +127,12 @@ namespace HouseBuilder
             if (!In(wid, 300, 6000) || !In(t[o + HBSchema.O_HEIGHT], 300, 4000)) return BAD_SIZE;
             if (off < 0 || t[o + HBSchema.O_SILL] < 0 || off + wid > HBStore.WallLength(t, w)) return OPENING_OUTSIDE;
             if (t[o + HBSchema.O_SILL] + t[o + HBSchema.O_HEIGHT] > t[w + HBSchema.W_HEIGHT]) return OPENING_OUTSIDE;
-            int end = HBStore.At(t[HBSchema.COUNT]);
+            int end = HBStore.At(t[HBSchema.COUNT]), others = 0;
             for (int p = HBSchema.HEADER; p < end; p += HBSchema.STRIDE)
             {
                 if (p == o || t[p + HBSchema.KIND] != HBSchema.K_OPENING || t[p + HBSchema.O_WALL] != t[o + HBSchema.O_WALL]) continue;
+                others++;
+                if (others >= HBSchema.MAX_OPENINGS) return WALL_FULL;
                 int a = t[p + HBSchema.O_OFFSET];
                 if (off < a + t[p + HBSchema.O_WIDTH] && a < off + wid) return OPENING_OVERLAP;
             }

@@ -155,7 +155,7 @@ namespace HouseBuilder
 
         static int WallBoxes(int[] t, int o, int[] b, int n, int z)
         {
-            int[] ops = new int[32];
+            int[] ops = new int[HBSchema.MAX_OPENINGS];
             int id = t[o], count = WallOpenings(t, id, ops);
             double len = HBStore.WallLength(t, o);
             double x = t[o + HBSchema.X0], y = t[o + HBSchema.Y0];

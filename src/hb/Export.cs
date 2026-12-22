@@ -21,7 +21,7 @@ public class Export
         Directory.CreateDirectory(dir);
         void Put(string f, byte[] b) { File.WriteAllBytes(Path.Combine(dir, f), b); Console.WriteLine($"  {f,-14}{b.Length,9} bytes"); }
         Put("plan.pdf", Plan()); Put("plan.dxf", Encoding.ASCII.GetBytes(DxfPlan())); Put("panels.pdf", PanelBook());
-        Put("panels.btlx", Btlx()); Put("cutlist.csv", Encoding.UTF8.GetBytes(CutList())); Put("stock.csv", Encoding.UTF8.GetBytes(Stock()));
+        Put("panels.btlx", Btlx()); Put("cutlist.csv", Encoding.UTF8.GetBytes(CutList())); var (stock, cutting) = Stock(); Put("stock.csv", Encoding.UTF8.GetBytes(stock)); Put("cutting.csv", Encoding.UTF8.GetBytes(cutting));
         int panels = walls.Sum(w => w.Panels.Count), members = walls.Sum(w => w.Panels.Sum(p => p.Members.Count));
         Console.WriteLine($"  {walls.Count} walls, {panels} panels, {members} members");
         foreach (var w in walls.Where(w => w.Problem != 0)) Console.WriteLine($"  check {w.Name}: {Framing.ProblemText(w.Problem)}");
@@ -57,9 +57,10 @@ public class Export
         return r;
     }
 
-    (double x0, double y0, double x1, double y1) Bounds()
+    (double x0, double y0, double x1, double y1) Bounds(int level = 0)
     {
-        var xs = Of(HBSchema.K_WALL).SelectMany(o => new double[] { t[o + 3], t[o + 5] }).ToList(); var ys = Of(HBSchema.K_WALL).SelectMany(o => new double[] { t[o + 4], t[o + 6] }).ToList();
+        var xs = Of(HBSchema.K_WALL, level).SelectMany(o => new double[] { t[o + 3], t[o + 5] }).ToList(); var ys = Of(HBSchema.K_WALL, level).SelectMany(o => new double[] { t[o + 4], t[o + 6] }).ToList();
+        if (xs.Count == 0 && level != 0) return Bounds();
         if (xs.Count == 0) throw new FormatException("nothing to export: the layout has no walls");
         return (xs.Min(), ys.Min(), xs.Max(), ys.Max());
     }
@@ -76,7 +77,7 @@ public class Export
     byte[] Plan()
     {
         var d = new Pdf(); var (x0, y0, x1, y1) = Bounds(); int num = 0;
-        foreach (int l in Of(HBSchema.K_LEVEL).OrderBy(o => t[o + HBSchema.LV_ELEV]))
+        foreach (int l in Framing.Levels(t))
         {
             num++; d.New();
             var (den, stext) = Scales.First(q => q.mm == 384 || ((x1 - x0) / 25.4 * 72 / q.mm < 900 && (y1 - y0) / 25.4 * 72 / q.mm < 510));
@@ -124,11 +125,11 @@ public class Export
                 d.Colour(0.45, 0.1, 0.45); var q = s.At(s.Len * 0.5, s.Half + 60); double ang = Math.Atan2(s.Uy, s.Ux); if (ang > 1.6 || ang <= -1.5) { ang += Math.PI; q = s.At(s.Len * 0.5, s.Half + 60 + 6 / k); }
                 bool square = Math.Abs(s.Ux) < 1e-9 || Math.Abs(s.Uy) < 1e-9; d.Text(X(q.Item1), Y(q.Item2), 5.5, w.Name[3..] + (square ? "" : " " + Both(s.Len)), 0.5, ang);
             }
-            // dimension strings on the four sides
-            d.Colour(0, 0, 0);
+            // dimension strings on the four sides of this level
+            d.Colour(0, 0, 0); var (bx0, by0, bx1, by1) = Bounds(t[l]);
             for (int side = 0; side < 4; side++)
             {
-                bool alongX = side < 2, far = side % 2 == 1; double lo = alongX ? x0 : y0, hi = alongX ? x1 : y1, pos = alongX ? (far ? y1 : y0) : (far ? x1 : x0); double off = 38;
+                bool alongX = side < 2, far = side % 2 == 1; double lo = alongX ? bx0 : by0, hi = alongX ? bx1 : by1, pos = alongX ? (far ? by1 : by0) : (far ? bx1 : bx0); double off = 38;
                 foreach (var chain in Chains(t[l], alongX, far, lo, hi, pos))
                 {
                     double at = (alongX ? Y(pos) : X(pos)) + (far ? off : -off); d.Pen(0.4); double last = -1e9; int tier = 0;
@@ -152,11 +153,14 @@ public class Export
         foreach (var w in walls) { int o = w.Offset; rows.Add(new[] { w.Name, Word(o, HBSchema.W_ROLE), $"{t[o + 3]}, {t[o + 4]}", $"{t[o + 5]}, {t[o + 6]}", Both(HBStore.WallLength(t, o)), Both(t[o + 7]), t[o + 8] + " mm", w.Panels[0].Depth > 100 ? "2x6 @ 16\" o.c." : "2x4 @ 16\" o.c." }); }
         Table(d, "Wall schedule", "Coordinates in mm from the plan origin, x east, y north, to wall centre lines.", rows, new double[] { 34, 110, 180, 290, 400, 540, 680, 780 });
         rows = new() { new[] { "Opening", "Type", "Wall", "From wall start", "Width", "Height", "Sill above floor", "Placeholder header" } };
-        foreach (int o in Of(HBSchema.K_OPENING)) rows.Add(new[] { "#" + t[o], Word(o, HBSchema.O_TYPE), walls.First(w => w.Id == t[o + 3]).Name, Both(t[o + 4]), Both(t[o + 5]), Both(t[o + 6]), Both(t[o + 7]), $"{HBFrame.HeaderDepth(t[o + 5])} mm deep" });
+        foreach (int o in Of(HBSchema.K_OPENING)) rows.Add(new[] { "#" + t[o], Word(o, HBSchema.O_TYPE), walls.First(w => w.Id == t[o + 3]).Name, Both(t[o + 4]), Both(t[o + 5]), Both(t[o + 6]), Both(t[o + 7]), HeaderText(t[o]) });
         Table(d, "Opening schedule", "Rough opening sizes: the framing leaves exactly this hole.", rows, new double[] { 34, 100, 180, 260, 390, 520, 650, 800 });
         d.Each((i, n) => { d.Text(1190, 38, 9, $"Sheet {i} of {n}", 1); });
         return d.Bytes();
     }
+
+    // what the panels really got, not what the width alone would ask for
+    string HeaderText(int opening) { var h = walls.SelectMany(w => w.Panels).SelectMany(p => p.Members).FirstOrDefault(m => m.Opening == opening && m.Role == HBFrame.R_HEADER); return h == null ? "none fits" : $"{h.Plies} x {h.Lumber}, {h.Face} mm deep{(h.Rip == "" ? "" : ", ripped")}"; }
 
     void Table(Pdf d, string title, string note, List<string[]> rows, double[] cols)
     {
@@ -172,7 +176,7 @@ public class Export
     {
         var d = new Dxf(); foreach (var (l, c) in new[] { ("WALLS", 7), ("OPENINGS", 5), ("FURNITURE", 8), ("STAIRS", 8), ("DIMENSIONS", 3), ("NOTES", 1), ("ELECTRICAL", 6), ("PLUMBING", 4), ("PANEL_SEAMS", 2) }) d.Layer(l, c);
         var (x0, y0, x1, y1) = Bounds(); double shift = 0; int num = 0;
-        foreach (int l in Of(HBSchema.K_LEVEL).OrderBy(o => t[o + HBSchema.LV_ELEV]))
+        foreach (int l in Framing.Levels(t))
         {
             num++; double S = shift; double[] Mv(double[] q) => q.Select((v, i) => i % 2 == 0 ? v + S : v).ToArray();
             d.Text("NOTES", S + (x0 + x1) / 2, y1 + 3200, 250, $"{name} - LEVEL {num}"); d.Text("NOTES", S + (x0 + x1) / 2, y1 + 2850, 150, Warning);
@@ -195,10 +199,11 @@ public class Export
             foreach (int o in Of(HBSchema.K_STAIR, t[l])) { double c = HBStore.Cos(t[o + 5]), s = HBStore.Sin(t[o + 5]); int n = t[o + 8] - 1; for (int i = 0; i < n; i++) d.Poly("STAIRS", Mv(Quad(new Seg(t[o + 3], t[o + 4], c, s, t[o + 7], 0), (double)t[o + 7] * i / n, (double)t[o + 7] * (i + 1) / n, -t[o + 6] / 2.0, t[o + 6] / 2.0))); }
             foreach (int kind in new[] { HBSchema.K_ELECTRICAL, HBSchema.K_PLUMBING }) foreach (int o in Of(kind, t[l]))
                 { string la = kind == HBSchema.K_ELECTRICAL ? "ELECTRICAL" : "PLUMBING"; if (kind == HBSchema.K_ELECTRICAL && t[o + 9] != 0) d.Text(la, t[o + 3] + S, t[o + 4], 70, Word(o, HBSchema.R_TYPE)); else if (t[o + 3] != t[o + 6] || t[o + 4] != t[o + 7]) d.Line(la, t[o + 3] + S, t[o + 4], t[o + 6] + S, t[o + 7]); }
+            var (bx0, by0, bx1, by1) = Bounds(t[l]);
             for (int side = 0; side < 4; side++)
             {
-                bool alongX = side < 2, far = side % 2 == 1; double pos = alongX ? (far ? y1 : y0) : (far ? x1 : x0), off = 600;
-                foreach (var ch in Chains(t[l], alongX, far, alongX ? x0 : y0, alongX ? x1 : y1, pos))
+                bool alongX = side < 2, far = side % 2 == 1; double pos = alongX ? (far ? by1 : by0) : (far ? bx1 : bx0), off = 600;
+                foreach (var ch in Chains(t[l], alongX, far, alongX ? bx0 : by0, alongX ? bx1 : by1, pos))
                 {
                     double at = pos + (far ? off : -off); void L(double a, double b, double c, double e) { if (alongX) d.Line("DIMENSIONS", a + S, b, c + S, e); else d.Line("DIMENSIONS", b + S, a, e + S, c); }
                     L(ch[0], at, ch[^1], at); foreach (double v in ch) L(v, at - 60, v, at + 60);
@@ -212,8 +217,8 @@ public class Export
     }
 
     // Pieces to cut: members that are the same piece of wood count together. A header is several plies.
-    record Cut(string Lumber, int Len, string Role, int Qty);
-    static IEnumerable<Cut> Cuts(IEnumerable<Member> ms) => ms.GroupBy(m => (m.Lumber, m.Len, m.Role_)).Select(g => new Cut(g.Key.Lumber, g.Key.Len, g.Key.Role_, g.Sum(m => m.Plies))).OrderBy(c => c.Lumber.Length).ThenBy(c => c.Lumber).ThenByDescending(c => c.Len).ThenBy(c => c.Role);
+    record Cut(string Lumber, int Len, string Role, int Qty, string Rip, int Across, int Through);
+    static IEnumerable<Cut> Cuts(IEnumerable<Member> ms) => ms.GroupBy(m => (m.Lumber, m.Len, m.Role_, m.Rip, m.Face, Through: m.Role == HBFrame.R_HEADER ? HBFrame.PLY : m.Depth)).Select(g => new Cut(g.Key.Lumber, g.Key.Len, g.Key.Role_, g.Sum(m => m.Plies), g.Key.Rip, g.Key.Face, g.Key.Through)).OrderBy(c => c.Lumber.Length).ThenBy(c => c.Lumber).ThenByDescending(c => c.Len).ThenBy(c => c.Role);
 
     byte[] PanelBook()
     {
@@ -222,7 +227,8 @@ public class Export
         {
             d.New(); Frame(d, $"Panel {p.Name}", $"Wall #{w.Id}. Seen from the left side of the wall as drawn. Cap plate shown; it laps the seams and goes on after the panels stand.");
             double k = Math.Min(700.0 / p.Length, 480.0 / p.Height), ox = 90, oy = 170; double X(double v) => ox + (v - p.From) * k; double Y(double v) => oy + v * k;
-            foreach (var m in p.Members)
+            // cap plates belong to the panel they start on, but every panel shows the caps that lie on it
+            foreach (var m in p.Members.Where(m => m.Role != HBFrame.R_CAP).Concat(w.Panels.SelectMany(q => q.Members).Where(m => m.Role == HBFrame.R_CAP)))
             {
                 double wx = m.Lying ? m.Len : m.Face, hz = m.Lying ? m.Face : m.Len; var c = m.Role switch { HBFrame.R_HEADER => (0.93, 0.75, 0.45), HBFrame.R_KING or HBFrame.R_JACK => (0.80, 0.88, 0.70), HBFrame.R_CRIPPLE or HBFrame.R_SILL or HBFrame.R_FLAT => (0.80, 0.86, 0.95), HBFrame.R_BACKER => (0.92, 0.80, 0.90), _ => (0.96, 0.92, 0.82) };
                 // the cap plate may run past this panel; show the part over it
@@ -235,7 +241,7 @@ public class Export
             d.Pen(0.5); double yb = oy - 102; d.Line(X(p.From), yb, X(p.To), yb); d.Line(X(p.From), yb - 4, X(p.From), yb + 4); d.Line(X(p.To), yb - 4, X(p.To), yb + 4); d.Text((X(p.From) + X(p.To)) / 2, yb + 3, 8, Both(p.Length), 0.5);
             d.Line(ox - 25, Y(0), ox - 25, Y(p.Height)); d.Text(ox - 29, (Y(0) + Y(p.Height)) / 2, 8, Both(p.Height), 0.5, Math.PI / 2);
             double y = 715; d.Text(830, y, 9, "Cut list", bold: true); y -= 14; d.Text(830, y, 7.5, "Qty", bold: true); d.Text(860, y, 7.5, "Lumber", bold: true); d.Text(905, y, 7.5, "Length", bold: true); d.Text(1030, y, 7.5, "Use", bold: true); y -= 11;
-            foreach (var c in Cuts(p.Members)) { d.Text(830, y, 7.5, c.Qty.ToString()); d.Text(860, y, 7.5, c.Lumber); d.Text(905, y, 7.5, Both(c.Len)); d.Text(1030, y, 7.5, c.Role); y -= 10; }
+            foreach (var c in Cuts(p.Members)) { d.Text(830, y, 7.5, c.Qty.ToString()); d.Text(860, y, 7.5, c.Lumber); d.Text(905, y, 7.5, Both(c.Len)); d.Text(1030, y, 7.5, c.Role + (c.Rip == "" ? "" : ", " + c.Rip)); y -= 10; }
             y -= 8; foreach (int op in p.Members.Where(m => m.Opening > 0).Select(m => m.Opening).Distinct()) { int o = HBStore.Find(t, op); d.Text(830, y, 7.5, $"Opening #{op} {Word(o, HBSchema.O_TYPE)}: {t[o + 5]} x {t[o + 6]} mm, sill {t[o + 7]}"); y -= 10; }
             if (w.Problem != 0) { d.Colour(0.75, 0.05, 0.05); d.Text(830, y - 6, 7.5, "Check: " + Framing.ProblemText(w.Problem)); d.Colour(0, 0, 0); }
         }
@@ -245,28 +251,29 @@ public class Export
 
     string CutList()
     {
-        var s = new StringBuilder($"# {Warning}\npanel,wall_id,lumber,use,length_mm,length_ft_in,quantity\n");
-        foreach (var w in walls) foreach (var p in w.Panels) foreach (var c in Cuts(p.Members)) s.Append($"{p.Name},{w.Id},{c.Lumber},{c.Role},{c.Len},\"{Framing.Feet(c.Len).Replace("\"", "\"\"")}\",{c.Qty}\n");
+        var s = new StringBuilder($"# {Warning}\npanel,wall_id,lumber,use,length_mm,length_ft_in,quantity,width_mm,thickness_mm,note\n");
+        foreach (var w in walls) foreach (var p in w.Panels) foreach (var c in Cuts(p.Members)) s.Append($"{p.Name},{w.Id},{c.Lumber},{c.Role},{c.Len},\"{Framing.Feet(c.Len).Replace("\"", "\"\"")}\",{c.Qty},{c.Across},{c.Through},{c.Rip}\n");
         return s.ToString();
     }
 
-    /// Boards to buy: longest pieces first, each into the first board with room, 3 mm lost per cut.
-    string Stock()
+    /// Boards to buy and how to cut them: longest pieces first, each into the first board with room, 3 mm lost per cut.
+    (string stock, string cutting) Stock()
     {
         int[] stock = { 2438, 3048, 3658, 4267, 4877 };
-        var s = new StringBuilder($"# {Warning}\nlumber,board_mm,board_ft,boards,offcut_percent\n");
+        var s = new StringBuilder($"# {Warning}\nlumber,board_mm,board_ft,boards,offcut_percent\n"); var c = new StringBuilder($"# {Warning}\nlumber,board,board_mm,cuts_mm\n");
         foreach (var g in walls.SelectMany(w => w.Panels).SelectMany(p => p.Members).GroupBy(m => m.Lumber).OrderBy(g => g.Key.Length).ThenBy(g => g.Key))
         {
-            var boards = new List<int>(); // used length
+            var boards = new List<List<int>>(); int Used(List<int> b) => b.Sum() + 3 * (b.Count - 1);
             foreach (int len in g.SelectMany(m => Enumerable.Repeat(m.Len, m.Plies)).OrderByDescending(v => v))
             {
                 if (len > stock[^1]) throw new FormatException($"a {g.Key} piece of {len} mm is longer than any board");
-                int i = boards.FindIndex(b => b + 3 + len <= stock[^1]);
-                if (i < 0) boards.Add(len); else boards[i] += 3 + len;
+                var b = boards.FirstOrDefault(b => Used(b) + 3 + len <= stock[^1]);
+                if (b == null) boards.Add(new() { len }); else b.Add(len);
             }
-            foreach (var b in boards.GroupBy(b => stock.First(q => q >= b)).OrderBy(b => b.Key)) s.Append($"{g.Key},{b.Key},{Math.Round(b.Key / 304.8)},{b.Count()},{(100.0 * (1 - b.Sum() / (double)(b.Count() * b.Key))).ToString("F1", C)}\n");
+            foreach (var b in boards.GroupBy(b => stock.First(q => q >= Used(b))).OrderBy(b => b.Key)) s.Append($"{g.Key},{b.Key},{Math.Round(b.Key / 304.8)},{b.Count()},{(100.0 * (1 - b.Sum(x => x.Sum()) / (double)(b.Count() * b.Key))).ToString("F1", C)}\n");
+            int n = 0; foreach (var b in boards) c.Append($"{g.Key},{++n},{stock.First(q => q >= Used(b))},{string.Join(" ", b)}\n");
         }
-        return s.ToString();
+        return (s.ToString(), c.ToString());
     }
 
     /// BTLx 2.3.1: one Part per kind of piece per panel, with a placement for every copy.

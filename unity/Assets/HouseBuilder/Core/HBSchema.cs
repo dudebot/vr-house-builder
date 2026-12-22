@@ -26,6 +26,7 @@ namespace HouseBuilder
 
         public const int ROLE_INTERIOR = 0, ROLE_EXTERIOR = 1;
         public const int OP_DOOR = 0, OP_ENTRY = 1, OP_BACKDOOR = 2, OP_WINDOW = 3, OP_PASSAGE = 4;
+        public const int MAX_OPENINGS = 32; // in one wall
         public const int FLOOR_SOLID = 0, FLOOR_VOID = 1;
         public const int FU_BED = 0, FU_DESK = 1, FU_STOVE = 2, FU_SOFA = 3, FU_TABLE = 4, FU_CABINET = 5, FU_FRIDGE = 6, FU_SINK = 7, FU_TOILET = 8, FU_SHOWER = 9, FU_BATH = 10, FU_WARDROBE = 11;
         public const int EL_CABLE = 0, EL_OUTLET = 1, EL_SWITCH = 2, EL_LIGHT = 3, EL_PANEL = 4;

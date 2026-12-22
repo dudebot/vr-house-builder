@@ -19,6 +19,7 @@ try
         case "flow": return Flow(args[1], args.Length > 2 ? int.Parse(args[2]) : 0);
         case "pack": { var t = LayoutJson.Read(File.ReadAllText(args[1]), out _); File.WriteAllBytes(args[2], HBPack.Pack(t)); return 0; }
         case "export": { var t = LayoutJson.Read(File.ReadAllText(args[1]), out var nm); new Export(t, nm).All(args[2]); return 0; }
+        case "leaks": return Leaks(int.Parse(args[1]));
         case "digest": return Digest.Run(args[1]);
         case "code": { var t = LayoutJson.Read(File.ReadAllText(args[1]), out _); var b = HBPack.Pack(t); File.WriteAllText(args[2], HBPack.ToText(b, 0, b.Length) + "\n"); return 0; }
         case "unpack": return Unpack(args[1], args[2]);
@@ -29,8 +30,8 @@ catch (Exception e) when (e is FormatException or IOException or KeyNotFoundExce
 
 static int SampleCmd(string which, string path)
 {
-    var h = which == "hexagon" ? HouseMaker.Hexagon() : HouseMaker.TwoStorey();
-    File.WriteAllText(path, LayoutJson.Write(h.T, which == "hexagon" ? "Hexagon cabin" : "Two-storey sample"));
+    var h = which switch { "hexagon" => HouseMaker.Hexagon(), "joints" => HouseMaker.Joints(), "two-storey" => HouseMaker.TwoStorey(), _ => throw new FormatException("no sample called " + which) };
+    File.WriteAllText(path, LayoutJson.Write(h.T, which switch { "hexagon" => "Hexagon cabin", "joints" => "Awkward joints", _ => "Two-storey sample" }));
     Console.WriteLine($"{path}: {HBStore.Count(h.T)} records from {h.EditCount} edits, average edit {(double)h.EditBytes / h.EditCount:F1} bytes, largest {h.BiggestEdit}");
     return 0;
 }
@@ -93,6 +94,23 @@ static int Unpack(string path, string to)
     File.WriteAllText(to, LayoutJson.Write(t, Path.GetFileNameWithoutExtension(to)));
     Console.WriteLine($"{to}: {HBStore.Count(t)} records, revision {t[HBSchema.REVISION]}");
     return 0;
+}
+
+// A straight wall right across a room, at many angles: nothing may get to the other side.
+static int Leaks(int tries)
+{
+    var r = new Random(5); int leaks = 0, cells = 0;
+    for (int k = 0; k < tries; k++)
+    {
+        var h = new HouseMaker(HBGrid.SQUARE, 50); int g = h.Level(0, 2440, 300); h.Floor(g, 0, 0, 5000, 5000);
+        int south = h.Wall(g, 0, 0, 5000, 0, true); h.Wall(g, 5000, 0, 5000, 5000, true); h.Wall(g, 5000, 5000, 0, 5000, true); h.Wall(g, 0, 5000, 0, 0, true); h.Open(south, 2000, 915, HBSchema.OP_ENTRY);
+        int a = k == 0 ? 0 : 1000 + r.Next(80) * 50, b = k == 0 ? 5000 : 1000 + r.Next(80) * 50; if (k == 0) a = 0; // the first is the exact diagonal
+        h.Wall(g, 0, a, 5000, b); if (a < 200 && k > 0) continue;
+        var f = FlowRun.Settle(h.T, g);
+        for (int c = 0; c < f.M[HBFlow.LIVE]; c++) { int i = f.List[c]; double x = HBFlow.CentreX(f.M, i), y = HBFlow.CentreY(f.M, i), wall = a + (b - a) * x / 5000; cells++; if (y > wall + 20 && !(k == 0 && f.M[HBFlow.REACHED] < 1)) { leaks++; break; } }
+    }
+    Console.WriteLine($"{(leaks == 0 ? "ok   " : "WRONG")} {tries} walls across a room at different angles, {leaks} let the flow through ({cells} cells looked at)");
+    return leaks == 0 ? 0 : 1;
 }
 
 static int Flow(string path, int level)
