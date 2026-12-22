@@ -1,12 +1,8 @@
 # Opening the world in Unity
 
-**State: never opened in Unity by the session that wrote it.** What was checked without Unity:
+**State: runs in Unity 2022.3.22f1 with SDK 3.10.7, in ClientSim on a PC.** `House Builder > 3  Play test` plays the world as a desktop player using only look, grip and trigger: picking up the tool, walls, doors, windows, furniture, floors, cables, outlets, moving, removing, undo, redo, flow, x-ray, levels, grid, saving and house codes. It saves screenshots in `Temp/HouseBuilderShots`, or where `-shots` says in batch mode.
 
-- all scripts in `Assets/HouseBuilder/Core` and `Scripts` compile with the UdonSharp compiler of Worlds SDK 3.10.7, and every call they make is exposed to Udon;
-- everything in `Core` was run on the SDK's own Udon VM and gives the same results as plain C#;
-- `Editor/HouseBuilderScene.cs` type-checks against the SDK's editor sources and UnityEditor 2021.1 (the nearest public assemblies).
-
-Not checked: the look of the scene, shaders, materials, menu layout, pickup orientation, frame rate, anything with two players.
+Not checked: a headset, frame rate on a Quest, real players joining, anything with two clients. There is no tool for placing stairs yet; they only come with a loaded house.
 
 ## With Creator Companion
 1. Install the Creator Companion from <https://vrchat.com/download/vcc> and let it install Unity **2022.3.22f1**. For Quest builds add **Android Build Support** (with SDK, NDK and OpenJDK) in Unity Hub.
@@ -17,7 +13,7 @@ Not checked: the look of the scene, shaders, materials, menu layout, pickup orie
 Already have a working world project? Copy or junction `Assets/HouseBuilder` into its `Assets` folder and carry on below.
 
 ## In Unity
-1. Menu **House Builder > 1  Make UdonSharp program assets**. Wait until the spinner stops and the console shows no errors.
+1. Menu **House Builder > 1  Make UdonSharp program assets**. Wait until the spinner stops and the console shows no errors. It also imports the TextMeshPro essentials that the menu text needs. In batch mode import that package first with `-importPackage`, because Unity quits before the import finishes.
 2. Menu **House Builder > 2  Build the scene**. It writes `Assets/HouseBuilder/HouseBuilder.unity` and `Assets/HouseBuilder/Generated`, and can be run again at any time.
 3. Press **Play**. ClientSim starts with the sample house.
 4. For Quest: **VRChat SDK > Show Control Panel > Builder**, switch the platform to Android, then **Build & Test**.
@@ -34,7 +30,7 @@ Already have a working world project? Copy or junction `Assets/HouseBuilder` int
 | Build & Test with two clients | both see each other's walls; a client that joins later gets the whole house |
 
 ## Likely trouble
-- **The tool points the wrong way in the hand.** Rotate the child `Hold` of `Builder`; it is the pickup's `ExactGun`.
+- **The tool points the wrong way in the hand.** Rotate the child `Hold` of `Builder`; it is the pickup's `ExactGun`. A gun grip points along that object's X axis, with Z up.
 - **Buttons do nothing.** The buttons call `SendCustomEvent` on the UdonBehaviours made in step 2. Run step 2 again after changing a script's name.
 - **Pink materials.** The two shaders in `Assets/HouseBuilder/Shaders` did not compile; the console says why.
 - **Slow on Quest.** Lower `BUDGET` in `HBView` and `HBFlowView`: they do that many seconds of work a frame.

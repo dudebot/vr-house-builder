@@ -37,6 +37,7 @@ public class HBHand : UdonSharpBehaviour
     private bool _haveOps, _ghostOk;
     private int _dragWall, _dragSteps;
     private double _dragX, _dragY, _normX, _normY;
+    private float _dragReach;      // metres from the tool to the grabbed spot, or 0 when the wall follows the floor under the beam
     private int _hoverId;
     private double[] _along;
     private string _why = "";
@@ -425,11 +426,25 @@ public class HBHand : UdonSharpBehaviour
     {
         double[] p = new double[2];
         int o = _hoverId > 0 ? HBStore.Find(house.table, _hoverId) : -1;
-        if (o < 0 || !OnFloor(p)) return;
+        if (o < 0 || !Cast()) return;
         double len = HBStore.WallLength(house.table, o);
         _normX = -(house.table[o + HBSchema.Y1] - house.table[o + HBSchema.Y0]) / len;
         _normY = (house.table[o + HBSchema.X1] - house.table[o + HBSchema.X0]) / len;
+        // Near its foot a wall can follow the spot of floor under the beam. Higher up that spot is far behind the
+        // wall, or nowhere when the tool points level, so there the wall is held at arm's length like a stick.
+        Vector3 at = view.transform.InverseTransformPoint(_hit.point) * 1000f;
+        bool foot = OnFloor(p) && Math.Abs((p[0] - at.x) * _normX + (p[1] - at.z) * _normY) < 1000;
+        _dragReach = foot ? 0 : _hit.distance;
+        if (!DragPoint(p)) return;
         _dragWall = _hoverId; _dragX = p[0]; _dragY = p[1]; _dragSteps = 0; _dragging = true;
+    }
+
+    private bool DragPoint(double[] p)
+    {
+        if (_dragReach == 0) return OnFloor(p);
+        Vector3 q = view.transform.InverseTransformPoint(tip.position + tip.forward * _dragReach);
+        p[0] = q.x * 1000.0; p[1] = q.z * 1000.0;
+        return true;
     }
 
     private int DragDistance()
@@ -442,7 +457,7 @@ public class HBHand : UdonSharpBehaviour
     {
         Cast();
         double[] p = new double[2];
-        if (!OnFloor(p)) return;
+        if (!DragPoint(p)) return;
         int step = Mathf.Min(house.table[HBSchema.GRID_SIZE], 500);
         int n = HBGrid.Round(((p[0] - _dragX) * _normX + (p[1] - _dragY) * _normY) / step);
         if (n == _dragSteps) return;

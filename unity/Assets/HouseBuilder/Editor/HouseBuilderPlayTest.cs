@@ -120,6 +120,22 @@ public static class HouseBuilderPlayTest
         return false;
     }
 
+    /// y of the 4 m test wall, wherever it has been dragged to.
+    static int LongWall()
+    {
+        int[] t = Table;
+        for (int o = HBSchema.HEADER; o < HBStore.At(t[HBSchema.COUNT]); o += HBSchema.STRIDE)
+            if (t[o + HBSchema.KIND] == HBSchema.K_WALL && t[o + 4] == t[o + 6] && Mathf.Abs(t[o + 3] - t[o + 5]) == 4000) return t[o + 4];
+        return int.MinValue;
+    }
+
+    static int LastOf(int kind, int field)
+    {
+        int[] t = Table; int v = -1;
+        for (int o = HBSchema.HEADER; o < HBStore.At(t[HBSchema.COUNT]); o += HBSchema.STRIDE) if (t[o + HBSchema.KIND] == kind) v = t[o + field];
+        return v;
+    }
+
     static string Walls()
     {
         int[] t = Table; string s = "";
@@ -164,11 +180,26 @@ public static class HouseBuilderPlayTest
 
     static IEnumerator Trigger()
     {
-        _input.SendUseEvent(true, _side);
+        Mouse();
+        _input.SendUseEvent(true, _side); Mouse();
         yield return Frames(3);
-        _input.SendUseEvent(false, _side);
+        _input.SendUseEvent(false, _side); Mouse();
         yield return Frames(6);
     }
+
+    /// Unity's UI ignores presses when the machine reports no mouse, as in batch mode. Then run its own press
+    /// handling by hand: same raycast, same buttons, same ClientSim filter; only the "is there a mouse" test is skipped.
+    static void Mouse()
+    {
+        if (Input.mousePresent) return;
+        CursorLockMode was = Cursor.lockState;
+        Cursor.lockState = CursorLockMode.None; // ClientSim's module does the same around its own processing
+        ProcessMouse.Invoke(InScene<ClientSimInputModule>().First(), null);
+        Cursor.lockState = was;
+    }
+
+    static readonly System.Reflection.MethodInfo ProcessMouse = typeof(UnityEngine.EventSystems.StandaloneInputModule)
+        .GetMethod("ProcessMouseEvent", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, null, Type.EmptyTypes, null);
 
     static IEnumerator PointAndPull(Vector3 p) { yield return Point(p); yield return Trigger(); }
 
@@ -196,8 +227,18 @@ public static class HouseBuilderPlayTest
             b.onClick.RemoveListener(count);
             if (clicks == 1) continue;
             Physics.Raycast(Eye.transform.position, Eye.transform.forward, out RaycastHit hit, 100);
-            Check("button '" + label + "' takes one press", false, clicks + " presses; looking at " + (hit.transform ? hit.transform.name : "nothing") + ", focus " + UnityEngine.EventSystems.EventSystem.current?.isFocused);
+            Check("button '" + label + "' takes one press", false, clicks + " presses; looking at " + (hit.transform ? hit.transform.name : "nothing") + ", " + Pointer());
         }
+    }
+
+    static string Pointer()
+    {
+        var es = UnityEngine.EventSystems.EventSystem.current;
+        var input = es.currentInputModule != null ? es.currentInputModule.input : null;
+        var hits = new List<UnityEngine.EventSystems.RaycastResult>();
+        Vector2 at = input != null ? input.mousePosition : Vector2.zero;
+        es.RaycastAll(new UnityEngine.EventSystems.PointerEventData(es) { position = at }, hits);
+        return "mouse present " + Input.mousePresent + ", module " + es.currentInputModule + ", at " + at + " of " + Screen.width + "x" + Screen.height + ", eye " + Eye.pixelRect + ", board camera " + _menu.GetComponent<Canvas>().worldCamera + ", UI under it: " + string.Join(", ", hits.Select(h => h.gameObject.name));
     }
 
     static IEnumerator Stand(Vector3 p) { Networking.LocalPlayer.TeleportTo(p, Quaternion.identity); yield return Frames(10); }
@@ -257,6 +298,8 @@ public static class HouseBuilderPlayTest
         Vector3 mid = new Vector3(0, 1, 0), high = new Vector3(-9, 9, -11);
         Shot("sample-outside", high, mid);
         Shot("spawn-view");
+
+        Debug.Log("[PlayTest] pointer: " + Pointer());
 
         // grip picks the tool up
         Look(_tool.transform.position);
@@ -334,15 +377,24 @@ public static class HouseBuilderPlayTest
         Shot("door-and-bed", Plan(-5, -5, 4), Plan(0, 0, 0.5f));
 
         yield return Press("Move wall");
-        yield return Point(Plan(1.9f, 1f, 1.2f));
-        yield return Point(Plan(-1.4f, -0.06f, 1.0f));
+        yield return Point(Plan(-1.4f, -0.06f, 0.15f));
         _input.SendUseEvent(true, _side); yield return Frames(4);
-        bool dragging = Var<bool>(_hand, "_dragging");
-        for (int i = 1; i <= 5; i++) { yield return Point(Plan(-1.4f, 0.6f + i * 0.2f)); yield return Frames(3); }
+        Vector3 foot = _view.transform.InverseTransformPoint(_tool.tip.position + _tool.tip.forward * (_tool.tip.position.y / -_tool.tip.forward.y));
+        for (int i = 1; i <= 5; i++) { yield return Point(Plan(-1.4f, foot.z + i * 0.2f)); yield return Frames(3); }
         yield return Seconds(1);
         Shot("dragging-wall", Plan(-5, -5, 5), Plan(0, 0, 0.5f));
         _input.SendUseEvent(false, _side); yield return Seconds(0.5f);
-        Check("holding the trigger drags a wall", dragging && !HasWall(-2000, 0, 2000, 0), Walls());
+        Check("a wall grabbed at its foot follows the beam along the floor", Mathf.Abs(LongWall() - 1000) <= 100, "aimed 1000 mm further, moved " + LongWall());
+        yield return Press("Undo mine"); yield return Seconds(0.3f);
+
+        yield return Press("Move wall");
+        yield return Point(Plan(-1.4f, -0.06f, 1.6f)); // about level with the hand
+        _input.SendUseEvent(true, _side); yield return Frames(4);
+        VRCPlayerApi me = Networking.LocalPlayer;
+        for (int i = 0; i < 6; i++) { me.TeleportTo(me.GetPosition() + Vector3.forward * 0.1f, me.GetRotation()); yield return Frames(8); }
+        _input.SendUseEvent(false, _side); yield return Seconds(0.5f);
+        Check("a wall grabbed at chest height follows a step forward", Mathf.Abs(LongWall() - 600) <= 100, "stepped 600 mm, moved " + LongWall());
+        yield return Stand(Plan(0, -3.2f, 0.1f));
         yield return Press("Undo mine"); yield return Seconds(0.3f);
         Check("undo puts the dragged wall back", HasWall(-2000, 0, 2000, 0), Walls());
 
@@ -352,6 +404,30 @@ public static class HouseBuilderPlayTest
         Check("remove takes the wall and its door", Kind(HBSchema.K_WALL) == walls - 1 && Kind(HBSchema.K_OPENING) == 0, Walls());
         yield return Press("Undo mine"); yield return Seconds(0.3f);
         Check("undo restores the wall and its door", Kind(HBSchema.K_WALL) == walls && Kind(HBSchema.K_OPENING) == 1);
+
+        // the other tools and types
+        yield return Press("Door, window", "Next type", "Next type", "Next type");
+        yield return PointAndPull(Plan(-1.3f, -0.06f, 1.2f)); yield return Seconds(0.3f);
+        Check("a window goes in beside the door", Kind(HBSchema.K_OPENING) == 2 && LastOf(HBSchema.K_OPENING, HBSchema.O_TYPE) == HBSchema.OP_WINDOW);
+        yield return Press("Wire, pipe");
+        yield return PointAndPull(Plan(-1.8f, -0.06f, 0.4f)); yield return PointAndPull(Plan(-1.8f, -0.06f, 2.0f)); yield return Seconds(0.3f);
+        Check("two pulls run a cable up a wall", Kind(HBSchema.K_ELECTRICAL) == 1);
+        yield return Press("Next type", "Next type", "Next type", "Next type", "Next type");
+        yield return PointAndPull(Plan(1.6f, -0.06f, 0.5f)); yield return Seconds(0.3f);
+        Check("one pull sets an outlet", Kind(HBSchema.K_ELECTRICAL) == 2 && LastOf(HBSchema.K_ELECTRICAL, HBSchema.R_TYPE) == HBSchema.EL_OUTLET);
+        yield return Press("Furniture", "Next type", "Turn furniture");
+        yield return PointAndPull(Plan(3.2f, -1.5f)); yield return Seconds(0.3f);
+        Check("a turned desk is placed", Kind(HBSchema.K_FURNITURE) == 2 && LastOf(HBSchema.K_FURNITURE, HBSchema.U_TYPE) == HBSchema.FU_DESK && LastOf(HBSchema.K_FURNITURE, HBSchema.U_ROT) == 90);
+        Shot("all-tools", Plan(-4, -6, 4), Plan(0, 0, 0.5f));
+        yield return Press("Change grid"); yield return Seconds(0.3f);
+        Check("the grid changes", Table[HBSchema.GRID_SIZE] == 500 && Table[HBSchema.GRID_KIND] == HBGrid.SQUARE);
+        yield return Press("Change grid", "Change grid"); yield return Seconds(0.3f);
+        Check("and comes round again", Table[HBSchema.GRID_SIZE] == 100 && Table[HBSchema.GRID_KIND] == HBGrid.SQUARE);
+        yield return Press("Show code"); yield return Seconds(0.3f);
+        int had = Count;
+        yield return Press("New empty plot"); yield return Seconds(0.8f);
+        yield return Press("Load code"); yield return Seconds(0.8f);
+        Check("a house survives going out as text and back in", Count == had, Count + " of " + had + " records");
 
         // floors: one beside the slab, then away again
         yield return Stand(Plan(3.5f, -3.2f, 0.1f));
@@ -368,6 +444,9 @@ public static class HouseBuilderPlayTest
         // the saved sample comes back
         yield return Press("Load 1"); yield return Seconds(1.5f);
         Check("a saved house loads again", Count == sample, Count + " of " + sample + " records");
+
+        _input.SendDropEvent(true, _side); yield return Frames(3); _input.SendDropEvent(false, _side); yield return Frames(5);
+        Check("the tool can be put down", !Var<bool>(_hand, "_held"));
 
         // speed: whole frame, sample house, flow running
         yield return Stand(new Vector3(0, 0.1f, -1.5f));
