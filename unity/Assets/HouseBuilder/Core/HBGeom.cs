@@ -38,6 +38,25 @@ namespace HouseBuilder
             return best;
         }
 
+        /// The next level down, as a record offset, or -1.
+        public static int LevelBelow(int[] t, int level)
+        {
+            int z = Elevation(t, level), best = -1;
+            int end = HBStore.At(t[HBSchema.COUNT]);
+            for (int o = HBSchema.HEADER; o < end; o += HBSchema.STRIDE)
+                if (t[o + HBSchema.KIND] == HBSchema.K_LEVEL && t[o + HBSchema.LV_ELEV] < z && (best < 0 || t[o + HBSchema.LV_ELEV] > t[best + HBSchema.LV_ELEV])) best = o;
+            return best;
+        }
+
+        /// Id of the lowest level, or 0.
+        public static int LowestLevel(int[] t)
+        {
+            int best = -1, end = HBStore.At(t[HBSchema.COUNT]);
+            for (int o = HBSchema.HEADER; o < end; o += HBSchema.STRIDE)
+                if (t[o + HBSchema.KIND] == HBSchema.K_LEVEL && (best < 0 || t[o + HBSchema.LV_ELEV] < t[best + HBSchema.LV_ELEV])) best = o;
+            return best < 0 ? 0 : t[best];
+        }
+
         /// Floor to floor height a stair has to climb.
         public static int StairRise(int[] t, int o)
         {

@@ -17,8 +17,8 @@ namespace HouseBuilder
 
         /// Owner: checks and applies a request. result[0] gets the rule code. Returns the bytes to
         /// broadcast (ids filled in), or null when refused. expect, when given, is the batch being
-        /// undone: the undo is refused if any of it changed since.
-        public static byte[] Accept(int[] t, byte[] request, byte[] expect, int[] result)
+        /// undone: the undo is refused if any of it changed since. undo receives the reverse batch.
+        public static byte[] Accept(int[] t, byte[] request, byte[] expect, int[] result, int[] undo)
         {
             int[] ops = HBEdit.FromBytes(request);
             if (ops[0] == 0) { result[0] = HBRules.BAD_EDIT; return null; }
@@ -27,7 +27,6 @@ namespace HouseBuilder
                 int[] was = HBEdit.FromBytes(expect);
                 if (was[0] == 0 || !HBEdit.Untouched(t, was)) { result[0] = HBRules.STALE_UNDO; return null; }
             }
-            int[] undo = HBEdit.NewBatch(ops[0]);
             result[0] = HBEdit.Apply(t, ops, undo);
             if (result[0] != HBRules.OK) return null;
             return HBEdit.ToBytes(ops);

@@ -84,6 +84,22 @@ namespace HouseBuilder
             return at;
         }
 
+        /// The hole an opening makes, as one solid a little proud of the wall. Returns the new count.
+        public static int OpeningOutline(int[] t, int o, int[] b, int n)
+        {
+            int w = HBStore.Find(t, t[o + HBSchema.O_WALL]), p = n * HBGeom.BSTRIDE;
+            if (w < 0 || p + HBGeom.BSTRIDE > b.Length) return n;
+            double len = HBStore.WallLength(t, w);
+            double ux = (t[w + HBSchema.X1] - t[w + HBSchema.X0]) / len, uy = (t[w + HBSchema.Y1] - t[w + HBSchema.Y0]) / len;
+            int a = t[o + HBSchema.O_OFFSET], e = a + t[o + HBSchema.O_WIDTH];
+            int z = HBGeom.Elevation(t, t[o + HBSchema.LEVEL]) + t[o + HBSchema.O_SILL];
+            b[p] = HBGeom.BAR; b[p + 1] = HBSchema.K_OPENING; b[p + 2] = t[o];
+            b[p + 3] = HBGrid.Round(t[w + HBSchema.X0] + ux * a); b[p + 4] = HBGrid.Round(t[w + HBSchema.Y0] + uy * a); b[p + 5] = z;
+            b[p + 6] = HBGrid.Round(t[w + HBSchema.X0] + ux * e); b[p + 7] = HBGrid.Round(t[w + HBSchema.Y0] + uy * e); b[p + 8] = z + t[o + HBSchema.O_HEIGHT];
+            b[p + 9] = t[w + HBSchema.W_THICK] + 20; b[p + 10] = HBGeom.M_DOOR;
+            return n + 1;
+        }
+
         static bool OnWall(int[] t, int w, int x, int y, double[] s)
         {
             return HBRules.WallDistance(t, w, x, y, s) < 2;

@@ -21,8 +21,10 @@ unzip -q -j "$C/dl/editor.zip" 'lib/UnityEditor.dll' -d "$C/unityeditor"; unzip 
 tar xzf "$C/dl/tmp.tgz" -C "$C/pkg/textmeshpro" --strip-components=1 2>/dev/null
 tar xzf "$C/dl/math.tgz" -C "$C/pkg/mathematics" --strip-components=1 2>/dev/null
 rm -rf "$C/dl"
-# Mono-only private field lookup; harmless to skip on .NET. The only SDK source line changed.
+# Mono-only private field lookup; harmless to skip on .NET. 
 sed 's/info\.GetValue(AppDomain/info?.GetValue(AppDomain/' "$C/worlds/Integrations/UdonSharp/Editor/UdonSharpUtils.cs" > "$C/patched/UdonSharpUtils.cs"
+# The editor finds its message texts through the asset database; point at the file instead.
+sed 's#string localeDir = UdonSharpLocator.LocalizationPath;#string localeDir = System.IO.Path.Combine(System.AppContext.BaseDirectory, "../../../../../../.cache/udon/worlds/Integrations/UdonSharp/Editor/Resources/Localization");#; s#fileContents = LoadLocale(#fileContents = File.ReadAllText(#' "$C/worlds/Integrations/UdonSharp/Runtime/Localization/LocaleManager.cs" > "$C/patched/LocaleManager.cs"
 dotnet build "$here/patch" -v q -clp:ErrorsOnly
 P="$here/patch/bin/Debug/net8.0/patch.dll"
 dotnet "$P" "$C/unity-ref" "$C/unity" "$C/unityfull/UnityEngine.dll"

@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup>
+  <Compile Include="$(W)Integrations/UdonSharp/Runtime/Libraries/**/*.cs" />
+  <ProjectReference Include="../usharprt/UdonSharp.Runtime.csproj" />
+</ItemGroup></Project>

@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk"><ItemGroup>
-  <Compile Include="$(W)Integrations/UdonSharp/Runtime/*.cs;$(W)Integrations/UdonSharp/Runtime/Localization/**/*.cs" />
+  <Compile Include="$(W)Integrations/UdonSharp/Runtime/*.cs;$(W)Integrations/UdonSharp/Runtime/Localization/**/*.cs" Exclude="$(W)Integrations/UdonSharp/Runtime/Localization/LocaleManager.cs" />
+  <Compile Include="$(Cache)patched/LocaleManager.cs" />
   <Reference Include="$(Cache)unityeditor/UnityEditor.dll" />
   <ProjectReference Include="../vrcudon/VRC.Udon.csproj" />
 </ItemGroup></Project>

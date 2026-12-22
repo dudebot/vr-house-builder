@@ -1,0 +1,378 @@
+using System;
+using HouseBuilder;
+using UdonSharp;
+using UnityEngine;
+using VRC.SDK3.Persistence;
+using VRC.SDK3.StringLoading;
+using VRC.SDK3.Components;
+using VRC.SDK3.UdonNetworkCalling;
+using VRC.SDKBase;
+using VRC.Udon.Common;
+using VRC.Udon.Common.Interfaces;
+
+/// The shared house: who may change it, how it reaches everyone, undo, saving, and getting it out.
+///
+/// The owner of this object is the referee. Everyone sends small edits to the owner, who checks and
+/// numbers them and tells everyone. A packed snapshot follows for late joiners and anyone who missed one.
+[UdonBehaviourSyncMode(BehaviourSyncMode.Manual)]
+public class HBHouse : UdonSharpBehaviour
+{
+    public const int CAPACITY = 1000;
+    const int MAX_EVENT = 15000;      // a network event carries at most 16 KB
+    const int HISTORY = 60;
+    const int LOG_BYTES = 675;        // 900 characters a line in the log
+    const float PUBLISH_AFTER = 1.5f;
+
+    public HBView view;
+    public HBFlowView flow;
+    public HBHand hand;
+    [TextArea] public string sampleCode;
+    public VRCUrlInputField urlField;
+    public TMPro.TMP_InputField codeField;
+
+    [UdonSynced] private byte[] _snapshot = new byte[0];
+
+    [NonSerialized] public int[] table;
+    [NonSerialized] public int level;  // the level this player works on
+    private bool _loaded, _lost, _publishing, _restored;
+    private float _askedAt = -10;
+    private byte[] _previous = new byte[0];
+
+    // this player's own edits: what was done and how to reverse it
+    private byte[][] _done, _back, _undone, _redo;
+    private int _doneCount, _undoneCount, _seq;
+    private byte[] _log = new byte[0];
+    private int _logLine;
+
+    private void Start()
+    {
+        _done = new byte[HISTORY][]; _back = new byte[HISTORY][]; _undone = new byte[HISTORY][]; _redo = new byte[HISTORY][];
+        table = HBStore.Create(CAPACITY, HBGrid.SQUARE, 100);
+        if (Networking.IsOwner(gameObject)) SendCustomEventDelayedSeconds(nameof(_FirstHouse), 1f);
+    }
+
+    /// The first player in the instance starts from the sample house.
+    public void _FirstHouse()
+    {
+        if (_loaded || !Networking.IsOwner(gameObject)) return;
+        if (_snapshot.Length > 0) OnDeserialization();
+        if (_loaded) return;
+        if (HBPack.Unpack(HBPack.FromText(sampleCode), table) != HBPack.OK) _Blank();
+        HBSync.NewBaseline(table, 0);
+        _loaded = true;
+        Changed();
+        Publish();
+    }
+
+    // ---------------------------------------------------------------- edits
+
+    /// Sends a batch to the referee. mode: 0 edit, 1 undo, 2 redo.
+    public void Submit(int[] ops) { Send(HBEdit.ToBytes(ops), new byte[0], 0); }
+
+    private void Send(byte[] edit, byte[] expect, int mode)
+    {
+        if (!_loaded) { Say("The house is still loading."); return; }
+        if (edit.Length + expect.Length > MAX_EVENT) { Say("That change is too big to send."); return; }
+        _seq = (_seq + 1) & 65535;
+        SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(RequestEdit), edit, expect, _seq * 4 + mode);
+    }
+
+    [NetworkCallable(30)]
+    public void RequestEdit(byte[] edit, byte[] expect, int tag)
+    {
+        if (!Networking.IsOwner(gameObject) || !_loaded) return;
+        VRCPlayerApi from = NetworkCalling.CallingPlayer;
+        if (!Utilities.IsValid(from)) from = Networking.LocalPlayer;
+        int[] result = new int[1];
+        byte[] final = HBSync.Accept(table, edit, expect, result, _undoBuffer());
+        if (final == null)
+        {
+            SendCustomNetworkEvent(NetworkEventTarget.All, nameof(Refused), from.playerId, tag, result[0]);
+            return;
+        }
+        if (from.isLocal) Remember(final, HBEdit.ToBytes(_lastUndo), tag & 3);
+        SendCustomNetworkEvent(NetworkEventTarget.Others, nameof(Applied), table[HBSchema.BASELINE], table[HBSchema.REVISION], final, from.playerId, tag);
+        Changed();
+        PublishSoon();
+    }
+
+    private int[] _lastUndo;
+    private int[] _undoBuffer()
+    {
+        if (_lastUndo == null) _lastUndo = HBEdit.NewBatch(HBEdit.MAX_OPS);
+        return _lastUndo;
+    }
+
+    [NetworkCallable(100)]
+    public void Applied(int baseline, int revision, byte[] edit, int playerId, int tag)
+    {
+        VRCPlayerApi from = NetworkCalling.CallingPlayer;
+        if (!Utilities.IsValid(from) || !from.IsOwner(gameObject) || Networking.IsOwner(gameObject)) return; // only the referee's word counts
+        if (!_loaded) return;
+        int what = HBSync.Receive(table, baseline, revision, edit, _undoBuffer());
+        if (what == HBSync.APPLIED)
+        {
+            if (playerId == Networking.LocalPlayer.playerId) Remember(edit, HBEdit.ToBytes(_lastUndo), tag & 3);
+            Changed();
+        }
+        else if (what == HBSync.NEED_SNAPSHOT) AskAgain();
+    }
+
+    [NetworkCallable(30)]
+    public void Refused(int playerId, int tag, int code)
+    {
+        VRCPlayerApi from = NetworkCalling.CallingPlayer;
+        if (Utilities.IsValid(from) && !from.IsOwner(gameObject)) return;
+        if (playerId != Networking.LocalPlayer.playerId) return;
+        int mode = tag & 3;
+        if (code == HBRules.STALE_UNDO)
+        {
+            if (mode == 1 && _doneCount > 0) _doneCount--;
+            if (mode == 2 && _undoneCount > 0) _undoneCount--;
+        }
+        Say((mode == 1 ? "Cannot undo: " : mode == 2 ? "Cannot redo: " : "Not placed: ") + HBRules.Text(code) + ".");
+    }
+
+    private void AskAgain()
+    {
+        _lost = true;
+        if (Time.time - _askedAt < 3f) return;
+        _askedAt = Time.time;
+        SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(NeedSnapshot));
+    }
+
+    [NetworkCallable(5)]
+    public void NeedSnapshot() { if (Networking.IsOwner(gameObject)) PublishSoon(); }
+
+    // ---------------------------------------------------------------- snapshots
+
+    private void PublishSoon()
+    {
+        if (_publishing) return;
+        _publishing = true;
+        SendCustomEventDelayedSeconds(nameof(_PublishNow), PUBLISH_AFTER);
+    }
+
+    public void _PublishNow()
+    {
+        _publishing = false;
+        if (Networking.IsOwner(gameObject) && _loaded) Publish();
+    }
+
+    private void Publish()
+    {
+        _snapshot = HBPack.Pack(table);
+        RequestSerialization();
+    }
+
+    public override void OnPostSerialization(SerializationResult result)
+    {
+        if (!result.success) PublishSoon();
+    }
+
+    public override void OnDeserialization()
+    {
+        if (table == null || _snapshot.Length == 0) return; // before Start; _snapshot is read again later
+        int what = HBSync.Snapshot(table, _snapshot, !_loaded || _lost);
+        if (what == HBSync.APPLIED) { _loaded = true; _lost = false; Changed(); }
+        else if (what == HBSync.NEED_SNAPSHOT) AskAgain();
+    }
+
+    /// Nobody may grab the referee's whistle; it only moves when the referee leaves.
+    public override bool OnOwnershipRequest(VRCPlayerApi requester, VRCPlayerApi newOwner) { return false; }
+
+    public override void OnOwnershipTransferred(VRCPlayerApi player)
+    {
+        if (!Utilities.IsValid(player) || !player.isLocal || table == null) return;
+        if (!_loaded && _snapshot.Length > 0 && HBPack.Unpack(_snapshot, table) == HBPack.OK) _loaded = true;
+        if (!_loaded) { _FirstHouse(); return; }
+        // Carry on from what this copy has, under a new baseline, so everybody ends up with the same house.
+        HBSync.NewBaseline(table, _snapshot.Length >= HBPack.HEAD ? HBPack.BaselineOf(_snapshot) : 0);
+        _lost = false;
+        Changed();
+        Publish();
+    }
+
+    // ---------------------------------------------------------------- whole houses
+
+    private void SendHouse(byte[] packed)
+    {
+        if (packed.Length > MAX_EVENT) { Say("That house is too big to share."); return; }
+        SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(RequestHouse), packed);
+    }
+
+    [NetworkCallable(2)]
+    public void RequestHouse(byte[] packed)
+    {
+        if (!Networking.IsOwner(gameObject)) return;
+        byte[] before = _loaded ? HBPack.Pack(table) : new byte[0];
+        int baseline = table[HBSchema.BASELINE];
+        if (HBPack.Unpack(packed, table) != HBPack.OK) return;
+        if (!HBRules.CheckAll(table)) { HBPack.Unpack(before, table); return; }
+        _previous = before;
+        table[HBSchema.BASELINE] = baseline;
+        table[HBSchema.REVISION] = 1;
+        HBSync.NewBaseline(table, baseline);
+        _loaded = true;
+        Changed();
+        Publish();
+    }
+
+    [NetworkCallable(2)]
+    public void RequestPrevious()
+    {
+        if (Networking.IsOwner(gameObject) && _previous.Length > 0) RequestHouse(_previous);
+    }
+
+    public void _LoadSample() { SendHouse(HBPack.FromText(sampleCode)); }
+    public void _BringBack() { SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(RequestPrevious)); }
+
+    public void _NewPlot()
+    {
+        int[] keep = table;
+        table = HBStore.Create(CAPACITY, HBGrid.SQUARE, 100);
+        _Blank();
+        byte[] empty = HBPack.Pack(table);
+        table = keep;
+        SendHouse(empty);
+    }
+
+    private void _Blank()
+    {
+        int[] ops = HBEdit.NewBatch(2);
+        int r = HBEdit.Add(ops, HBEdit.OP_PUT, -1, HBSchema.K_LEVEL, 0);
+        ops[r + HBSchema.LV_HEIGHT] = 2440; ops[r + HBSchema.LV_DEPTH] = 300;
+        r = HBEdit.Add(ops, HBEdit.OP_PUT, 0, HBSchema.K_FLOOR, -1);
+        ops[r + HBSchema.X0] = -5000; ops[r + HBSchema.Y0] = -4000; ops[r + HBSchema.X1] = 5000; ops[r + HBSchema.Y1] = 4000;
+        HBEdit.Apply(table, ops, HBEdit.NewBatch(2));
+    }
+
+    // ---------------------------------------------------------------- undo
+
+    private void Remember(byte[] ops, byte[] reverse, int mode)
+    {
+        if (mode == 1)
+        {
+            if (_doneCount > 0) _doneCount--;
+            _undoneCount = Push(_undone, _redo, _undoneCount, ops, reverse);
+            return;
+        }
+        if (mode == 2) { if (_undoneCount > 0) _undoneCount--; }
+        else _undoneCount = 0;
+        _doneCount = Push(_done, _back, _doneCount, ops, reverse);
+    }
+
+    private int Push(byte[][] a, byte[][] b, int n, byte[] ops, byte[] reverse)
+    {
+        if (n == HISTORY)
+        {
+            for (int i = 1; i < HISTORY; i++) { a[i - 1] = a[i]; b[i - 1] = b[i]; }
+            n--;
+        }
+        a[n] = ops; b[n] = reverse;
+        return n + 1;
+    }
+
+    public void _Undo()
+    {
+        if (_doneCount == 0) { Say("Nothing of yours to undo."); return; }
+        Send(_back[_doneCount - 1], _done[_doneCount - 1], 1);
+    }
+
+    public void _Redo()
+    {
+        if (_undoneCount == 0) { Say("Nothing to redo."); return; }
+        Send(_redo[_undoneCount - 1], _undone[_undoneCount - 1], 2);
+    }
+
+    // ---------------------------------------------------------------- saving
+
+    public override void OnPlayerRestored(VRCPlayerApi player) { if (player.isLocal) _restored = true; }
+
+    public void _Save1() { Save("house1"); }
+    public void _Save2() { Save("house2"); }
+    public void _Save3() { Save("house3"); }
+    public void _Load1() { LoadSaved("house1"); }
+    public void _Load2() { LoadSaved("house2"); }
+    public void _Load3() { LoadSaved("house3"); }
+
+    private void Save(string key)
+    {
+        if (!_restored || !_loaded) { Say("Saves are not ready yet."); return; }
+        PlayerData.SetBytes(key, HBPack.Pack(table));
+        Say("Saved. It follows your account to any headset or PC.");
+    }
+
+    private void LoadSaved(string key)
+    {
+        if (!_restored) { Say("Saves are not ready yet."); return; }
+        byte[] b;
+        if (!PlayerData.TryGetBytes(Networking.LocalPlayer, key, out b) || b == null || b.Length == 0) { Say("Nothing saved there."); return; }
+        SendHouse(b);
+    }
+
+    public override void OnPlayerDataStorageExceeded(VRCPlayerApi player) { if (player.isLocal) Say("Your saves are full; this one was not kept."); }
+
+    // ---------------------------------------------------------------- in and out as text
+
+    /// PC only: the lines land in the VRChat log, and `hb unpack output_log.txt house.json` reads them.
+    public void _WriteLog()
+    {
+        if (_logLine > 0) return;
+        _log = HBPack.Pack(table);
+        _logLine = 1;
+        _LogNext();
+    }
+
+    public void _LogNext()
+    {
+        int lines = (_log.Length + LOG_BYTES - 1) / LOG_BYTES;
+        int from = (_logLine - 1) * LOG_BYTES;
+        Debug.Log("HOUSE " + _logLine + "/" + lines + " " + HBPack.ToText(_log, from, Mathf.Min(LOG_BYTES, _log.Length - from)));
+        _logLine++;
+        if (_logLine > lines) { _logLine = 0; Say("Written to the VRChat log on this PC."); return; }
+        SendCustomEventDelayedFrames(nameof(_LogNext), 2);
+    }
+
+    /// Puts the code in the text field, where a desktop player can select and copy it.
+    public void _ShowCode()
+    {
+        byte[] b = HBPack.Pack(table);
+        codeField.text = HBPack.ToText(b, 0, b.Length);
+        Say("Select the code and copy it.");
+    }
+
+    public void _LoadCode() { TakeCode(codeField.text); }
+    public void _LoadUrl() { VRCStringDownloader.LoadUrl(urlField.GetUrl(), (IUdonEventReceiver)this); Say("Fetching..."); }
+    public override void OnStringLoadSuccess(IVRCStringDownload result) { TakeCode(result.Result); }
+    public override void OnStringLoadError(IVRCStringDownload result) { Say("Could not fetch it: " + result.Error); }
+
+    private void TakeCode(string code)
+    {
+        if (code.Length > 24000) { Say("That is not a house code."); return; }
+        byte[] b = HBPack.FromText(code);
+        if (HBPack.Check(b) != HBPack.OK) { Say("That is not a complete house code."); return; }
+        SendHouse(b);
+    }
+
+    // ---------------------------------------------------------------- telling the others
+
+    public void Say(string text) { if (hand != null) hand.Say(text); }
+
+    private void Changed()
+    {
+        int o = HBStore.Find(table, level);
+        if (o < 0 || table[o + HBSchema.KIND] != HBSchema.K_LEVEL) level = HBGeom.LowestLevel(table);
+        view.Show(table);
+        flow.Show(table, level);
+        hand.HouseChanged();
+    }
+
+    public void SetLevel(int id)
+    {
+        level = id;
+        view.Show(table);
+        flow.Show(table, level);
+        hand.HouseChanged();
+    }
+}

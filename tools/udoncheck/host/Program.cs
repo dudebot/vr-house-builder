@@ -53,8 +53,10 @@ static class Program
             infoT.GetField("programAsset").SetValue(info, a); infoT.GetField("scriptClass").SetValue(info, a.scriptClass);
             dict[f] = info; assets.Add(a);
         }
+        UseLibrary();
         var sa = new CompilationContext.ScriptAssembly();
         sa.SourceFiles.AddRange(files);
+        sa.SourceFiles.AddRange(Directory.GetFiles(Path.Combine(Bin, "../../../../../../.cache/udon/worlds/Integrations/UdonSharp/Runtime/Libraries"), "*.cs", SearchOption.AllDirectories));
         sa.Defines.AddRange(new[] { "UDONSHARP", "COMPILER_UDONSHARP", "UNITY_2022_3_OR_NEWER", "UNITY_ANDROID" });
         // CurrentJob is read for compile options while emitting
         var jobT = t.GetNestedType("CompileJob", BindingFlags.NonPublic);
@@ -83,6 +85,19 @@ static class Program
         if (!r.Success) { foreach (var d in r.Diagnostics.Where(x => x.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)) Console.WriteLine(d); Environment.Exit(1); }
         AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(dir, true); } catch { } };
         return Assembly.LoadFrom(dll);
+    }
+
+    // UdonSharp.Lib holds helpers written in U# themselves; Unity lists it as a U# assembly to compile from source.
+    static void UseLibrary()
+    {
+        const BindingFlags any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static;
+        var ui = typeof(UdonSharp.Compiler.Udon.CompilerUdonInterface);
+        ui.GetMethod("AssemblyCacheInit", any).Invoke(null, null);
+        var lib = AppDomain.CurrentDomain.GetAssemblies().First(a => a.GetName().Name == "UdonSharp.Lib");
+        var list = ui.GetProperty("UdonSharpAssemblies", any);
+        list.SetValue(null, ((System.Collections.Immutable.ImmutableArray<Assembly>)list.GetValue(null)).Add(lib));
+        ((HashSet<Assembly>)ui.GetProperty("ExternAssemblySet", any).GetValue(null)).Remove(lib);
+        typeof(CompilationContext).GetField("_udonSharpAssemblyNames", any).SetValue(null, new HashSet<string> { "UdonSharp.Lib" });
     }
 
     static void Set(MemberInfo m, object o, object v)

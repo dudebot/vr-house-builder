@@ -127,6 +127,14 @@ namespace HouseBuilder
             return OK;
         }
 
+        /// Every record of a house from outside must pass before anyone builds on it.
+        public static bool CheckAll(int[] t)
+        {
+            int end = HBStore.At(t[HBSchema.COUNT]);
+            for (int o = HBSchema.HEADER; o < end; o += HBSchema.STRIDE) if (CheckRecord(t, o) != OK) return false;
+            return true;
+        }
+
         /// True when something refers to this id.
         public static bool InUse(int[] t, int id)
         {
