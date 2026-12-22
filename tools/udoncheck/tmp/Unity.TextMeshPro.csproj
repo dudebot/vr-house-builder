@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="$(Cache)pkg/textmeshpro/Scripts/Runtime/**/*.cs" /><Reference Include="$(Cache)unityeditor/UnityEditor.dll" /></ItemGroup></Project>

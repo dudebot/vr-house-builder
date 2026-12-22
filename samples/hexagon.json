@@ -1,0 +1,40 @@
+{
+  "format": "vr-house-layout",
+  "version": 1,
+  "units": "mm",
+  "name": "Hexagon cabin",
+  "grid": { "kind": "hex", "size": 500 },
+  "levels": [
+    { "id": 1, "elevation": 0, "height": 2440, "floorDepth": 300 }
+  ],
+  "walls": [
+    { "id": 4, "level": 1, "x0": 4000, "y0": 0, "x1": 2000, "y1": 3464, "height": 2440, "thickness": 170, "role": "exterior" },
+    { "id": 5, "level": 1, "x0": 2000, "y0": 3464, "x1": -2000, "y1": 3464, "height": 2440, "thickness": 170, "role": "exterior" },
+    { "id": 6, "level": 1, "x0": -2000, "y0": 3464, "x1": -4000, "y1": 0, "height": 2440, "thickness": 170, "role": "exterior" },
+    { "id": 7, "level": 1, "x0": -4000, "y0": 0, "x1": -2000, "y1": -3464, "height": 2440, "thickness": 170, "role": "exterior" },
+    { "id": 8, "level": 1, "x0": -2000, "y0": -3464, "x1": 2000, "y1": -3464, "height": 2440, "thickness": 170, "role": "exterior" },
+    { "id": 9, "level": 1, "x0": 2000, "y0": -3464, "x1": 4000, "y1": 0, "height": 2440, "thickness": 170, "role": "exterior" },
+    { "id": 15, "level": 1, "x0": 0, "y0": 0, "x1": 4000, "y1": 0, "height": 2440, "thickness": 115, "role": "interior" },
+    { "id": 17, "level": 1, "x0": 0, "y0": 0, "x1": -2000, "y1": 3464, "height": 2440, "thickness": 115, "role": "interior" }
+  ],
+  "openings": [
+    { "id": 10, "level": 1, "wall": 8, "offset": 1500, "width": 915, "height": 2080, "sill": 0, "type": "entry", "hinge": "start" },
+    { "id": 11, "level": 1, "wall": 5, "offset": 1300, "width": 1400, "height": 1200, "sill": 900, "type": "window", "hinge": "start" },
+    { "id": 12, "level": 1, "wall": 4, "offset": 1200, "width": 1500, "height": 1200, "sill": 900, "type": "window", "hinge": "start" },
+    { "id": 13, "level": 1, "wall": 6, "offset": 1200, "width": 1500, "height": 1200, "sill": 900, "type": "window", "hinge": "start" },
+    { "id": 14, "level": 1, "wall": 7, "offset": 1500, "width": 915, "height": 2080, "sill": 0, "type": "backdoor", "hinge": "start" },
+    { "id": 16, "level": 1, "wall": 15, "offset": 1500, "width": 813, "height": 2080, "sill": 0, "type": "door", "hinge": "start" },
+    { "id": 18, "level": 1, "wall": 17, "offset": 400, "width": 1200, "height": 2080, "sill": 0, "type": "passage", "hinge": "start" }
+  ],
+  "floors": [
+    { "id": 2, "level": 1, "x0": -2000, "y0": -3464, "x1": 2000, "y1": 0, "type": "solid", "skewLeft": -2000, "skewRight": 2000 },
+    { "id": 3, "level": 1, "x0": -4000, "y0": 0, "x1": 4000, "y1": 3464, "type": "solid", "skewLeft": 2000, "skewRight": -2000 }
+  ],
+  "stairs": [],
+  "furniture": [
+    { "id": 19, "level": 1, "x": 1200, "y": 1100, "facing": 60, "type": "bed", "width": 1600, "depth": 2050, "height": 600 },
+    { "id": 20, "level": 1, "x": -3000, "y": 300, "facing": 330, "type": "stove", "width": 762, "depth": 650, "height": 914 }
+  ],
+  "electrical": [],
+  "plumbing": []
+}

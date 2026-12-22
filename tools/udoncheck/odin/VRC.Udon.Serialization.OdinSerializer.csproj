@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup>
+  <Compile Include="$(W)Runtime/Udon/Serialization/OdinSerializer/**/*.cs" />
+  <Reference Include="$(Cache)unityeditor/UnityEditor.dll" />
+</ItemGroup></Project>

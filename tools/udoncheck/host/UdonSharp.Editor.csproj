@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>UdonSharp.Editor</AssemblyName><ServerGarbageCollection>false</ServerGarbageCollection></PropertyGroup>
+  <ItemGroup>
+  <Compile Include="*.cs" />
+  <Compile Include="$(W)Integrations/UdonSharp/Editor/Compiler/**/*.cs" />
+  <Compile Include="$(Cache)patched/UdonSharpUtils.cs;$(W)Integrations/UdonSharp/Editor/UdonSharpAssemblyDefinition.cs" />
+  <Compile Include="$(W)Integrations/UdonSharp/Runtime/Libraries/**/*.cs" />
+  <Compile Include="$(W)Editor/Udon/TypeResolvers/**/*.cs" />
+  <Reference Include="$(Cache)unityeditor/UnityEditor.dll" />
+  <Reference Include="$(W)Editor/Udon/External/*.dll" />
+  <Reference Include="$(W)Integrations/UdonSharp/Runtime/Plugins/Microsoft.CodeAnalysis*.dll" />
+  <ProjectReference Include="../usharprt/UdonSharp.Runtime.csproj" />
+  <ProjectReference Include="../tmp/Unity.TextMeshPro.csproj" />
+  <ProjectReference Include="../mathematics/Unity.Mathematics.csproj" />
+</ItemGroup></Project>
