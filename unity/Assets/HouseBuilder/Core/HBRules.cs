@@ -4,7 +4,8 @@ namespace HouseBuilder
     public static class HBRules
     {
         public const int OK = 0, UNKNOWN_KIND = 1, NO_LEVEL = 2, OUT_OF_RANGE = 3, WALL_SHORT = 4, WALL_OVERLAP = 5,
-            NO_WALL = 6, OPENING_OUTSIDE = 7, OPENING_OVERLAP = 8, BAD_TYPE = 9, BAD_SIZE = 10, IN_USE = 11, TABLE_FULL = 12, NO_SUCH_ID = 13, STALE = 14, BAD_EDIT = 15, OTHER_HOUSE = 16, BUSY = 17, WALL_FULL = 18;
+            NO_WALL = 6, OPENING_OUTSIDE = 7, OPENING_OVERLAP = 8, BAD_TYPE = 9, BAD_SIZE = 10, IN_USE = 11, TABLE_FULL = 12, NO_SUCH_ID = 13, STALE = 14, BAD_EDIT = 15, OTHER_HOUSE = 16, BUSY = 17, WALL_FULL = 18,
+            NOTHING = 19, ROOM_SMALL = 20, LOOSE = 21, IN_THE_WAY = 22, NO_ROOM = 23, TOO_MUCH = 24, FAR_FROM_WALL = 25, LEVEL_BUILT = 26, LAST_LEVEL = 27, OPENING_BLOCKS = 28, NO_FLOOR = 29, OUTSIDE_DOOR_UP = 30, STAIR_ROOM = 31, STAIRS_HERE = 32, HOLE_TAKEN = 33;
 
         public const int LIMIT = 30000; // 30 m from the origin each way
 
@@ -12,26 +13,41 @@ namespace HouseBuilder
         {
             switch (code)
             {
-                case OK: return "ok";
-                case UNKNOWN_KIND: return "unknown kind of object";
-                case NO_LEVEL: return "that level does not exist";
-                case OUT_OF_RANGE: return "outside the 60 m plot";
-                case WALL_SHORT: return "wall is shorter than 100 mm";
-                case WALL_OVERLAP: return "a wall is already there";
-                case NO_WALL: return "openings need a wall";
-                case OPENING_OUTSIDE: return "the opening does not fit in the wall";
-                case OPENING_OVERLAP: return "openings overlap";
-                case BAD_TYPE: return "unknown type";
-                case BAD_SIZE: return "size out of range";
-                case IN_USE: return "something still depends on it";
-                case TABLE_FULL: return "the house is full";
-                case NO_SUCH_ID: return "it is already gone";
-                case STALE: return "someone changed it since";
-                case OTHER_HOUSE: return "the house was replaced meanwhile";
-                case BUSY: return "the house is changing hands, try again in a moment";
-                case WALL_FULL: return "that wall has too many openings";
-                case BAD_EDIT: return "malformed edit";
-                default: return "error";
+                case OK: return "Done.";
+                case UNKNOWN_KIND: return "That did not work. Try again.";
+                case NO_LEVEL: return "That floor does not exist.";
+                case OUT_OF_RANGE: return "That is outside the plot.";
+                case WALL_SHORT: return "Too short. Drag further.";
+                case WALL_OVERLAP: return "There is a wall here already.";
+                case NO_WALL: return "Doors and windows need a wall.";
+                case OPENING_OUTSIDE: return "No room here. Try the middle of the wall.";
+                case OPENING_OVERLAP: return "Too close to the next door or window.";
+                case BAD_TYPE: return "That did not work. Try again.";
+                case BAD_SIZE: return "That size is not possible.";
+                case IN_USE: return "Something still stands on it.";
+                case TABLE_FULL: return "The house is full. Delete something first.";
+                case NO_SUCH_ID: return "Someone else deleted that.";
+                case STALE: return "Someone else changed that.";
+                case OTHER_HOUSE: return "The house was just replaced.";
+                case BUSY: return "One moment, try again.";
+                case WALL_FULL: return "This wall has no room for more.";
+                case BAD_EDIT: return "That did not work. Try again.";
+                case NOTHING: return "That is there already.";
+                case ROOM_SMALL: return "A room needs at least 0.6 m each way.";
+                case LOOSE: return "As far as it goes. A wall would come loose.";
+                case IN_THE_WAY: return "Another wall is in the way.";
+                case NO_ROOM: return "Something is in the way.";
+                case TOO_MUCH: return "Too much at once. Delete parts first.";
+                case FAR_FROM_WALL: return "Point at a wall.";
+                case LEVEL_BUILT: return "The floor above already has walls. Delete them first.";
+                case LAST_LEVEL: return "A house needs at least one floor.";
+                case OPENING_BLOCKS: return "A door or window is in the way.";
+                case NO_FLOOR: return "There is no floor here.";
+                case OUTSIDE_DOOR_UP: return "No outside doors up here. Try a window.";
+                case STAIRS_HERE: return "The stairs come up here. Keep the hole free.";
+                case HOLE_TAKEN: return "Something stands where the floor above must open.";
+                case STAIR_ROOM: return "Not enough room for stairs here.";
+                default: return "That did not work. Try again.";
             }
         }
 
@@ -55,6 +71,7 @@ namespace HouseBuilder
                 if (!In(t[o + HBSchema.LV_ELEV], -10000, 20000) || !In(t[o + HBSchema.LV_HEIGHT], 2000, 6000) || !In(t[o + HBSchema.LV_DEPTH], 0, 1000)) return BAD_SIZE;
                 return OK;
             }
+            if (t[o + HBSchema.R_AUTO] != 0 && (t[o + HBSchema.R_AUTO] != 1 || kind < HBSchema.K_FURNITURE)) return BAD_TYPE;
             int lv = HBStore.Find(t, t[o + HBSchema.LEVEL]);
             if (lv < 0 || t[lv + HBSchema.KIND] != HBSchema.K_LEVEL) return NO_LEVEL;
             if (kind == HBSchema.K_WALL) return CheckWall(t, o);
@@ -75,7 +92,7 @@ namespace HouseBuilder
             else if (kind == HBSchema.K_FURNITURE)
             {
                 if (t[o + HBSchema.U_ROT] % 15 != 0 || !In(t[o + HBSchema.U_ROT], 0, 345)) return BAD_SIZE;
-                if (!In(t[o + HBSchema.U_W], 100, 6000) || !In(t[o + HBSchema.U_D], 100, 6000) || !In(t[o + HBSchema.U_H], 50, 4000)) return BAD_SIZE;
+                if (!In(t[o + HBSchema.U_W], 100, 6000) || !In(t[o + HBSchema.U_D], 100, 6000) || !In(t[o + HBSchema.U_H], 10, 4000)) return BAD_SIZE;
             }
             else
             {
@@ -104,7 +121,7 @@ namespace HouseBuilder
         }
 
         /// Both ends of wall w are on the line of wall o, and they share some length.
-        static bool LiesAlong(int[] t, int o, int w)
+        public static bool LiesAlong(int[] t, int o, int w)
         {
             int x0 = t[o + HBSchema.X0], y0 = t[o + HBSchema.Y0];
             double dx = t[o + HBSchema.X1] - x0, dy = t[o + HBSchema.Y1] - y0;
@@ -258,7 +275,7 @@ namespace HouseBuilder
         }
 
         /// True when two walls cross in the middle of both.
-        static bool Crosses(int[] t, int a, int b)
+        public static bool Crosses(int[] t, int a, int b)
         {
             double ax = t[a + HBSchema.X0], ay = t[a + HBSchema.Y0], rx = t[a + HBSchema.X1] - ax, ry = t[a + HBSchema.Y1] - ay;
             double bx = t[b + HBSchema.X0], by = t[b + HBSchema.Y0], sx = t[b + HBSchema.X1] - bx, sy = t[b + HBSchema.Y1] - by;
@@ -266,7 +283,7 @@ namespace HouseBuilder
             if (d == 0) return false;
             double u = ((bx - ax) * sy - (by - ay) * sx) / d, v = ((bx - ax) * ry - (by - ay) * rx) / d;
             double la = HBStore.WallLength(t, a), lb = HBStore.WallLength(t, b);
-            double ma = 100 / la, mb = 100 / lb;
+            double ma = 105 / la, mb = 105 / lb; // a little more than the shortest wall, so rounding cannot leave a cross that no cut could mend
             return u > ma && u < 1 - ma && v > mb && v < 1 - mb;
         }
     }

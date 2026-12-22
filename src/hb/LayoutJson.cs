@@ -31,6 +31,7 @@ public static class LayoutJson
                     int v = t[o + HBSchema.F + f];
                     s.Append($", \"{names[f]}\": ").Append(words == "" ? v.ToString() : "\"" + words.Split(',')[v] + "\"");
                 }
+                if (t[o + HBSchema.R_AUTO] == 1 && k >= HBSchema.K_FURNITURE) s.Append(", \"auto\": 1"); // drawn by HBServices
                 s.Append(" }");
             }
             s.Append(first ? "]" : "\n  ]").Append(k < HBSchema.KINDS - 1 ? ",\n" : "\n");
@@ -69,6 +70,7 @@ public static class LayoutJson
                     if (n < 0 && words != "") throw new FormatException($"{HBSchema.KindName(k)} {rec[0]}: unknown {names[f]} \"{v}\"");
                     rec[HBSchema.F + f] = n;
                 }
+                if (k >= HBSchema.K_FURNITURE && e.TryGetProperty("auto", out var au)) rec[HBSchema.R_AUTO] = au.GetInt32() == 1 ? 1 : 0;
                 if (rec[0] < 1 || rec[0] > 65000 || HBStore.Find(t, rec[0]) >= 0) throw new FormatException($"{HBSchema.KindName(k)}: id {rec[0]} is out of range or used twice");
                 if (!HBStore.Put(t, rec, 0)) throw new FormatException("too many records");
                 top = Math.Max(top, rec[0]);

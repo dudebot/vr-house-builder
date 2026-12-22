@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><ImplicitUsings>enable</ImplicitUsings><RootNamespace>HouseBuilder</RootNamespace><InvariantGlobalization>true</InvariantGlobalization></PropertyGroup>
+  <ItemGroup><Compile Include="../../unity/Assets/HouseBuilder/Core/*.cs" LinkBase="Core" /></ItemGroup>
+  <ItemGroup><None Include="version1.txt" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+</Project>

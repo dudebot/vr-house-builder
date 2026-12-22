@@ -80,16 +80,15 @@ static class Compare
             Set("packed", File.ReadAllBytes(path)); Set("table", new int[H + CAP * S]);
             Set("list", new int[CELLS]); Set("boxes", new int[11 * 1500]); Set("members", new int[10 * 400]); Set("info", new int[40]);
             foreach (var d in new[] { "right", "up", "fix", "pull", "phi", "speed" }) Set(d, new double[CELLS]);
-            Set("f", new double[4]); Set("m", new int[24]); Set("cls", new int[CELLS]); Set("undo", new int[1 + 200 * 13]);
+            Set("f", new double[427]); Set("job", new int[4020]); Set("tmp", new double[16]); Set("found", new int[320]); Set("m", new int[24]); Set("cls", new int[CELLS]); Set("undo", new int[1 + 200 * 13]);
             for (int twice = 0; twice < 2; twice++) { Call("DoUnpack"); Call("DoPack"); Call("DoText"); Call("DoAudit"); Call("DoBoxes"); }
             var t = Get<int[]>("table"); int n = t[0]; var walls = new List<int>(); var levels = new List<int>();
             for (int i = 0; i < n; i++)
             {
                 int o = H + i * S, id = t[o], kind = t[o + 1];
                 Set("wall", id);
-                if (kind == 1) { levels.Add(id); Set("level", id); Call("DoRush"); }
+                if (kind == 1) { levels.Add(id); Set("level", id); }
                 if (kind == 2) { walls.Add(id); Call("DoWallBoxes"); Call("DoFrame"); }
-                if (kind == 6 && t[o + 6] <= 2) Call("DoCommand");
             }
             foreach (int lv in levels)
             {
@@ -133,8 +132,9 @@ static class Compare
     {
         double total = Call("DoBegin"), worst = 0; int steps = 0;
         Set("budget", 300);
-        do { double ms = Call("DoStep"); total += ms; worst = Math.Max(worst, ms); steps++; } while (Get<int>("phase") != 9 && steps < 20000);
+        do { double ms = Call("DoStep"); total += ms; worst = Math.Max(worst, ms); steps++; } while (Get<int>("phase") != 11 && steps < 20000);
+        Call("DoAdviceBegin"); do Call("DoAdvice"); while (Get<int>("code") == 0); Call("DoPaintRuns");
         var m = Get<int[]>("m");
-        Console.WriteLine($"  flow {Path.GetFileNameWithoutExtension(path)} level {lv}, {what}: {m[13]} cells, {m[9]} sweeps, {steps} steps, {total:F0} ms on the VM, longest step {worst:F1} ms");
+        Console.WriteLine($"  flow {Path.GetFileNameWithoutExtension(path)} level {lv}, {what}: {m[11]} cells, {m[21]} visits, {steps} steps, {total:F0} ms on the VM, longest step {worst:F1} ms");
     }
 }

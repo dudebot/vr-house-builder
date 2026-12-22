@@ -2,39 +2,40 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>House builder preview</title>
 <style>
-:root{--ink:#1f2a33;--dim:#5b6a75;--panel:#ffffffee;--line:#d5dde2;--on:#0b6e75;--bg:#dfe8ec}
-*{box-sizing:border-box}body{margin:0;font:14px/1.4 system-ui,sans-serif;color:var(--ink);background:var(--bg);overflow:hidden}
-canvas{display:block;touch-action:none}
-.panel{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
-#left{left:12px;top:12px;width:178px;max-height:calc(100vh - 24px);overflow:auto}
-#right{right:12px;top:12px;width:290px;max-height:calc(100vh - 24px);overflow:auto}
-h1{font-size:15px;margin:0 0 8px}h2{font-size:12px;margin:12px 0 5px;color:var(--dim);font-weight:600}
-button,select{font:inherit;color:inherit;border:1px solid var(--line);background:#fff;border-radius:7px;padding:5px 9px;cursor:pointer}
-button[aria-pressed=true]{background:var(--on);border-color:var(--on);color:#fff}button:focus-visible,select:focus-visible{outline:2px solid var(--on);outline-offset:1px}
-.tools{display:grid;gap:4px}.tools button{text-align:left}.row{display:flex;gap:4px;flex-wrap:wrap}.row>*{flex:1}
-select{width:100%;margin-top:4px}ul{margin:4px 0;padding-left:17px}li{margin:2px 0}
-.key{display:flex;align-items:center;gap:7px;margin:2px 0}.key i{width:14px;height:14px;border-radius:3px;flex:none}
-#say{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;background:#1f2a33ee;color:#fff;padding:7px 14px;border-radius:8px;max-width:60vw;text-align:center}
-details{margin-top:8px}summary{cursor:pointer;color:var(--on)}p{margin:6px 0}.good{color:#1d7a46}.poor{color:#a4481c}.small{font-size:12px;color:var(--dim)}
+:root{--ink:#1f2a33;--dim:#54636e;--panel:#fffffff0;--line:#d0dade;--on:#0b6e75;--dark:#1b262eee}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;font:14px/1.4 system-ui,sans-serif;color:var(--ink);overflow:hidden;user-select:none}
+canvas{display:block;touch-action:none;cursor:crosshair}
+.panel{position:absolute;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#left{left:12px;width:204px}#right{right:12px;width:292px;max-height:calc(100vh - 230px);overflow:auto}
+h1{font-size:15px;margin:0 0 6px}h2{font-size:12px;margin:10px 0 4px;color:var(--dim);font-weight:600}p{margin:5px 0}
+button{font:inherit;color:inherit;border:1px solid var(--line);background:#fff;border-radius:7px;padding:4px 8px;cursor:pointer}
+button[aria-pressed=true]{background:var(--on);border-color:var(--on);color:#fff}button:focus-visible{outline:2px solid var(--on);outline-offset:1px}
+.row{display:flex;gap:4px;margin:4px 0}.row>*{flex:1}.small{font-size:12px;color:var(--dim)}kbd{font:600 11px system-ui,sans-serif;border:1px solid #b9c5cb;border-radius:4px;padding:0 4px;background:#f3f6f7;color:var(--ink)}
+ul{margin:4px 0;padding-left:0;list-style:none}li{margin:4px 0}#found button{text-align:left;width:100%;border-left:5px solid #f2c230}#found .sev2{border-left-color:#f08a24}#found .sev3{border-left-color:#d42a12}
+.key{display:flex;align-items:center;gap:7px;font-size:12px}.key i{width:12px;height:12px;border-radius:3px;flex:none}
+details{margin-top:6px}summary{cursor:pointer;color:var(--on)}
+#tag{position:absolute;pointer-events:none;background:var(--dark);color:#fff;padding:5px 10px;border-radius:7px;max-width:330px;font-size:15px;line-height:1.3;transform:translate(-50%,26px);text-align:center}
+#tag b{display:block;font-weight:600}#tag span{color:#ffd98a}#tag.bad{background:#7a1d10f2}
+#cross{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #0008;pointer-events:none}
+#bar{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:grid;gap:5px;justify-items:center;pointer-events:none;width:max-content}
+#bar>div{display:flex;gap:5px;pointer-events:auto;background:#1b262ecc;border-radius:11px;padding:5px}
+.tile{position:relative;width:76px;height:62px;border:2px solid transparent;border-radius:8px;background:#2e3d47;color:#fff;padding:3px 2px;font-size:12px;line-height:1.1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px}
+.tile svg,.tile img{height:32px;width:32px;pointer-events:none}.tile:hover{border-color:#ffd257}.tile[aria-pressed=true]{background:var(--on);border-color:#fff}.tile kbd{position:absolute;left:3px;top:2px;background:#1b262e;color:#cfe;border-color:#6a7b86}
+#kinds .tile{width:74px;height:58px}#kinds .tile img{height:34px;width:34px}#kinds .arrow{width:24px;justify-content:center;font-weight:600}#kinds>i{color:#fff;align-self:center}.pic{display:flex}.pic img+img{margin-left:-6px}.tabs{display:grid;gap:3px}#kinds .tabs .tile{height:17px;width:52px;padding:0;border-width:1px;justify-content:center;font-size:11px}.now{color:#fff;align-self:center;padding:0 4px;font-size:12px}#also .tile{height:26px;width:auto;padding:3px 9px;flex-direction:row;align-items:center;gap:6px}#also .tile kbd{position:static}
+.dot:after{content:"";position:absolute;right:5px;top:5px;width:9px;height:9px;border-radius:50%;background:#ffb020}
+@media(max-height:700px){#right{max-height:calc(100vh - 210px)}#tools .tile{height:54px}}
 </style></head><body>
 <div id="left" class="panel"><h1>House builder</h1>
-<div class="tools" id="tools"></div>
-<div id="options"></div>
-<h2>Show</h2><div class="tools" id="shows"></div>
-<h2>Level</h2><div class="row" id="levels"></div>
-<h2>View</h2><div class="row"><button id="v3d">3D</button><button id="vtop">Plan</button></div>
-<h2>Edit</h2><div class="row"><button id="undo">Undo</button><button id="redo">Redo</button></div>
-<h2>Grid</h2><select id="grid" aria-label="Grid"><option value="0,100">Square, 100 mm</option><option value="0,500">Square, 500 mm</option><option value="0,1000">Square, 1 m</option><option value="1,500">Hex, 500 mm</option><option value="1,1000">Hex, 1 m</option></select>
-<h2>House</h2><div class="row"><button id="open">Open</button><button id="save">Save</button></div>
-<select id="sample" aria-label="Samples"><option value="">Load a sample</option></select><input id="file" type="file" accept=".json" hidden>
-</div>
-<div id="right" class="panel"><h1>Flow on this level</h1><div id="legend"></div><div id="flowText"></div>
-<h2>Commanding position (tradition)</h2><div id="command"></div>
-<h2>Worth a look</h2><div id="advice"></div>
-<details><summary>What is tradition, what is simulated</summary>
-<p><b>Tradition.</b> Feng shui pictures <i>chi</i> coming in at the front door. It should wander through every room, not shoot straight out of a window or back door, and not go stale in corners. A bed, desk or stove is best placed where you see the door, are not in line with it, and have a solid wall behind you.</p>
-<p><b>Simulation.</b> The page treats the floor plan like a shallow pool: something enters at the front door and drains at windows, back doors and stairs. Walls stop it, furniture slows it. The colours are how fast it moves in each spot. All doors count as open.</p>
-<p><b>What it is not.</b> A teaching aid, not airflow engineering. It says nothing about draughts, heating or ventilation.</p></details>
-<p class="small" id="stats"></p></div>
-<div id="say" role="status"></div>
+<div class="row" id="views"><button data-v="3d">3D</button><button data-v="top">Above</button><button data-v="walk">Walk</button></div>
+<div class="row"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button><button id="fit">Fit</button></div>
+<p class="small" id="camera"></p>
+<h2>House file</h2><div class="row"><button id="open">Open</button><button id="save">Save</button></div><div class="row"><button id="hex">Hexagon cabin</button></div>
+<p class="small" id="count"></p><input id="file" type="file" accept=".json" hidden></div>
+<div id="right" class="panel"><h1>Feng shui, this floor</h1><ul id="found"></ul><p id="more" class="small"></p>
+<h2>Our drawing of the qi</h2><div id="flowText" class="small"></div><div id="legend"></div>
+<details><summary>What is tradition, what is our drawing</summary>
+<p><b>Tradition.</b> Feng shui pictures <i>qi</i> (chi) coming in at the front door, winding through the house and gathering in the rooms. The list is what the tradition says; the thing each rule is about is outlined in the house. Rest the mouse on a line for the reason and who teaches it.</p>
+<p><b>Our drawing.</b> The colours and dots show how something coming in at the front door would walk to each room. It is a picture of the idea, not a measurement of anything.</p></details></div>
+<div id="cross" hidden></div><div id="tag" role="status" hidden></div>
+<div id="bar"><div id="kinds"></div><div id="tools"></div><div id="also"></div></div>
 <script type="module">/*BUNDLE*/</script></body></html>

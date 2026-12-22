@@ -1,0 +1,32 @@
+// Things a person does to what is already there: slide, widen, turn, copy, sweep, change their mind. On the example house, 3D view.
+import { open, root } from './drive.mjs';
+const h = await open({ shots: root + 'out/feel' }); let bad = 0; const page = h.page;
+const get = f => page.evaluate(f), S = { table: () => get(() => house.bytes().join()), undoAll: () => get(() => { }) };
+const things = await get(() => { const { HBSchema: S } = house.kernel, t = house.table, l = []; for (let i = 0; i < t[0]; i++) { const o = 8 + i * 12; if (t[o + 2] === house.level) l.push([...t.slice(o, o + 12)]); } return l; });
+const wallOf = id => things.find(r => r[0] === id), mid = (o, f = 0.5, z) => { const w = wallOf(o[3]), l = Math.hypot(w[5] - w[3], w[6] - w[4]), s = (o[4] + o[5] * f) / l; return [w[3] + (w[5] - w[3]) * s, w[4] + (w[6] - w[4]) * s, z ?? o[7] + o[6] * 0.5]; }, plus = (p, dx, dy) => [p[0] + dx, p[1] + dy, p[2]];
+let last = await S.table(); async function step(what, run, expectChange = true) { let m = ''; const e = h.errors.length; await run(t => { m = t; }); await h.wait(30); const now = await S.table(), after = await h.tag(), ok = (now.slice(20) !== last.slice(20)) === expectChange && h.errors.length === e; if (!ok) bad++; console.log(`${ok ? 'ok   ' : 'WRONG'} ${what}: ${m && '"' + m + '" then '}"${after}" ${h.errors[e] ?? ''}`); await h.shot(what.replace(/\W+/g, '-')); last = now; }
+const win = things.filter(r => r[1] === 3 && r[8] === 3), door = things.filter(r => r[1] === 3 && r[8] === 0), pass = things.filter(r => r[1] === 3 && r[8] === 4), fu = t => things.find(r => r[1] === 6 && r[6] === t);
+const south = win.find(o => wallOf(o[3])[4] === 0 && wallOf(o[3])[6] === 0), w = wallOf(south[3]), dir = Math.sign(w[5] - w[3]);
+await step('hover window', () => h.go(...mid(south)), false);
+await step('slide window', f => h.drag([mid(south), plus(mid(south), 500 * dir, 0)], f)); await step('undo', () => h.key('u'));
+await step('widen window', f => h.drag([mid(south, 0.97), plus(mid(south, 0.97), 600 * dir, 0)], f)); await step('undo 2', () => h.key('Backspace'));
+await step('tap window', () => h.pull(...mid(south)), false);
+await step('push south wall', f => h.drag([[8500, 0, 2440], [8500, -1000, 2440]], f)); await step('undo 3', () => h.key('u'));
+await step('push south wall by its face', f => h.drag([[3800, -85, 1500], [3800, -1085, 1500]], f)); await step('undo 4', () => h.key('u'));
+const sofa = fu(3); await step('move sofa', f => h.drag([[sofa[3], sofa[4], 400], [sofa[3] + 1500, sofa[4] + 2500, 400]], f)); await step('turn sofa', () => h.key('t')); await step('undo 5', () => h.key('u')); await step('undo 6', () => h.key('u'));
+const table = fu(4); await step('hover table', () => h.go(table[3], table[4], 750), false); await step('same again', () => h.key('g'), false); await step('undo nothing', () => h.key('u'), false);
+await h.key('1'); await step('cancel with right button', async () => { await h.go(2200, 5000); await page.mouse.down(); await h.go(3500, 7000); await page.mouse.down({ button: 'right' }); await page.mouse.up({ button: 'right' }); await page.mouse.up(); }, false);
+await step('cancel with U', async () => { await h.go(2200, 5000); await page.mouse.down(); await h.go(3500, 7000); await h.key('u'); await page.mouse.up(); }, false);
+await h.key('6'); await h.key('f'); const north = win.filter(o => wallOf(o[3])[4] === 9000 && wallOf(o[3])[6] === 9000); await step('sweep windows', f => h.drag([mid(north[0], 0.5, 1200), ...north.slice(1).map(o => mid(o, 0.5, 1200))], f)); await step('undo sweep', () => h.key('u'));
+await step('delete doorway', () => h.pull(...mid(pass[0], 0.5, 0))); await step('undo doorway', () => h.key('u'));
+await h.key('5'); await step('stairs hover', () => h.go(2500, 4500), false);
+await h.key('7'); await page.evaluate(() => { house.H.kinds[6] = 4; house.refresh(); }); await step('wiring twice changes nothing', () => h.pull(3000, 4000), false);
+await page.evaluate(() => { const j = JSON.parse(house.json()); j.electrical = []; j.plumbing = []; house.load(j); }); last = await S.table(); for (const [k, n] of [['wiring', 4], ['pipes', 5]]) { await page.evaluate(n => { house.H.kinds[6] = n; house.refresh(); }, n); await step(k, () => h.pull(3000, 4000)); await step('undo ' + k, () => h.key('u')); await h.key('Shift+U'); last = await S.table(); }
+await h.key('f'); await h.wait(300); await h.shot('services'); // X takes what the crosshair is on, with any tool but House
+await page.evaluate(() => { house.empty(); house.H.tool = 0; house.refresh(); }); await h.drag([[0, 0], [8000, 6000]]); last = await S.table(); const n = async () => { const c = (await h.state()).n; return `${c.walls ?? 0} walls ${c.openings ?? 0} openings`; }, same = (what, a, b) => { const ok = a === b; if (!ok) bad++; console.log(`${ok ? 'ok   ' : 'WRONG'} ${what}: ${a}`); };
+await h.key('2'); await step('door placed', () => h.pull(4000, 6000, 1000)); await h.go(6500, 6000, 1500); await h.shot('x-beside-door'); await step('Door chosen, X on the wall beside it', () => h.key('x')); same('wall and door are gone', await n(), '3 walls 0 openings'); await step('one U', () => h.key('u')); same('both are back', await n(), '4 walls 1 openings');
+await h.go(4000, 6000, 1000); await step('X on the door itself', () => h.key('x')); same('only the door', await n(), '4 walls 0 openings'); await h.key('u'); last = await S.table();
+for (const [k, name] of [['1', 'Build'], ['3', 'Window'], ['4', 'Furniture'], ['5', 'Stairs'], ['6', 'Delete']]) { await h.key(k); await h.go(6500, 6000, 1500); same(`${name}: X would take`, await page.evaluate(() => house.kernel.HBSchema.KindName(house.table[house.kernel.HBStore.Find(house.table, house.H.over.del) + 1])), 'walls'); await step(`${name}, X on a wall`, () => h.key('x')); same('gone with its door', await n(), '3 walls 0 openings'); await step('back', () => h.key('u')); }
+await h.key('7'); await h.go(6500, 6000, 1500); await step('House, X on a wall', () => h.key('x'), false); await h.key('2'); await h.go(4000, 3000); await step('Door, X on the floor', () => h.key('x'), false);
+const ms = await page.evaluate(() => { house.H.tool = 0; house.H.mouse = [...house.screen(2200, 5000)]; const t = performance.now(); for (let i = 0; i < 50; i++) house.refresh(); return (performance.now() - t) / 50; }); console.log(`pointing costs ${ms.toFixed(1)} ms`);
+console.log(h.errors, bad, 'wrong'); await h.browser.close(); process.exit(bad || h.errors.length ? 1 : 0);

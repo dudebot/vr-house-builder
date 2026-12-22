@@ -36,7 +36,7 @@ foreach (var (title, loss, leave, late, load) in new[] { ("steady network", 0.0,
         if (expected != null && Net.All.Where(x => x.here).Any(x => string.Join(",", x.house.table[8..]) != expected)) { lostEdits++; if (loss == 0) same = false; } // with events going missing for good, a lost reminder is fair
         if (!same && bad < 4) foreach (var x in Net.All.Where(x => x.here).Take(1)) for (int i = 0; i < x.house.table[0]; i++) { int o = HBStore.At(i), c = HBRules.CheckRecord(x.house.table, o); if (c != 0) Console.WriteLine($"  record {string.Join(",", x.house.table[o..(o + 12)])}: {HBRules.Text(c)}"); }
         if (!same) { bad++; if (bad < 4) Console.WriteLine($"  seed {seed}: " + string.Join(" | ", Net.All.Where(x => x.here).Select(x => $"player {x.player.playerId}{(x.owner == x.player ? " owner" : "")} baseline {x.house.table[5]} revision {x.house.table[2]} count {x.house.table[0]}"))); }
-        worst = Math.Max(worst, Net.Now - 6 - quiet); ev += Net.Events; drop += Net.Dropped; by += Net.Bytes; snaps += Net.Snapshots; refused += Net.All.Sum(x => x.house.hand.Said.Count(s => s.StartsWith("Not placed") || s.StartsWith("Cannot")));
+        worst = Math.Max(worst, Net.Now - 6 - quiet); ev += Net.Events; drop += Net.Dropped; by += Net.Bytes; snaps += Net.Snapshots; refused += Net.All.Sum(x => x.house.hand.Said.Count(s => !s.StartsWith("Undone") && !s.StartsWith("Done again")));
     }
     failed += bad; edits += done;
     Console.WriteLine($"{(bad == 0 ? "ok   " : "WRONG")} {title}: {runs - bad} of {runs} sessions end with one house; {done / runs} actions, {ev / runs} events ({drop / runs} lost), {snaps / runs} snapshots, {by / runs / 1000} KB a session{(lostEdits > 0 ? $", {lostEdits} lost an accepted edit" : "")}");
@@ -63,21 +63,21 @@ int First(Client c, Func<int[], int, bool> f) => Enumerable.Range(0, c.house.tab
 void Fresh(out Client x, out Client y) { Net.Reset(3, 0); x = Net.Join(sample); Net.Run(3); y = Net.Join(sample); Net.Run(5); }
 {
     Fresh(out var o, out var v); string mine = Hex(o); Net.As(v, () => v.house._NewPlot()); Net.Run(8); bool kept1 = Hex(o) == mine;
-    Net.As(o, () => o.house._Allow()); Net.Run(11); bool swapped = o.house.table[0] == 2 && Hex(v) == Hex(o);
+    Net.As(o, () => o.house._Allow()); Net.Run(11); bool swapped = o.house.table[0] == 1 && Hex(v) == Hex(o);
     Net.As(o, () => { o.house._NewPlot(); o.house._NewPlot(); }); Net.Run(13); Net.As(o, () => { o.house._BringBack(); o.house._BringBack(); o.house._BringBack(); }); Net.Run(16);
     Scene("a visitor cannot wipe the house; the referee can allow it and get the old one back", kept1 && swapped && o.house.table[0] > 200 && Hex(v) == Hex(o));
 }
 {
     Fresh(out var o, out var v); int w = First(v, (t, i) => t[i + 1] == 6); Net.As(v, () => { var ops = HBEdit.NewBatch(4); HBEdit.AddDelete(ops, v.house.table, w); v.house.Submit(ops); }); Net.Run(8);
-    Net.As(o, () => { o.house._Save1(); o.house._Load1(); }); Net.Run(11); string plot = Hex(o); Net.As(v, () => v.house._Undo()); Net.Run(13); Scene("undo from the last house does nothing to this one, even where the ids would fit", Hex(o) == plot, $"\"{Last(v)}\"");
+    Net.As(o, () => { o.house.Save(0); o.house.LoadSaved(0); }); Net.Run(11); string plot = Hex(o); Net.As(v, () => v.house._Undo()); Net.Run(13); Scene("undo from the last house does nothing to this one, even where the ids would fit", Hex(o) == plot, $"\"{Last(v)}\"");
 }
 {
     Fresh(out var o, out var v); int w = First(v, (t, i) => t[i + 1] == 6); Net.As(v, () => { var ops = HBEdit.NewBatch(4); HBEdit.AddDelete(ops, v.house.table, w); v.house.Submit(ops); }); Net.As(o, () => o.house._LoadSample()); string s1 = Hex(o); Net.Run(9);
     Scene("an edit still on its way when the house is replaced is refused", Hex(o) == s1 && Hex(v) == s1, $"\"{Last(v)}\"");
 }
 {
-    Fresh(out var o, out var v); int[] T() => o.house.table; int west = First(o, (t, i) => t[i + 1] == 2 && t[i + 3] == 0 && t[i + 5] == 0), east = First(o, (t, i) => t[i + 1] == 2 && t[i + 3] == 12200 && t[i + 5] == 12200), fl = First(o, (t, i) => t[i + 1] == 4);
-    void Move(Client c, int id2, int dx) => Net.As(c, () => { var ops = HBEdit.NewBatch(60); HBTools.MoveWall(c.house.table, ops, id2, dx, 0); c.house.Submit(ops); });
+    Fresh(out var o, out var v); int[] T() => o.house.table; int west = First(o, (t, i) => t[i + 1] == 2 && t[i + 3] == 0 && t[i + 5] == 0), east = First(o, (t, i) => t[i + 1] == 2 && t[i + 3] == 12000 && t[i + 5] == 12000), fl = First(o, (t, i) => t[i + 1] == 4);
+    void Move(Client c, int id2, int dx) => Net.As(c, () => { var ops = HBEdit.NewBatch(HBEdit.MAX_OPS); HBTools.MoveWall(c.house.table, ops, id2, dx, 0); c.house.Submit(ops); });
     Move(o, west, -500); Move(v, east, 500); Net.Run(9); int f = HBStore.Find(T(), fl), we = HBStore.Find(T(), west), ea = HBStore.Find(T(), east);
     Scene("two walls moved at once: floor and walls stay together", T()[f + 3] == T()[we + 3] && T()[f + 5] == T()[ea + 3] && Hex(v) == Hex(o), $"\"{Last(v)}\"");
 }
@@ -90,6 +90,13 @@ void Fresh(out Client x, out Client y) { Net.Reset(3, 0); x = Net.Join(sample); 
     Fresh(out var o, out var v); void Chair2(int x) => Net.As(v, () => { var ops = HBEdit.NewBatch(1); int q = HBEdit.Add(ops, 1, 0, 6, v.house.level); new[] { x, 3000, 0, 4, 500, 500, 500 }.CopyTo(ops, q + 3); v.house.Submit(ops); });
     int n0 = o.house.table[0]; Chair2(1000); Net.Run(6); Chair2(2000); Net.As(v, () => v.house._Undo()); Net.Run(8); Net.As(v, () => v.house._Undo()); Net.Run(9); Net.As(v, () => v.house._Undo()); Net.Run(11);
     Scene("undo right after an edit reverses the right steps", o.house.table[0] == n0);
+}
+{
+    // wiring is many batches and one step: one undo takes them all, one redo brings them back, the edit before stays
+    Fresh(out var o, out var v); int n0 = o.house.table[0]; void Chairs(int group, int x) { var ops = HBEdit.NewBatch(1); int q = HBEdit.Add(ops, 1, 0, 6, v.house.level); new[] { x, 3000, 0, 4, 500, 500, 500 }.CopyTo(ops, q + 3); v.house.SubmitGroup(ops, group); }
+    Net.As(v, () => Chairs(0, 500)); Net.Run(6); int g = 0; Net.As(v, () => g = v.house.NewGroup("wiring")); for (int i = 0; i < 4; i++) { Net.As(v, () => Chairs(g, 1000 + i * 600)); Net.Run(7 + i); }
+    int full = o.house.table[0]; Net.As(v, () => v.house._Undo()); Net.Run(14); int less = o.house.table[0]; string undid = Last(v); Net.As(v, () => v.house._Redo()); Net.Run(18); int again = o.house.table[0]; Net.As(v, () => { v.house._Undo(); }); Net.Run(22); Net.As(v, () => v.house._Undo()); Net.Run(24);
+    Scene("a group is one step for undo and redo", full == n0 + 5 && less == n0 + 1 && again == full && o.house.table[0] == n0 && Hex(v) == Hex(o), $"\"{undid}\"");
 }
 {
     Fresh(out var o, out var v); Net.Run(9); Net.Leave(v); var late1 = Net.Join(sample); string h1 = Hex(o); // knows nothing yet when it inherits

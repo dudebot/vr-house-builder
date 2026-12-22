@@ -13,7 +13,7 @@ public static class Digest
     public static int Run(string path)
     {
         var t = LayoutJson.Read(File.ReadAllText(path), out var name);
-        Console.WriteLine("json " + (LayoutJson.Write(t, name) == File.ReadAllText(path) ? "same" : "differs"));
+        Console.WriteLine("json " + (LayoutJson.Write(t, name).Replace("\r", "") == File.ReadAllText(path).Replace("\r", "") ? "same" : "differs"));
         var b = HBPack.Pack(t); P("pack", b);
         var text = HBPack.ToText(b, 0, b.Length); P("text", System.Text.Encoding.ASCII.GetBytes(text)); P("untext", HBPack.FromText(text));
         var list = new int[4000]; int n = HBRules.Audit(t, list); P("audit", list, n * 2);
@@ -23,18 +23,14 @@ public static class Digest
         {
             int o = HBStore.At(i);
             if (t[o + 1] == HBSchema.K_WALL) { n = HBFrame.FrameWall(t, o, members, info); P($"frame{t[o]}", members, n * HBFrame.MSTRIDE); P($"seams{t[o]}", info, info.Length); c = HBFrame.StudBoxes(t, o, members, n, boxes, 0); P($"studs{t[o]}", boxes, c * HBGeom.BSTRIDE); }
-            if (t[o + 1] == HBSchema.K_FURNITURE) Console.WriteLine($"command{t[o]} {HBAdvice.Commanding(t, o)}");
-            if (t[o + 1] == HBSchema.K_LEVEL) { n = HBAdvice.RushLines(t, t[o], list); P($"rush{t[o]}", list, n * HBAdvice.LSTRIDE); }
         }
         for (int i = 0; i < HBStore.Count(t); i++)
         {
             int o = HBStore.At(i); if (t[o + 1] != HBSchema.K_LEVEL) continue;
-            var r = new FlowRun();
-            HBFlow.Begin(t, t[o], r.M, r.Phi); HBFlow.Draft(r.M, 10); while (r.Step(t, 700) != HBFlow.DONE) { }
-            P($"draft{t[o]}", r.Speed);
-            while (r.M[HBFlow.SETTLED_YET] == 0) { HBFlow.Refine(r.M, 30); while (r.Step(t, 700) != HBFlow.DONE) { } }
-            P($"phi{t[o]}", r.Phi); P($"speed{t[o]}", r.Speed); P($"class{t[o]}", r.Cls, r.Cls.Length); P($"meta{t[o]}", r.M, r.M.Length);
-            var path2 = new int[400]; n = HBFlow.Trace(r.M, r.Cls, r.Right, r.Up, r.Phi, r.M[HBFlow.OX] + 6000.0, r.M[HBFlow.OY] + 1000.0, path2); P($"trace{t[o]}", path2, n * 2);
+            var r = new FlowRun(); r.Again(t, t[o], 700);
+            P($"phi{t[o]}", r.Phi); P($"rooms{t[o]}", r.Pull); P($"links{t[o]}", r.Right); P($"meta{t[o]}", r.M, r.M.Length); P($"roomlist{t[o]}", r.F);
+            r.Advise(t); P($"advice{t[o]}", r.Found, HBAdvice.Count(r.Job) * HBAdvice.FSTRIDE); P($"speed{t[o]}", r.Speed); P($"class{t[o]}", r.Cls, r.Cls.Length);
+            var path2 = new int[400]; for (int q = 0; q <= r.M[HBFlow.ROOMS]; q++) { n = HBFlow.Route(r.M, r.F, r.Pull, r.Phi, q, path2); P($"route{t[o]}.{q}", path2, n * 2); }
         }
         // a run of edits, good and bad, from a fixed pseudo-random sequence
         uint seed = 12345; int Rnd(int m) { seed = seed * 1103515245 + 12345; return (int)((seed >> 16) % (uint)m); }

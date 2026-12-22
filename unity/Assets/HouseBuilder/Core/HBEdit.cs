@@ -7,7 +7,8 @@ namespace HouseBuilder
     {
         public const int OP_PUT = 1, OP_DELETE = 2, OP_GRID = 3;
         public const int OPSTRIDE = 13;
-        public const int MAX_OPS = 200;
+        public const int MAX_OPS = 400;
+        public const int MAX_BYTES = 14500; // an edit travels with what it changes, in one 15 KB event
 
         public static int[] NewBatch(int max) { return new int[1 + max * OPSTRIDE]; }
         public static int OpAt(int i) { return 1 + i * OPSTRIDE; }
@@ -70,6 +71,49 @@ namespace HouseBuilder
             }
         }
 
+        static int Named(int[] named, int names, int id)
+        {
+            for (int i = 0; i < names; i++) if (named[i * 2] == id) return named[i * 2 + 1];
+            return id;
+        }
+
+        /// What a batch would do: scratch becomes the house afterwards and tmp the batch with its final
+        /// ids. ops and t stay as they are. scratch must be as long as t.
+        public static int Try(int[] t, int[] ops, int[] scratch, int[] tmp, int[] undo)
+        {
+            System.Array.Copy(t, 0, scratch, 0, t.Length);
+            int len = 1 + ops[0] * OPSTRIDE;
+            if (len > tmp.Length) return HBRules.TOO_MUCH;
+            System.Array.Copy(ops, 0, tmp, 0, len);
+            return Apply(scratch, tmp, undo);
+        }
+
+        /// Ids a finished batch put in place. Returns how many.
+        public static int Touched(int[] ops, int[] ids) { return Ids(ops, OP_PUT, ids); }
+        /// Ids a finished batch deleted.
+        public static int Gone(int[] ops, int[] ids) { return Ids(ops, OP_DELETE, ids); }
+
+        static int Ids(int[] ops, int op, int[] ids)
+        {
+            int n = 0;
+            for (int i = 0; i < ops[0] && n < ids.Length; i++)
+            {
+                int p = 1 + i * OPSTRIDE;
+                if (ops[p] == op) { ids[n] = ops[p + 1]; n++; }
+            }
+            return n;
+        }
+
+        /// True when a batch, with the state it expects, or its undo would not fit in one network event.
+        public static bool TooBig(int[] t, int[] ops)
+        {
+            if (ops[0] > MAX_OPS) return true;
+            if (ops[0] * 2 * 53 <= MAX_BYTES) return false;
+            int[] e = Expect(t, ops);
+            // the undo puts the old records back, deletes the new ones, and carries the edit itself along as what it expects
+            return ToBytes(ops).Length + ToBytes(e).Length + 4 * (ops[0] - e[0]) > MAX_BYTES;
+        }
+
         /// Applies ops to t. On success ops holds the final ids, undo holds the reverse batch and the
         /// revision goes up by one. On failure t is exactly as before and the rule code comes back.
         /// undo must have room for as many operations as ops.
@@ -81,6 +125,8 @@ namespace HouseBuilder
             int code = HBRules.OK;
 
             // 1. give new records their ids
+            int[] named = new int[n * 2];
+            int names = 0;
             for (int i = 0; i < n; i++)
             {
                 int p = 1 + i * OPSTRIDE;
@@ -98,14 +144,14 @@ namespace HouseBuilder
                 int fresh = t[HBSchema.NEXT_ID];
                 t[HBSchema.NEXT_ID] = fresh + 1;
                 ops[p + 1] = fresh;
-                if (id < 0)
-                    for (int j = 0; j < n; j++)
-                    {
-                        int q = 1 + j * OPSTRIDE;
-                        if (ops[q] != OP_PUT) continue;
-                        if (ops[q + 1 + HBSchema.LEVEL] == id) ops[q + 1 + HBSchema.LEVEL] = fresh;
-                        if (ops[q + 1 + HBSchema.KIND] == HBSchema.K_OPENING && ops[q + 1 + HBSchema.O_WALL] == id) ops[q + 1 + HBSchema.O_WALL] = fresh;
-                    }
+                if (id < 0) { named[names * 2] = id; named[names * 2 + 1] = fresh; names++; }
+            }
+            for (int i = 0; i < n && names > 0; i++)
+            {
+                int p = 1 + i * OPSTRIDE;
+                if (ops[p] != OP_PUT) continue;
+                if (ops[p + 1 + HBSchema.LEVEL] < 0) ops[p + 1 + HBSchema.LEVEL] = Named(named, names, ops[p + 1 + HBSchema.LEVEL]);
+                if (ops[p + 1 + HBSchema.KIND] == HBSchema.K_OPENING && ops[p + 1 + HBSchema.O_WALL] < 0) ops[p + 1 + HBSchema.O_WALL] = Named(named, names, ops[p + 1 + HBSchema.O_WALL]);
             }
 
             // 2. apply, writing the reverse operation for each one from the back
@@ -142,7 +188,13 @@ namespace HouseBuilder
                 if (ops[p] == OP_GRID) continue;
                 int id = ops[p + 1];
                 int o = HBStore.Find(t, id);
-                if (o < 0) { if (HBRules.InUse(t, id)) code = HBRules.IN_USE; continue; }
+                if (o < 0)
+                {
+                    // only levels and walls carry other records, and looking for those walks the whole house
+                    int gone = undo[1 + (n - 1 - i) * OPSTRIDE + 1 + HBSchema.KIND];
+                    if ((gone == HBSchema.K_LEVEL || gone == HBSchema.K_WALL) && HBRules.InUse(t, id)) code = HBRules.IN_USE;
+                    continue;
+                }
                 code = HBRules.CheckRecord(t, o);
                 int kind = t[o + HBSchema.KIND];
                 if (code == HBRules.OK && kind == HBSchema.K_WALL)
@@ -151,7 +203,6 @@ namespace HouseBuilder
                     for (int w = HBSchema.HEADER; w < end && code == HBRules.OK; w += HBSchema.STRIDE)
                         if (t[w + HBSchema.KIND] == HBSchema.K_OPENING && t[w + HBSchema.O_WALL] == id) code = HBRules.CheckRecord(t, w);
                 }
-                else if (code == HBRules.OK && kind != HBSchema.K_LEVEL && HBRules.InUse(t, id)) code = HBRules.IN_USE;
             }
 
             if (code != HBRules.OK)

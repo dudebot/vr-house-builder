@@ -19,6 +19,8 @@ public class KernelProbe : UdonSharpBehaviour
     public int[] members;
     public int[] info;
     public double[] f, right, up, fix, pull, phi, speed;
+    public int[] job, found;
+    public double[] tmp;
     public int wall;
 
     public void DoUnpack() { code = HBPack.Unpack(packed, table); }
@@ -30,8 +32,9 @@ public class KernelProbe : UdonSharpBehaviour
     public void DoBoxes() { count = HBGeom.LevelBoxes(table, 0, boxes); }
     public void DoWallBoxes() { count = HBGeom.RecordBoxes(table, HBStore.Find(table, wall), boxes, 0); }
     public void DoFrame() { count = HBFrame.FrameWall(table, HBStore.Find(table, wall), members, info); }
-    public void DoRush() { count = HBAdvice.RushLines(table, level, list); }
-    public void DoCommand() { code = HBAdvice.Commanding(table, HBStore.Find(table, wall)); }
+    public void DoAdviceBegin() { HBAdvice.Begin(level, job); }
+    public void DoAdvice() { code = HBAdvice.Step(table, m, f, pull, job, tmp, found) ? 1 : 0; }
+    public void DoPaintRuns() { HBAdvice.PaintRuns(job, found, m, cls, right, up, speed); }
     public void DoBegin() { HBFlow.Begin(table, level, m, phi); }
     public void DoStep() { phase = HBFlow.Step(table, m, f, cls, right, up, fix, pull, phi, speed, list, budget); }
     public void DoSnap() { int[] p = new int[2]; HBGrid.SnapEnd(1, 500, 0, 0, 1700.0, 2900.0, p); code = p[0]; count = p[1]; }

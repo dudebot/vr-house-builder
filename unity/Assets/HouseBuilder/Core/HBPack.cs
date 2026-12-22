@@ -1,9 +1,10 @@
 namespace HouseBuilder
 {
     /// The byte form used for sync, saving and copying out of the world, and its text form.
+    /// Version 2 may add 64 to the kind of a record (drawn by HBServices); version 1 never does and reads the same.
     public static class HBPack
     {
-        public const int VERSION = 1, HEAD = 18;
+        public const int VERSION = 2, HEAD = 18;
         public const int OK = 0, BAD_MAGIC = 1, BAD_VERSION = 2, TRUNCATED = 3, BAD_SUM = 4, TOO_BIG = 5, BAD_RECORD = 6;
 
         // Variable length integers: 7 bits a byte, sign folded into the low bit. b[pos], returns the new pos.
@@ -41,10 +42,13 @@ namespace HouseBuilder
             return 0;
         }
 
+        const int AUTO = 64; // added to the kind of a record that HBServices drew
+        static bool MayBeAuto(int kind) { return kind == HBSchema.K_ELECTRICAL || kind == HBSchema.K_PLUMBING || kind == HBSchema.K_FURNITURE; }
+
         public static int WriteRecord(byte[] b, int pos, int[] t, int o, int prevId)
         {
             int kind = t[o + HBSchema.KIND];
-            b[pos] = (byte)kind; pos++;
+            b[pos] = (byte)(t[o + HBSchema.R_AUTO] == 1 && MayBeAuto(kind) ? kind + AUTO : kind); pos++;
             pos = WriteInt(b, pos, t[o] - prevId);
             pos = WriteInt(b, pos, t[o + HBSchema.LEVEL]);
             int end = HBSchema.F + HBSchema.FieldCount(kind);
@@ -60,10 +64,14 @@ namespace HouseBuilder
         {
             if (pos >= b.Length) return -1;
             int kind = b[pos]; pos++;
+            int auto = kind >= AUTO ? 1 : 0;
+            kind -= auto * AUTO;
+            if (auto == 1 && !MayBeAuto(kind)) return -1;
             int n = HBSchema.FieldCount(kind);
             if (n == 0) return -1;
             for (int f = HBSchema.F; f < HBSchema.STRIDE; f++) t[o + f] = 0;
             t[o + HBSchema.KIND] = kind;
+            t[o + HBSchema.R_AUTO] = auto;
             pos = ReadInt(b, pos, r); if (pos < 0) return -1;
             t[o] = prevId + r[0];
             pos = ReadInt(b, pos, r); if (pos < 0) return -1;
@@ -119,7 +127,7 @@ namespace HouseBuilder
         {
             if (b.Length < HEAD) return TRUNCATED;
             if (b[0] != 72 || b[1] != 66) return BAD_MAGIC;
-            if (b[2] != VERSION) return BAD_VERSION;
+            if (b[2] < 1 || b[2] > VERSION) return BAD_VERSION;
             int[] r = new int[2];
             Sum(b, HEAD, b.Length, r);
             for (int i = 0; i < 14; i++) r[0] = (r[0] + b[i] * (i + 1)) % 65521;

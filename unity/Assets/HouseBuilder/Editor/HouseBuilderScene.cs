@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using TMPro;
+using HouseBuilder;
 using UdonSharp;
 using UdonSharpEditor;
 using UnityEditor;
@@ -56,11 +57,11 @@ public static class HouseBuilderScene
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
         RenderSettings.ambientLight = new Color(0.75f, 0.78f, 0.8f);
-        RenderSettings.skybox = null;
+        RenderSettings.skybox = Save(new Material(Need("House Builder/Sky")), Made + "/Sky.mat");
 
         // ---- world, spawn, ground ----
         World();
-        Material ground = Solid("Ground", new Color(0.55f, 0.62f, 0.5f), 0f);
+        Material ground = Solid("Ground", new Color(0.50f, 0.64f, 0.40f), 0f);
         GameObject plot = Primitive(PrimitiveType.Cube, "Ground", null, ground);
         plot.transform.position = new Vector3(0, -0.7f, 0);
         plot.transform.localScale = new Vector3(120, 1, 120); // top at -0.2: one easy step up onto the slab
@@ -71,16 +72,7 @@ public static class HouseBuilderScene
 
         // ---- drawing ----
         var view = house.gameObject.AddUdonSharpComponent<HBView>();
-        view.boxRoot = Empty("Boxes", house); view.rodRoot = Empty("Rods", house); view.studRoot = Empty("Studs", house);
-        view.head = Empty("Head", null);
-        view.materials = Materials();
-        view.glassyShell = Overlay("Shell", new Color(0.85f, 0.9f, 0.95f, 0.13f), 2, 0, null);
-        Transform store = Empty("Templates", null);
-        GameObject cube = Primitive(PrimitiveType.Cube, "Cube", store, view.materials[0]);
-        GameObject rod = Primitive(PrimitiveType.Cylinder, "Rod", store, view.materials[0]);
-        UnityEngine.Object.DestroyImmediate(rod.GetComponent<Collider>());
-        cube.SetActive(false); rod.SetActive(false);
-        view.cubePrefab = cube; view.rodPrefab = rod;
+        Drawing(view, house);
 
         // ---- flow ----
         Transform flowRoot = Empty("Flow", house);
@@ -95,30 +87,32 @@ public static class HouseBuilderScene
         Material white = Solid("Dot", Color.white, 1f), red = Solid("RushLine", new Color(0.83f, 0.15f, 0.12f), 1f);
         flow.dots = Enumerable.Range(0, 40).Select(i => { var d = Primitive(PrimitiveType.Cube, "Dot", flowRoot, white); UnityEngine.Object.DestroyImmediate(d.GetComponent<Collider>()); d.transform.localScale = Vector3.one * 0.06f; d.SetActive(false); return d.transform; }).ToArray();
         flow.rushLines = Enumerable.Range(0, 6).Select(i => Line("Rush line", flowRoot, red, 0.05f, false)).ToArray();
+        // marks over what a rule minds, and the sign that explains the one looked at
+        flow.markColours = new[] { Solid("MarkMinor", new Color(0.95f, 0.8f, 0.15f), 0.8f), Solid("MarkFix", new Color(0.95f, 0.45f, 0.05f), 0.9f), Solid("MarkSerious", new Color(1f, 0.08f, 0.35f), 1f) };
+        flow.marks = Enumerable.Range(0, 16).Select(i => { var g = Primitive(PrimitiveType.Cube, "Mark", flowRoot, flow.markColours[0]); UnityEngine.Object.DestroyImmediate(g.GetComponent<Collider>()); g.transform.localScale = Vector3.one * 0.13f; g.transform.localRotation = Quaternion.Euler(45, 0, 35.3f); g.SetActive(false); return g.transform; }).ToArray();
+        flow.markFaces = flow.marks.Select(g => g.GetComponent<Renderer>()).ToArray();
+        var sign = new GameObject("Feng shui sign", typeof(RectTransform), typeof(Canvas));
+        sign.transform.SetParent(flowRoot, false); sign.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace; ((RectTransform)sign.transform).sizeDelta = new Vector2(520, 180);
+        var signBack = sign.AddComponent<Image>(); signBack.color = new Color(0.96f, 0.97f, 0.98f, 0.95f); signBack.raycastTarget = false;
+        flow.tip = sign.transform; flow.tipText = Text(sign.transform, "", 14, 8, 492, 164, 24, TextAlignmentOptions.TopLeft); sign.SetActive(false);
 
-        // ---- the hand tool: local to each player, so no object sync on it ----
+        // ---- the builder: local to each player, nothing to hold, so no object sync on it ----
         Transform tool = Empty("Builder", null);
-        tool.position = new Vector3(0, 0.95f, -6.6f);
-        var body = tool.gameObject.AddComponent<Rigidbody>(); body.useGravity = false; body.isKinematic = true;
-        var grip = tool.gameObject.AddComponent<BoxCollider>(); grip.size = new Vector3(0.05f, 0.05f, 0.26f); grip.isTrigger = true;
-        tool.gameObject.layer = LayerMask.NameToLayer("Pickup");
-        Material dark = Solid("Tool", new Color(0.1f, 0.42f, 0.45f), 0.2f);
-        GameObject handle = Primitive(PrimitiveType.Cube, "Handle", tool, dark); handle.transform.localScale = new Vector3(0.035f, 0.045f, 0.22f); UnityEngine.Object.DestroyImmediate(handle.GetComponent<Collider>());
-        Transform tip = Empty("Tip", tool); tip.localPosition = new Vector3(0, 0, 0.13f);
-        Transform hold = Empty("Hold", tool); hold.localPosition = new Vector3(0, 0, -0.05f);
-        hold.localRotation = Quaternion.LookRotation(Vector3.up, Vector3.right); // a gun grip points along its X axis with Z up; this turns that onto the tool's Z
-        var pickup = tool.gameObject.AddComponent<VRCPickup>();
-        pickup.AutoHold = VRC_Pickup.AutoHoldMode.Yes; pickup.orientation = VRC_Pickup.PickupOrientation.Gun; pickup.ExactGun = hold;
-        pickup.InteractionText = "Builder"; pickup.UseText = "Build"; pickup.proximity = 3; pickup.allowManipulationWhenEquipped = false; pickup.DisallowTheft = true;
         var hand = tool.gameObject.AddUdonSharpComponent<HBHand>();
-        hand.tip = tip; hand.view = view; hand.flow = flow; hand.headFollower = view.head;
-        hand.beam = Line("Beam", tool, Solid("Beam", new Color(0.2f, 0.85f, 0.85f), 1f), 0.006f, true); hand.beam.enabled = false;
+        var pointer = Empty("Pointer", tool).gameObject.AddUdonSharpComponent<HBPointer>();
+        hand.pointer = pointer; pointer.hand = hand;
+        hand.view = view; hand.flow = flow; hand.headFollower = view.head;
         hand.houseLayers = 1; // Default only
-        hand.ghostRoot = Empty("Ghosts", house);
-        hand.ghostGood = Overlay("GhostGood", new Color(0.05f, 0.6f, 0.6f, 0.5f), 2, 0, null); hand.ghostBad = Overlay("GhostBad", new Color(0.8f, 0.2f, 0.1f, 0.5f), 2, 0, null);
-        hand.ghosts = Enumerable.Range(0, 24).Select(i => { var g = Primitive(PrimitiveType.Cube, "Ghost", hand.ghostRoot, hand.ghostGood); UnityEngine.Object.DestroyImmediate(g.GetComponent<Collider>()); g.SetActive(false); return g.transform; }).ToArray();
-        hand.ghostRenderers = hand.ghosts.Select(g => g.GetComponent<Renderer>()).ToArray();
-        hand.marker = Primitive(PrimitiveType.Sphere, "Marker", hand.ghostRoot, hand.ghostGood); UnityEngine.Object.DestroyImmediate(hand.marker.GetComponent<Collider>()); hand.marker.transform.localScale = Vector3.one * 0.12f; hand.marker.SetActive(false);
+        Material teal = Solid("Beam", new Color(0.2f, 0.85f, 0.85f), 1f), yellow = Solid("Snap", new Color(1f, 0.85f, 0.2f), 1f), white2 = Save(new Material(Need("House Builder/Tag")) { color = Color.white, renderQueue = 3950 }, Made + "/Arrow.mat"); // in front of the wall it is about
+        hand.beam = Line("Beam", tool, teal, 0.006f, true);
+        Transform signs = Empty("Signs", house); // in the plan's own space
+        hand.snapLine = Line("Snap line", signs, yellow, 0.03f, false);
+        hand.rim = Line("Rim", signs, yellow, 0.03f, false); hand.rim.positionCount = 4; hand.rim.loop = true;
+        hand.arrow = Line("Arrow", signs, white2, 0.03f, false); hand.arrow.positionCount = 8;
+        hand.marker = Primitive(PrimitiveType.Sphere, "Marker", signs, yellow); UnityEngine.Object.DestroyImmediate(hand.marker.GetComponent<Collider>()); hand.marker.transform.localScale = Vector3.one * 0.12f; hand.marker.SetActive(false);
+        hand.platform = Empty("Platform from above", house).gameObject; hand.platform.layer = LayerMask.NameToLayer("Environment"); // carries people, not the beam
+        hand.platform.AddComponent<BoxCollider>().size = new Vector3(80, 0.1f, 80); hand.platform.SetActive(false);
+        Tag(hand, tool);
 
         // ---- the shared house ----
         Transform shared = Empty("Shared house", null);
@@ -126,8 +120,10 @@ public static class HouseBuilderScene
         core.view = view; core.flow = flow; core.hand = hand; hand.house = core;
         core.sampleCode = File.ReadAllText(Root + "/Data/two-storey.txt").Trim();
 
-        Menu(core, hand, flow);
-        foreach (UdonSharpBehaviour b in new UdonSharpBehaviour[] { view, flow, hand, core }) { UdonSharpEditorUtility.CopyProxyToUdon(b); EditorUtility.SetDirty(b); }
+        Board(core, hand, flow);
+        HBBar bar = HouseBuilderBar.Make(hand, flow);
+        hand.bar = bar; flow.bar = bar;
+        foreach (UdonSharpBehaviour b in new UdonSharpBehaviour[] { view, flow, hand, pointer, core, bar }) { UdonSharpEditorUtility.CopyProxyToUdon(b); EditorUtility.SetDirty(b); }
 
         if (!EditorSceneManager.SaveScene(scene, ScenePath)) { Debug.LogError("House Builder: could not save " + ScenePath); return; }
         if (!EditorBuildSettings.scenes.Any(s => s.path == ScenePath)) EditorBuildSettings.scenes = EditorBuildSettings.scenes.Append(new EditorBuildSettingsScene(ScenePath, true)).ToArray();
@@ -135,49 +131,51 @@ public static class HouseBuilderScene
         Debug.Log("House Builder: scene saved to " + ScenePath + ". Press Play to try it in ClientSim.");
     }
 
-    // ---------------------------------------------------------------- menu board
-
-    static void Menu(HBHouse house, HBHand hand, HBFlowView flow)
+    /// The words at the crosshair or the beam's end: dark plate, white letters, in front of everything.
+    static void Tag(HBHand hand, Transform parent)
     {
-        var board = new GameObject("Menu", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        hand.tag = Empty("Tag", parent);
+        GameObject plate = Primitive(PrimitiveType.Quad, "Plate", hand.tag, Save(new Material(Need("House Builder/Tag")) { color = new Color(0.03f, 0.05f, 0.07f, 0.9f), renderQueue = 4000 }, Made + "/TagPlate.mat"));
+        UnityEngine.Object.DestroyImmediate(plate.GetComponent<Collider>());
+        hand.tagPlate = plate.transform;
+        GameObject edge = Primitive(PrimitiveType.Quad, "Edge", hand.tag, Save(new Material(Need("House Builder/Tag")) { color = new Color(1f, 0.45f, 0.1f, 1f), renderQueue = 3990 }, Made + "/TagEdge.mat"));
+        UnityEngine.Object.DestroyImmediate(edge.GetComponent<Collider>());
+        edge.SetActive(false);
+        hand.tagEdge = edge.transform;
+        var letters = Empty("Letters", hand.tag).gameObject.AddComponent<TextMeshPro>();
+        letters.rectTransform.sizeDelta = new Vector2(4, 0.4f); letters.fontSize = 1; letters.alignment = TextAlignmentOptions.Center; letters.enableWordWrapping = false; letters.color = Color.white; letters.text = "";
+        letters.fontSharedMaterial = Save(new Material(letters.font.material) { shader = Need("TextMeshPro/Distance Field Overlay"), renderQueue = 4010 }, Made + "/TagLetters.mat");
+        hand.tagLetters = letters;
+        GameObject cross = Primitive(PrimitiveType.Quad, "Crosshair", parent, Save(new Material(Need("House Builder/Tag")) { color = new Color(1f, 1f, 1f, 0.9f), renderQueue = 4005 }, Made + "/Cross.mat"));
+        UnityEngine.Object.DestroyImmediate(cross.GetComponent<Collider>());
+        cross.transform.localScale = Vector3.one * 0.003f;
+        hand.cross = cross.transform;
+    }
+
+    // ---------------------------------------------------------------- the board: text in and out, nothing that builds
+
+    static void Board(HBHouse house, HBHand hand, HBFlowView flow)
+    {
+        var board = new GameObject("Board", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         var rect = (RectTransform)board.transform;
         board.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
-        rect.sizeDelta = new Vector2(1000, 720); rect.localScale = Vector3.one * 0.001f;
-        rect.position = new Vector3(1.1f, 1.35f, -5.6f); rect.rotation = Quaternion.LookRotation(new Vector3(0.45f, 0, 1));
-        board.AddComponent<BoxCollider>().size = new Vector3(1000, 720, 1);
+        rect.sizeDelta = new Vector2(900, 640); rect.localScale = Vector3.one * 0.0014f;
+        rect.position = new Vector3(3.6f, 1.25f, -6.2f); rect.rotation = Quaternion.LookRotation(new Vector3(0.75f, 0, 1)); // beside the way in, not in it
+        board.AddComponent<BoxCollider>().size = new Vector3(900, 640, 1);
         board.GetComponent<BoxCollider>().isTrigger = true;
         board.AddComponent<VRCUiShape>();
-        board.layer = 0;
-        var back = board.AddComponent<Image>(); back.color = new Color(0.96f, 0.97f, 0.98f, 0.97f);
-        hand.menu = board.transform;
+        board.AddComponent<Image>().color = new Color(0.96f, 0.97f, 0.98f, 1);
+        hand.menu = board.transform; // a press on it never builds
 
-        string[][] columns =
-        {
-            new[] { "TOOL", "Wall|h_ToolWall", "Door, window|h_ToolOpening", "Furniture|h_ToolFurniture", "Floor, stair|h_ToolFloor", "Wire, pipe|h_ToolRun", "Move wall|h_ToolMove", "Remove|h_ToolRemove" },
-            new[] { "TYPE", "Next type|h_NextOption", "Previous type|h_PrevOption", "Turn furniture|h_Turn", "Stop drawing|h_Stop", "Undo mine|c_Undo", "Redo mine|c_Redo", "Change grid|h_ToggleGrid" },
-            new[] { "SHOW", "Flow|h_ToggleFlow", "X-ray wires, pipes|h_ToggleXray", "X-ray studs|h_ToggleStuds", "Go up, add level|h_LevelUp", "Go down|h_LevelDown", "New empty plot|c_NewPlot", "Sample house|c_LoadSample", "Bring last back|c_BringBack" },
-            new[] { "SAVE", "Save 1|c_Save1", "Save 2|c_Save2", "Save 3|c_Save3", "Load 1|c_Load1", "Load 2|c_Load2", "Load 3|c_Load3", "Allow a load|c_Allow" },
-        };
-        for (int c = 0; c < columns.Length; c++)
-        {
-            Text(board.transform, columns[c][0], 20 + c * 155, 20, 145, 30, 20, TextAlignmentOptions.Left);
-            for (int i = 1; i < columns[c].Length; i++)
-            {
-                string[] p = columns[c][i].Split('|');
-                Button(board.transform, p[0], 20 + c * 155, 55 + (i - 1) * 54, 145, 48, p[1][0] == 'h' ? (UdonSharpBehaviour)hand : house, p[1].Substring(1));
-            }
-        }
-        flow.readout = Text(board.transform, "", 650, 20, 330, 470, 19, TextAlignmentOptions.TopLeft);
-        hand.toolText = Text(board.transform, "", 20, 500, 610, 60, 22, TextAlignmentOptions.TopLeft);
-        hand.sayText = Text(board.transform, "", 20, 565, 610, 40, 22, TextAlignmentOptions.TopLeft); hand.sayText.color = new Color(0.65f, 0.25f, 0.05f);
-
-        // in and out as text: useful on a PC, harmless in a headset
-        house.codeField = (TMP_InputField)Field(board.transform, "House code", 20, 615, 470, 40, false);
-        Button(board.transform, "Show code", 500, 615, 110, 40, house, "_ShowCode");
-        Button(board.transform, "Load code", 620, 615, 110, 40, house, "_LoadCode");
-        Button(board.transform, "Write to log (PC)", 740, 615, 240, 40, house, "_WriteLog");
-        house.urlField = (VRCUrlInputField)Field(board.transform, "Web address of a house code", 20, 665, 590, 40, true);
-        Button(board.transform, "Load address", 620, 665, 170, 40, house, "_LoadUrl");
+        flow.readout = Text(board.transform, "", 24, 20, 852, 430, 21, TextAlignmentOptions.TopLeft);
+        RectTransform line = Place(board.transform, "Line", 24, 462, 852, 2, typeof(Image)); line.GetComponent<Image>().color = new Color(0.8f, 0.84f, 0.86f);
+        Text(board.transform, "<b>Take the house out, or bring one in</b>  (needs a keyboard; the floor plan page makes these codes)", 24, 474, 852, 28, 19, TextAlignmentOptions.Left);
+        house.codeField = (TMP_InputField)Field(board.transform, "House code", 24, 512, 430, 46, false);
+        Button(board.transform, "Show code", 464, 512, 125, 46, house, "_ShowCode");
+        Button(board.transform, "Load code", 597, 512, 125, 46, house, "_LoadCode");
+        Button(board.transform, "Write to log", 730, 512, 146, 46, house, "_WriteLog");
+        house.urlField = (VRCUrlInputField)Field(board.transform, "Web address of a house code", 24, 570, 565, 46, true);
+        Button(board.transform, "Load address", 597, 570, 160, 46, house, "_LoadUrl");
         foreach (var t in board.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 0;
     }
 
@@ -250,17 +248,79 @@ public static class HouseBuilderScene
         var events = new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem), typeof(UnityEngine.EventSystems.StandaloneInputModule));
     }
 
+    // Everything HBView needs: pools, templates, materials, and the meshes that can be made ahead.
+    static void Drawing(HBView view, Transform house)
+    {
+        view.boxRoot = Empty("Boxes", house); view.rodRoot = Empty("Rods", house); view.studRoot = Empty("Studs", house); view.propRoot = Empty("Pieces", house); view.markRoot = Empty("Marks", house);
+        view.head = Empty("Head", null);
+        view.materials = Materials();
+        view.glassyShell = Outline("Shell", new Color(0.93f, 0.98f, 1f, 0.3f), 0.06f, 0, 0.01f);
+
+        // one small palette for everything with a shape: a column a colour, alpha is glow
+        var palette = new Texture2D(64, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "Palette" };
+        for (int i = 0; i < 64; i++) { Color c = Rgb(i); c.a = HBProps.Glows(i) ? 1 : 0; palette.SetPixel(i, 0, c); }
+        palette.Apply(false, false);
+        Save(palette, Made + "/Palette.asset");
+        view.propMaterial = Prop("Pieces", palette, Color.clear, 1, 0, 0);
+        view.propGlass = Overlay("Pane", new Color(0.62f, 0.85f, 0.95f, 0.28f), 2, 0, null);
+        view.propShell = Prop("PiecesShell", palette, new Color(0.8f, 0.88f, 0.95f, 0.5f), 0.18f, 0, 0);
+        Color teal = new Color(0.02f, 0.72f, 0.70f), red = new Color(0.95f, 0.16f, 0.10f), green = new Color(0.25f, 0.80f, 0.25f), amber = new Color(1f, 0.72f, 0.1f);
+        view.ghostMaterials = new[] { null, Prop("GhostHover", palette, Tint(teal, 0.55f), 0.72f, 0, 0), Prop("GhostFaint", palette, Tint(teal, 0.6f), 0.35f, 0, 0), Prop("GhostStriped", palette, Tint(red, 0.8f), 0.7f, 0.55f, 0), Prop("GhostGreen", palette, Tint(green, 0.55f), 0.72f, 0, 0) };
+        view.markMaterials = new[] { null, Outline("MarkHover", new Color(0.3f, 1f, 1f), 0.10f, 0), Outline("MarkSelected", amber, 0.16f, 0), Outline("MarkBad", red, 0.14f, 1), Outline("MarkGood", green, 0.12f, 0), Outline("MarkThin", new Color(0.3f, 1f, 1f, 0.8f), 0f, 0, 0.008f) };
+
+        view.frameMaterials = new[] { null, Outline("FrameHover", teal, 0.22f, 0), Outline("FrameFaint", teal, 0.10f, 0), Outline("FrameBad", red, 0.22f, 1), Outline("FrameGood", green, 0.22f, 0) };
+        view.gripMaterials = new[] { null, Solid("GripHover", new Color(0.3f, 0.95f, 0.95f), 0.5f), Solid("GripSelected", amber, 0.5f), Solid("GripBad", red, 0.5f), Solid("GripGood", green, 0.5f) };
+        view.arrowMaterial = Solid("FrontArrow", new Color(1f, 0.85f, 0.1f), 0.8f);
+        view.areaMaterial = Outline("Area", new Color(1f, 0.85f, 0.1f), 0, 0);
+
+        Transform store = Empty("Templates", null);
+        GameObject cube = Primitive(PrimitiveType.Cube, "Cube", store, view.materials[0]);
+        GameObject rod = Primitive(PrimitiveType.Cylinder, "Rod", store, view.materials[0]); UnityEngine.Object.DestroyImmediate(rod.GetComponent<Collider>());
+        GameObject piece = Primitive(PrimitiveType.Cube, "Piece", store, view.propMaterial);
+        GameObject ghost = Primitive(PrimitiveType.Cube, "Ghost", store, view.propMaterial); UnityEngine.Object.DestroyImmediate(ghost.GetComponent<Collider>());
+        foreach (GameObject g in new[] { cube, rod, piece, ghost }) g.SetActive(false);
+        view.cubePrefab = cube; view.rodPrefab = rod; view.propPrefab = piece; view.ghostPrefab = ghost;
+
+        HBMeshes.Fill(view, Made + "/Shapes.asset", File.ReadAllText(Root + "/Data/two-storey.txt").Trim());
+    }
+
+    static Color Rgb(int mat) { int c = HBProps.Colour(mat); return new Color32((byte)(c >> 16), (byte)(c >> 8), (byte)c, 255); }
+    static Color Tint(Color c, float much) { c.a = much; return c; }
+
     static Material[] Materials()
     {
-        // same order as HBGeom.M_*
-        var c = new (string name, float r, float g, float b, float glow)[]
+        // by HBGeom.M_*, colours from the kernel
+        string[] names = { "Interior", "Exterior", "Floor", "Stair", "Glass", "Door", "Entry", "Furniture", "Cable", "Device", "Light", "Panel", "Cold", "Hot", "Drain", "Vent", "Stud", "Header", "Plate" };
+        if (names.Length != HBGeom.MATERIALS) throw new Exception("Materials() and HBGeom.M_* have drifted apart");
+        return names.Select((name, i) =>
         {
-            ("Interior", .95f, .94f, .90f, 0), ("Exterior", .85f, .80f, .72f, 0), ("Floor", .73f, .66f, .56f, 0), ("Stair", .66f, .55f, .41f, 0), ("Glass", .62f, .82f, .90f, 0),
-            ("Door", .61f, .48f, .33f, 0), ("Entry", .70f, .23f, .18f, 0), ("Furniture", .54f, .63f, .66f, 0), ("Cable", .95f, .70f, .05f, 1), ("Device", 1f, .82f, .29f, 1), ("Light", 1f, .95f, .69f, 1),
-            ("Panel", .35f, .39f, .42f, 0), ("Cold", .17f, .48f, .84f, .8f), ("Hot", .84f, .25f, .17f, .8f), ("Drain", .29f, .31f, .34f, 0), ("Vent", .56f, .48f, .75f, 0), ("Stud", .89f, .77f, .56f, 0), ("Header", .81f, .57f, .28f, 0), ("Plate", .84f, .69f, .46f, 0),
-        };
-        if (c.Length != HouseBuilder.HBGeom.MATERIALS) throw new Exception("Materials() and HBGeom.M_* have drifted apart");
-        return c.Select(m => m.name == "Glass" ? Overlay(m.name, new Color(m.r, m.g, m.b, 0.4f), 0, 0, null) : Solid(m.name, new Color(m.r, m.g, m.b), m.glow)).ToArray();
+            if (i == HBGeom.M_GLASS) return Overlay(name, new Color(0.62f, 0.85f, 0.95f, 0.28f), 0, 0, null);
+            if (i != HBGeom.M_EXTERIOR && i != HBGeom.M_FLOOR) return Solid(name, Rgb(i), HBProps.Glows(i) ? 0.9f : 0f);
+            var m = new Material(Need("House Builder/Surface")) { color = Rgb(i), enableInstancing = true };
+            m.SetColor("_Inside", i == HBGeom.M_FLOOR ? new Color(0.98f, 0.97f, 0.94f) : Rgb(HBGeom.M_INTERIOR));
+            if (i == HBGeom.M_FLOOR) { m.SetFloat("_Floor", 1); m.EnableKeyword("_FLOOR_ON"); }
+            return Save(m, Made + "/" + name + ".mat");
+        }).ToArray();
+    }
+
+    static Material Prop(string name, Texture palette, Color tint, float alpha, float stripes, float offset)
+    {
+        var m = new Material(Need("House Builder/Prop")) { enableInstancing = true };
+        m.SetTexture("_Palette", palette); m.SetColor("_Tint", tint); m.SetFloat("_Alpha", alpha); m.SetFloat("_Stripes", stripes); m.SetFloat("_Offset", offset);
+        if (alpha < 1)
+        {
+            // see-through, but only the nearest surface of each piece: it writes depth
+            m.SetFloat("_Src", (float)UnityEngine.Rendering.BlendMode.SrcAlpha); m.SetFloat("_Dst", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.renderQueue = 3000;
+        }
+        return Save(m, Made + "/" + name + ".mat");
+    }
+
+    static Material Outline(string name, Color c, float fill, float stripes, float edge = 0.02f)
+    {
+        var m = new Material(Need("House Builder/Mark")) { color = c, enableInstancing = true };
+        m.SetFloat("_Fill", fill); m.SetFloat("_Stripes", stripes); m.SetFloat("_Edge", edge);
+        return Save(m, Made + "/" + name + ".mat");
     }
 
     static Material Solid(string name, Color c, float glow)

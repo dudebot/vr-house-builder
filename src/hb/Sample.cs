@@ -22,18 +22,18 @@ public class HouseMaker
     public int Level(int elev, int height, int depth) => Rec(HBSchema.K_LEVEL, 0, elev, height, depth);
     public int Wall(int lv, int x0, int y0, int x1, int y1, bool ext = false, int thick = 0) =>
         Rec(HBSchema.K_WALL, lv, x0, y0, x1, y1, T[HBStore.Find(T, lv) + HBSchema.LV_HEIGHT], thick > 0 ? thick : ext ? 170 : 115, ext ? 1 : 0);
-    public int Open(int wall, int at, int width, int type, int height = 0, int sill = 0)
+    public int Open(int wall, int at, int width, int type, int height = 0, int sill = 0, int hinge = 0)
     {
         int lv = T[HBStore.Find(T, wall) + HBSchema.LEVEL];
         if (type == HBSchema.OP_WINDOW) { if (height == 0) height = 1200; if (sill == 0) sill = 900; }
-        return Rec(HBSchema.K_OPENING, lv, wall, at, width, height == 0 ? 2080 : height, sill, type, 0);
+        return Rec(HBSchema.K_OPENING, lv, wall, at, width, height == 0 ? 2080 : height, sill, type, hinge);
     }
     /// Places an opening by the lower world coordinate of its span, whichever way the wall was drawn.
-    public int OpenAt(int wall, int low, int width, int type, int height = 0, int sill = 0)
+    public int OpenAt(int wall, int low, int width, int type, int height = 0, int sill = 0, int hinge = 0)
     {
         int o = HBStore.Find(T, wall); bool alongX = T[o + HBSchema.Y0] == T[o + HBSchema.Y1];
         int a = T[o + (alongX ? HBSchema.X0 : HBSchema.Y0)], b = T[o + (alongX ? HBSchema.X1 : HBSchema.Y1)];
-        return Open(wall, b > a ? low - a : a - low - width, width, type, height, sill);
+        return Open(wall, b > a ? low - a : a - low - width, width, type, height, sill, hinge);
     }
     public int Floor(int lv, int x0, int y0, int x1, int y1, bool hole = false, int skewL = 0, int skewR = 0) => Rec(HBSchema.K_FLOOR, lv, x0, y0, x1, y1, hole ? 1 : 0, skewL, skewR);
     public int Stair(int lv, int x, int y, int dir, int width, int run, int steps) => Rec(HBSchema.K_STAIR, lv, x, y, dir, width, run, steps);
@@ -49,92 +49,108 @@ public class HouseMaker
     public void Cable(int lv, int circuit, params int[] xyz) => Run(HBSchema.K_ELECTRICAL, lv, HBSchema.EL_CABLE, circuit, xyz);
     public void Pipe(int lv, int type, int dia, params int[] xyz) => Run(HBSchema.K_PLUMBING, lv, type, dia, xyz);
 
+    // ---- strokes: what one press or drag of the hand does, planned by the same kernel functions ----
+    int strokeLevel, facing = 90;
+    public int Strokes;
+    void Stroke(int code)
+    {
+        if (code != HBRules.OK) throw new Exception($"stroke {Strokes + 1} refused: {HBRules.Text(code)}");
+        Strokes++; Commit();
+    }
+    void Room(int x0, int y0, int x1, int y1) => Stroke(HBRoom.Room(T, ops, strokeLevel, x0, y0, x1, y1));
+    void Partition(int x0, int y0, int x1, int y1) => Stroke(HBRoom.Wall(T, ops, strokeLevel, x0, y0, x1, y1, -1));
+    int WallAt(int x, int y) => HBTools.NearestWall(T, strokeLevel, x, y, 200, new double[1]);
+    void Door(int x, int y) => Stroke(HBPlace.Opening(T, ops, strokeLevel, x, y, -1));
+    void Window(int x, int y) => Stroke(HBPlace.Opening(T, ops, strokeLevel, x, y, HBSchema.OP_WINDOW));
+    /// Drag along a wall from one point to another.
+    void Span(int type, int x0, int y0, int x1, int y1)
+    {
+        int w = WallAt((x0 + x1) / 2, (y0 + y1) / 2);
+        Stroke(HBPlace.OpeningSpan(T, ops, T[w], Math.Abs(x0 - T[w + HBSchema.X0]) + Math.Abs(y0 - T[w + HBSchema.Y0]), Math.Abs(x1 - T[w + HBSchema.X0]) + Math.Abs(y1 - T[w + HBSchema.Y0]), 0, 0, type));
+    }
+    void Turned() { int f = HBPlace.Facing(ops); if (f >= 0) facing = f; }
+    /// One press: back to the nearest wall by itself, else the way the last piece looks.
+    void Piece(int type, int x, int y) { int c = HBPlace.Furniture(T, ops, strokeLevel, type, x, y, -(100 + facing), 0, 0); if (c == HBRules.OK) Turned(); Stroke(c); }
+    void PieceSpan(int type, int x0, int y0, int x1, int y1) { int c = HBPlace.FurnitureSpan(T, ops, strokeLevel, type, x0, y0, x1, y1, facing); if (c == HBRules.OK) Turned(); Stroke(c); }
+
+    /// The Pipes or Wiring button.
+    void Press(int what) { var p = Services.Run(T, what); if (p.Code != HBServices.READY) throw new Exception("services: " + p.Say); Strokes++; }
+
+    /// The example house: 12 x 9 m, every wall on the 500 mm grid, wet rooms over each other in the
+    /// south-east corner. Stroke for stroke what docs/WALKTHROUGH.md tells a player to do.
     public static HouseMaker TwoStorey()
     {
-        const int D = HBSchema.OP_DOOR, W = HBSchema.OP_WINDOW, P = HBSchema.OP_PASSAGE;
-        const int X = 12200, Y = 8200, H = 2440;
+        const int W = HBSchema.OP_WINDOW;
         var h = new HouseMaker();
-        int g = h.Level(0, H, 300), u = h.Level(H + 300, H, 300);
+        h.strokeLevel = h.Level(0, 2440, 300);
 
-        // ---- ground floor: hall and stair in the middle, living left, kitchen and dining right ----
-        h.Floor(g, 0, 0, X, Y);
-        int gs = h.Wall(g, 0, 0, X, 0, true), ge = h.Wall(g, X, 0, X, Y, true), gn = h.Wall(g, X, Y, 0, Y, true), gw = h.Wall(g, 0, Y, 0, 0, true);
-        int hallL = h.Wall(g, 4800, 0, 4800, 5000), hallR = h.Wall(g, 7000, 0, 7000, 5000);
-        int study = h.Wall(g, 7000, 3000, X, 3000), bath = h.Wall(g, 7000, 5000, 9200, 5000), bathE = h.Wall(g, 9200, 3000, 9200, 5000);
-        h.OpenAt(gs, 5450, 915, HBSchema.OP_ENTRY); h.OpenAt(gn, 5500, 915, HBSchema.OP_BACKDOOR);
-        h.OpenAt(gs, 1200, 1800, W); h.OpenAt(gs, 8400, 1500, W); h.OpenAt(ge, 900, 1200, W); h.OpenAt(ge, 5600, 1500, W);
-        h.OpenAt(gn, 1000, 1800, W); h.OpenAt(gn, 7000, 1200, W); h.OpenAt(gn, 8900, 1200, W, 1050, 1050);
-        h.OpenAt(gw, 1800, 1500, W); h.OpenAt(gw, 5600, 1500, W);
-        h.OpenAt(hallL, 900, 1500, P, 2130); h.OpenAt(hallR, 1200, 813, D); h.OpenAt(bath, 7900, 762, D);
-        h.Stair(g, 6430, 2900, 90, 1000, 3600, 15);
-        h.Put(g, HBSchema.FU_SOFA, 700, 2650, 0); h.Put(g, HBSchema.FU_TABLE, 2100, 2650, 0, 1100, 600); h.Put(g, HBSchema.FU_CABINET, 4430, 3600, 180, 1800, 450);
-        h.Put(g, HBSchema.FU_DESK, 10900, 1000, 180); h.Put(g, HBSchema.FU_CABINET, 9900, 2700, 270, 1800, 350);
-        h.Put(g, HBSchema.FU_TABLE, 8400, 6700, 90); h.Put(g, HBSchema.FU_CABINET, 10000, 3370, 90, 1400); h.Put(g, HBSchema.FU_STOVE, 11110, 3390, 90);
-        h.Put(g, HBSchema.FU_SINK, 9350, 7800, 270); h.Put(g, HBSchema.FU_CABINET, 11150, 7780, 270, 1700); h.Put(g, HBSchema.FU_FRIDGE, 11720, 4600, 180);
-        h.Put(g, HBSchema.FU_TOILET, 8780, 3700, 180); h.Put(g, HBSchema.FU_SINK, 7700, 3340, 90, 600, 450);
+        h.Room(0, 0, 12000, 9000); h.Room(4500, 0, 7000, 9000); h.Room(7000, 0, 12000, 3000);   // outside; hall and study; bath and utility
+        h.Partition(4500, 6500, 7000, 6500); h.Partition(9500, 0, 9500, 3000);
+        h.Door(5200, 0); h.Door(12000, 4850); h.Span(HBSchema.OP_PASSAGE, 4500, 2500, 4500, 4000); // front, back, open doorway to the living room
+        h.Door(6400, 6500); h.Door(7000, 600); h.Door(7000, 5850); h.Door(11450, 3000);         // study, guest bath, kitchen, utility
+        h.Span(W, 1300, 0, 3100, 0); h.Span(W, 7900, 0, 8500, 0); h.Span(W, 10700, 0, 11300, 0); h.Span(W, 12000, 6200, 12000, 8600);
+        h.Window(5800, 9000); h.Span(W, 800, 9000, 2600, 9000); h.Window(0, 7000);
+        h.Stroke(HBPlace.Stair(h.T, h.ops, h.strokeLevel, 6400, 4700, 270));
 
-        // ---- upper floor: landing, three bedrooms, two bathrooms ----
-        h.Floor(u, 0, 0, X, Y); h.Floor(u, 5900, 3300, 7000, 6500, true);
-        int us = h.Wall(u, 0, 0, X, 0, true), ue = h.Wall(u, X, 0, X, Y, true), un = h.Wall(u, X, Y, 0, Y, true), uw = h.Wall(u, 0, Y, 0, 0, true);
-        int uL = h.Wall(u, 4800, 0, 4800, Y), uR = h.Wall(u, 7000, 0, 7000, Y);
-        int uLmid = h.Wall(u, 0, 4200, 4800, 4200), uRa = h.Wall(u, 7000, 4600, X, 4600), closet = h.Wall(u, 7000, 1900, 9300, 1900), ens = h.Wall(u, 9300, 0, 9300, 1900);
-        int landBath = h.Wall(u, 4800, 2400, 7000, 2400);
-        h.OpenAt(us, 1500, 1500, W); h.OpenAt(us, 5750, 750, W, 750, 1350); h.OpenAt(us, 7900, 750, W, 750, 1350); h.OpenAt(us, 9900, 1200, W);
-        h.OpenAt(ue, 700, 1200, W); h.OpenAt(ue, 5000, 900, W);
-        h.OpenAt(un, 1600, 1500, W); h.OpenAt(un, 5300, 1200, W); h.OpenAt(un, 8700, 1500, W);
-        h.OpenAt(uw, 2900, 900, W); h.OpenAt(uw, 7100, 750, W);
-        h.OpenAt(uL, 3200, 813, D); h.OpenAt(uL, 6600, 813, D); h.OpenAt(uR, 6700, 813, D); h.OpenAt(uR, 2470, 813, D); h.OpenAt(landBath, 5000, 762, D); h.OpenAt(closet, 7300, 762, D);
-        h.Put(u, HBSchema.FU_BED, 1100, 1700, 0); h.Put(u, HBSchema.FU_WARDROBE, 2600, 3850, 270);
-        h.Put(u, HBSchema.FU_BED, 1100, 6100, 0, 1400); h.Put(u, HBSchema.FU_DESK, 3500, 6950, 270);
-        h.Put(u, HBSchema.FU_BED, 11100, 3250, 180, 1800); h.Put(u, HBSchema.FU_WARDROBE, 10500, 400, 90, 1800);
-        h.Put(u, HBSchema.FU_BED, 11050, 6900, 180, 1400); h.Put(u, HBSchema.FU_DESK, 8700, 6900, 270);
-        h.Put(u, HBSchema.FU_TOILET, 5250, 500, 90); h.Put(u, HBSchema.FU_SINK, 5250, 1350, 0, 600, 480); h.Put(u, HBSchema.FU_BATH, 6530, 1200, 270, 760, 1500);
-        h.Put(u, HBSchema.FU_SHOWER, 8780, 1380, 180); h.Put(u, HBSchema.FU_TOILET, 7450, 500, 90); h.Put(u, HBSchema.FU_SINK, 7370, 1400, 0, 600, 480);
+        h.Piece(HBSchema.FU_TOILET, 7550, 2500); h.Piece(HBSchema.FU_SINK, 9200, 900); h.Piece(HBSchema.FU_BATH, 9050, 2800);
+        h.Piece(HBSchema.FU_STOVE, 10200, 3500); h.Piece(HBSchema.FU_SINK, 8800, 3500); h.Piece(HBSchema.FU_DISHWASHER, 9500, 3500);
+        h.Piece(HBSchema.FU_FRIDGE, 7500, 3300); h.PieceSpan(HBSchema.FU_CABINET, 8000, 3500, 8400, 3500); h.Piece(HBSchema.FU_TABLE, 9600, 7300);
+        h.PieceSpan(HBSchema.FU_CABINET, 10600, 3500, 11000, 3500); h.Piece(HBSchema.FU_CABINET, 9400, 5300);
+        h.Piece(HBSchema.FU_SOFA, 500, 1400); h.Piece(HBSchema.FU_TV, 4200, 1400); h.Piece(HBSchema.FU_COFFEE_TABLE, 1750, 1400);
+        h.Piece(HBSchema.FU_ARMCHAIR, 500, 5900); h.Piece(HBSchema.FU_BOOKSHELF, 4300, 6600); h.Piece(HBSchema.FU_ARMCHAIR, 500, 8100); h.Piece(HBSchema.FU_BOOKSHELF, 4300, 7550);
+        h.Piece(HBSchema.FU_DESK, 5200, 8200); h.Piece(HBSchema.FU_BOOKSHELF, 5150, 6700);
+        h.Piece(HBSchema.FU_WASHER, 9900, 2500); h.Piece(HBSchema.FU_DRYER, 9900, 1750); h.Piece(HBSchema.FU_WATER_HEATER, 9800, 1000);
 
-        h.Services(g, u);
+        h.Stroke(HBRoom.CopyUp(h.T, h.ops, h.strokeLevel, 1));                                   // walls, windows, doors and the bath
+        h.strokeLevel = h.T[HBGeom.LevelAbove(h.T, h.strokeLevel)];
+        h.Stroke(HBRoom.Delete(h.T, h.ops, h.T[h.WallAt(5200, 6500)]));                          // opens the landing to the north window
+        h.Partition(0, 4500, 4500, 4500); h.Door(4500, 7100);
+        h.Piece(HBSchema.FU_DESK, 700, 8200); h.Piece(HBSchema.FU_SOFA, 6600, 7600);
+        h.Piece(HBSchema.FU_BED, 600, 1700); h.Piece(HBSchema.FU_WARDROBE, 4100, 1300);
+        h.Piece(HBSchema.FU_BED, 2000, 5000); h.Piece(HBSchema.FU_WARDROBE, 4100, 5500);
+        h.Piece(HBSchema.FU_BED, 8900, 8600); h.Piece(HBSchema.FU_WARDROBE, 8000, 3400); h.Piece(HBSchema.FU_NIGHTSTAND, 7800, 8700); h.Piece(HBSchema.FU_NIGHTSTAND, 10000, 8700); h.Piece(HBSchema.FU_WARDROBE, 9550, 3400);
+        h.Piece(HBSchema.FU_TOILET, 9900, 1500); h.Piece(HBSchema.FU_SINK, 9800, 700); h.Piece(HBSchema.FU_SHOWER, 9900, 2450);
+        h.Press(HBServices.PLUMBING); h.Press(HBServices.ELECTRIC);
         return h;
     }
 
-    // Circuits run from the panel up into the ceiling and down the wall to each device.
-    void Services(int g, int u)
+    /// Everything the advice warns about, on purpose, in a house that is otherwise built correctly.
+    /// It is the counterpart of TwoStorey: the same tools, no thought.
+    public static HouseMaker BadLuck()
     {
-        const int top = 2520, outlet = 400, sw = 1150;
-        const int PX = 12120, PY = 7300;
-        Device(g, HBSchema.EL_PANEL, PX, PY, 1500, 0);
-        void Drop(int lv, int circuit, int type, int hub, int[] pts)
+        const int D = HBSchema.OP_DOOR, W = HBSchema.OP_WINDOW, H = 2440;
+        var h = new HouseMaker();
+        int g = h.Level(0, H, 300), u = h.Level(H + 300, H, 300);
+        // an L: the north-east corner is missing. Returns south, east, north of the wing, north, west, hall left, hall right
+        int[] Shell(int lv)
         {
-            // each point hangs off a straight ceiling run at y = hub
-            for (int i = 0; i < pts.Length; i += 2)
-            {
-                int z = type == HBSchema.EL_LIGHT ? 2410 : type == HBSchema.EL_SWITCH ? sw : outlet;
-                Device(lv, type, pts[i], pts[i + 1], z, circuit);
-                Cable(lv, circuit, pts[i], hub, top, pts[i], pts[i + 1], top, pts[i], pts[i + 1], z);
-            }
+            h.Floor(lv, 0, 0, 10000, 5000); h.Floor(lv, 0, 5000, 6000, 8000);
+            return new[] { h.Wall(lv, 0, 0, 10000, 0, true), h.Wall(lv, 10000, 0, 10000, 5000, true), h.Wall(lv, 10000, 5000, 6000, 5000, true), h.Wall(lv, 6000, 8000, 0, 8000, true),
+                h.Wall(lv, 0, 8000, 0, 0, true), h.Wall(lv, 3500, 0, 3500, 8000), h.Wall(lv, 6000, 0, 6000, 5000), h.Wall(lv, 6000, 5000, 6000, 8000, true) };
         }
-        void Feed(int lv, int circuit, int hub, int toX)
-        {
-            if (lv == g) Cable(g, circuit, PX, PY, 1850, PX, PY, top, PX, hub, top, toX, hub, top);
-            else { Cable(g, circuit, PX, PY, 1850, PX, PY, 2740); Cable(u, circuit, PX, PY, 0, PX, PY, top, PX, hub, top, toX, hub, top); }
-        }
-        Feed(g, 1, 150, 60); Drop(g, 1, HBSchema.EL_OUTLET, 150, new[] { 60, 400, 3600, 60, 4860, 400, 7700, 60, 10700, 60, 12140, 2500, 60, 4000 });
-        Feed(g, 2, 5150, 60); Drop(g, 2, HBSchema.EL_OUTLET, 5150, new[] { 60, 6900, 3500, 8140, 4860, 4800, 7300, 8140, 10700, 8140, 12140, 5200, 9800, 3060, 11800, 3060 });
-        Feed(g, 3, 4100, 2400); Drop(g, 3, HBSchema.EL_LIGHT, 4100, new[] { 2400, 2100, 2400, 6300, 5400, 2500, 8300, 6600, 10600, 5800, 9900, 1500, 8100, 4000 });
-        Drop(g, 3, HBSchema.EL_SWITCH, 4100, new[] { 4860, 2700, 7060, 1000, 8000, 5060, 6700, 60 });
-        Feed(u, 4, 4300, 60); Drop(u, 4, HBSchema.EL_OUTLET, 4300, new[] { 60, 700, 3400, 60, 60, 5000, 3300, 8140, 4740, 1000, 12140, 4900, 9800, 8140, 12140, 2200, 9900, 60, 8000, 4540 });
-        Feed(u, 5, 4400, 2400); Drop(u, 5, HBSchema.EL_LIGHT, 4400, new[] { 2400, 2100, 2400, 6200, 5400, 4300, 5900, 1200, 8100, 950, 9900, 3200, 9600, 6400 });
-        Drop(u, 5, HBSchema.EL_SWITCH, 4400, new[] { 4740, 4100, 4740, 6500, 7060, 7300, 7060, 3900 });
-        // water main and heater in the kitchen corner; wet walls at x = 7000 and y = 0
-        const int C = HBSchema.PL_COLD, HO = HBSchema.PL_HOT, DR = HBSchema.PL_DRAIN, V = HBSchema.PL_VENT;
-        Pipe(g, C, 22, 11900, 8130, -200, 11900, 8130, 600, 9450, 8130, 600); Pipe(g, HO, 22, 11700, 8130, 700, 9250, 8130, 700);
-        Pipe(g, C, 22, 9450, 8130, 600, 9450, 8130, -150, 7050, 8130, -150, 7050, 3100, -150, 7050, 3100, 2740); Pipe(g, HO, 22, 9250, 8130, 700, 9250, 8130, -100, 6950, 8130, -100, 6950, 3100, -100, 6950, 3100, 2740);
-        Pipe(g, C, 16, 7050, 3100, 550, 7700, 3060, 550); Pipe(g, HO, 16, 6950, 3100, 600, 7600, 3060, 600); Pipe(g, C, 16, 7700, 3060, 550, 9140, 3060, 550, 9140, 3700, 550);
-        Pipe(g, DR, 50, 9350, 8130, 450, 9350, 8130, -300, 9000, 4300, -350); Pipe(g, DR, 100, 8780, 3700, -50, 8780, 3700, -350, 7000, 3700, -380); Pipe(g, DR, 40, 7700, 3060, 450, 7700, 3060, -300, 7700, 3700, -360);
-        Pipe(g, DR, 100, 7000, 3700, -380, 7000, 300, -430, 7000, -600, -450); Pipe(g, DR, 80, 7000, 700, 2740, 7000, 700, -420);
-        Pipe(u, C, 22, 7050, 3100, 0, 7050, 3100, 500, 7050, 60, 500); Pipe(u, HO, 22, 6950, 3100, 0, 6950, 3100, 600, 6950, 60, 600);
-        Pipe(u, C, 16, 7050, 60, 500, 5250, 60, 500, 4860, 60, 500, 4860, 1350, 500); Pipe(u, HO, 16, 6950, 60, 600, 4940, 60, 600, 4940, 1350, 600); Pipe(u, C, 16, 7050, 1400, 500, 7050, 1840, 500, 9240, 1840, 500, 9240, 1380, 1100); Pipe(u, HO, 16, 6950, 1840, 600, 9240, 1800, 600, 9240, 1300, 1100);
-        Pipe(u, DR, 80, 5250, 500, -50, 5250, 700, -120, 7000, 700, -160); Pipe(u, DR, 50, 5250, 1350, 450, 5250, 1350, -100, 5250, 700, -120); Pipe(u, DR, 50, 6530, 500, -40, 6530, 700, -150);
-        Pipe(u, DR, 80, 7450, 500, -50, 7450, 700, -140, 7000, 700, -160); Pipe(u, DR, 50, 8780, 1380, -40, 8780, 700, -100, 7450, 700, -140); Pipe(u, DR, 40, 7370, 1400, 450, 7370, 1400, -80, 7450, 700, -140);
-        Pipe(u, V, 50, 7000, 700, -160, 7000, 700, 2900); Pipe(g, V, 40, 9350, 8130, 450, 9350, 8130, 2740); Pipe(u, V, 40, 9350, 8130, 0, 9350, 8130, 2900);
+        int[] a = Shell(g);
+        h.Stair(g, 5430, 3000, 90, 1000, 3640, 15);                                             // foot towards the front door, in the middle of the house
+        h.OpenAt(a[0], 4300, 915, HBSchema.OP_ENTRY); h.OpenAt(a[3], 4000, 915, HBSchema.OP_BACKDOOR); // in at the front, out at the back
+        h.OpenAt(a[5], 1200, 813, D, hinge: 1); h.OpenAt(a[6], 1200, 813, D, hinge: 2);
+        h.OpenAt(a[0], 1000, 1800, W); h.OpenAt(a[4], 4500, 1800, W); h.OpenAt(a[3], 800, 1800, W); h.OpenAt(a[1], 900, 1500, W); h.OpenAt(a[2], 7300, 1200, W);
+        h.Put(g, HBSchema.FU_CABINET, 4750, 1000, 270, 900, 350);                               // the first thing one walks into
+        h.Put(g, HBSchema.FU_SOFA, 2300, 1600, 180); h.Put(g, HBSchema.FU_TV, 300, 1600, 0);     // back to the door, nothing behind it
+        h.Put(g, HBSchema.FU_DESK, 1700, 6300, 90);                                             // the same
+        h.Put(g, HBSchema.FU_STOVE, 9580, 1600, 180); h.Put(g, HBSchema.FU_SINK, 9620, 2370, 180); h.Put(g, HBSchema.FU_FRIDGE, 9530, 740, 180); // cook's back to the door, window behind the flames, water and cold right beside
+        h.Put(g, HBSchema.FU_TABLE, 7800, 4000, 90, 1600, 800);
+
+        int[] b = Shell(u); h.Floor(u, 4930, 3520, 5930, 6640, true);
+        int bath = h.Wall(u, 3500, 2200, 6000, 2200), ens = h.Wall(u, 8200, 0, 8200, 5000); h.Wall(u, 0, 4000, 3500, 4000);
+        h.OpenAt(bath, 3800, 762, D);
+        h.OpenAt(b[5], 2400, 813, D, hinge: 1); h.OpenAt(b[6], 2400, 813, D, hinge: 2); h.OpenAt(ens, 2400, 762, D, hinge: 2); // three doors in a row, two bedrooms face to face
+        h.OpenAt(b[5], 5900, 813, D);
+        h.OpenAt(b[0], 1000, 1200, W); h.OpenAt(b[0], 4900, 600, W); h.OpenAt(b[4], 5700, 1200, W); h.OpenAt(b[2], 6500, 1200, W); h.OpenAt(b[1], 3500, 600, W); h.OpenAt(b[3], 4000, 1200, W);
+        h.Put(u, HBSchema.FU_TOILET, 3930, 1000, 0); h.Put(u, HBSchema.FU_SINK, 5690, 340, 180, 500, 480); h.Put(u, HBSchema.FU_BATH, 5550, 1370, 90);  // over the front door
+        h.Put(u, HBSchema.FU_BED, 2400, 1000, 180);                                             // toilet behind the head, door out of sight
+        h.Put(u, HBSchema.FU_BED, 1120, 6300, 0);                                               // under the window, feet to the door
+        h.Put(u, HBSchema.FU_BED, 7100, 1130, 90, 1400);
+        h.Put(u, HBSchema.FU_TOILET, 9550, 1600, 180); h.Put(u, HBSchema.FU_SHOWER, 9450, 540, 180); h.Put(u, HBSchema.FU_SINK, 9670, 2500, 180, 600, 480); // over the stove
+        return h;
     }
 
     /// Every awkward joint and opening found so far, so the export check meets them each time.

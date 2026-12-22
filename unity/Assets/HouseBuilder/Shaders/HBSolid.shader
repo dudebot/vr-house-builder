@@ -1,5 +1,5 @@
 // Flat colour with fixed shading by direction: no lights to compute, so a few hundred instanced boxes stay
-// cheap on Quest. Used for everything solid.
+// cheap on Quest. Used for pipes, studs and other plain things.
 Shader "House Builder/Solid"
 {
     Properties { _Color ("Colour", Color) = (1, 1, 1, 1) _Glow ("Glow", Range(0, 1)) = 0 }
@@ -14,6 +14,7 @@ Shader "House Builder/Solid"
             #pragma multi_compile_instancing
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
+            #include "HBShade.cginc"
             fixed4 _Color;
             fixed _Glow;
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -25,9 +26,7 @@ Shader "House Builder/Solid"
                 UNITY_INITIALIZE_OUTPUT(v2f, o);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 o.pos = UnityObjectToClipPos(v.vertex);
-                float3 n = UnityObjectToWorldNormal(v.normal);
-                fixed s = 0.78 + 0.22 * n.y + 0.07 * n.z - 0.07 * abs(n.x);
-                o.col = _Color.rgb * lerp(s, 1, _Glow);
+                o.col = _Color.rgb * lerp(HBLight(UnityObjectToWorldNormal(v.normal)), 1, _Glow);
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }

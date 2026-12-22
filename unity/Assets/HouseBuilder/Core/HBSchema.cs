@@ -23,12 +23,16 @@ namespace HouseBuilder
         public const int S_DIR = 5, S_WIDTH = 6, S_RUN = 7, S_STEPS = 8;
         public const int U_ROT = 5, U_TYPE = 6, U_W = 7, U_D = 8, U_H = 9;
         public const int R_Z0 = 5, R_X1 = 6, R_Y1 = 7, R_Z1 = 8, R_TYPE = 9, R_SIZE = 10;
+        public const int U_AUTO = 11, R_AUTO = 11; // 1 = drawn by HBServices, 0 = by a player. Not counted in FieldCount: HBPack keeps it in the kind byte
 
         public const int ROLE_INTERIOR = 0, ROLE_EXTERIOR = 1;
         public const int OP_DOOR = 0, OP_ENTRY = 1, OP_BACKDOOR = 2, OP_WINDOW = 3, OP_PASSAGE = 4;
         public const int MAX_OPENINGS = 32; // in one wall
         public const int FLOOR_SOLID = 0, FLOOR_VOID = 1;
-        public const int FU_BED = 0, FU_DESK = 1, FU_STOVE = 2, FU_SOFA = 3, FU_TABLE = 4, FU_CABINET = 5, FU_FRIDGE = 6, FU_SINK = 7, FU_TOILET = 8, FU_SHOWER = 9, FU_BATH = 10, FU_WARDROBE = 11;
+        public const int FU_BED = 0, FU_DESK = 1, FU_STOVE = 2, FU_SOFA = 3, FU_TABLE = 4, FU_CABINET = 5, FU_FRIDGE = 6, FU_SINK = 7, FU_TOILET = 8, FU_SHOWER = 9, FU_BATH = 10, FU_WARDROBE = 11,
+            FU_WATER_HEATER = 12, FU_WASHER = 13, FU_DRYER = 14, FU_DISHWASHER = 15, FU_NIGHTSTAND = 16, FU_BOOKSHELF = 17, FU_ARMCHAIR = 18, FU_CHAIR = 19,
+            FU_COFFEE_TABLE = 20, FU_TV = 21, FU_LAMP = 22, FU_PLANT = 23, FU_RUG = 24;
+        public const int FURNITURE_TYPES = 25; // new ones go at the end: the numbers are in saved houses
         public const int EL_CABLE = 0, EL_OUTLET = 1, EL_SWITCH = 2, EL_LIGHT = 3, EL_PANEL = 4;
         public const int PL_COLD = 0, PL_HOT = 1, PL_DRAIN = 2, PL_VENT = 3;
 
@@ -87,9 +91,9 @@ namespace HouseBuilder
         {
             if (kind == K_WALL && field == W_ROLE) return "interior,exterior";
             if (kind == K_OPENING && field == O_TYPE) return "door,entry,backdoor,window,passage";
-            if (kind == K_OPENING && field == O_HINGE) return "start,end";
+            if (kind == K_OPENING && field == O_HINGE) return "start,end,startfar,endfar"; // bit 0: which end; bit 1: swings to the right of x0,y0 -> x1,y1 instead of the left
             if (kind == K_FLOOR && field == FL_TYPE) return "solid,void";
-            if (kind == K_FURNITURE && field == U_TYPE) return "bed,desk,stove,sofa,table,cabinet,fridge,sink,toilet,shower,bath,wardrobe";
+            if (kind == K_FURNITURE && field == U_TYPE) return "bed,desk,stove,sofa,table,cabinet,fridge,sink,toilet,shower,bath,wardrobe,waterheater,washer,dryer,dishwasher,nightstand,bookshelf,armchair,chair,coffeetable,tv,lamp,plant,rug";
             if (kind == K_ELECTRICAL && field == R_TYPE) return "cable,outlet,switch,light,panel";
             if (kind == K_PLUMBING && field == R_TYPE) return "cold,hot,drain,vent";
             return "";
@@ -99,9 +103,9 @@ namespace HouseBuilder
         {
             if (kind == K_WALL && field == W_ROLE) return 2;
             if (kind == K_OPENING && field == O_TYPE) return 5;
-            if (kind == K_OPENING && field == O_HINGE) return 2;
+            if (kind == K_OPENING && field == O_HINGE) return 4;
             if (kind == K_FLOOR && field == FL_TYPE) return 2;
-            if (kind == K_FURNITURE && field == U_TYPE) return 12;
+            if (kind == K_FURNITURE && field == U_TYPE) return FURNITURE_TYPES;
             if (kind == K_ELECTRICAL && field == R_TYPE) return 5;
             if (kind == K_PLUMBING && field == R_TYPE) return 4;
             return 0;
@@ -124,6 +128,19 @@ namespace HouseBuilder
                 case FU_SHOWER: return which == 0 ? 910 : which == 1 ? 910 : 2000;
                 case FU_BATH: return which == 0 ? 760 : which == 1 ? 1520 : 560;
                 case FU_WARDROBE: return which == 0 ? 1500 : which == 1 ? 600 : 2100;
+                case FU_WATER_HEATER: return which == 0 ? 560 : which == 1 ? 560 : 1520;
+                case FU_WASHER: return which == 0 ? 690 : which == 1 ? 700 : 990;
+                case FU_DRYER: return which == 0 ? 690 : which == 1 ? 700 : 990;
+                case FU_DISHWASHER: return which == 0 ? 610 : which == 1 ? 610 : 914;
+                case FU_NIGHTSTAND: return which == 0 ? 500 : which == 1 ? 420 : 1000;
+                case FU_BOOKSHELF: return which == 0 ? 900 : which == 1 ? 320 : 1900;
+                case FU_ARMCHAIR: return which == 0 ? 850 : which == 1 ? 850 : 850;
+                case FU_CHAIR: return which == 0 ? 480 : which == 1 ? 520 : 900;
+                case FU_COFFEE_TABLE: return which == 0 ? 1100 : which == 1 ? 600 : 420;
+                case FU_TV: return which == 0 ? 1500 : which == 1 ? 420 : 1200;
+                case FU_LAMP: return which == 0 ? 400 : which == 1 ? 400 : 1600;
+                case FU_PLANT: return which == 0 ? 500 : which == 1 ? 500 : 1300;
+                case FU_RUG: return which == 0 ? 2000 : which == 1 ? 1400 : 12;
                 default: return 1000;
             }
         }

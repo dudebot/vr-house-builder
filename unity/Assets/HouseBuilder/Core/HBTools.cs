@@ -104,7 +104,7 @@ namespace HouseBuilder
         /// this level, and the hole it needs in the floor above when there is one.
         public static void AddStair(int[] t, int[] ops, int level, int x, int y, int dir)
         {
-            const int WIDTH = 1000, TREAD = 260, RISER = 190, HEADROOM = 2050;
+            const int WIDTH = 1000, TREAD = 260, RISER = 190;
             int r = HBEdit.Add(ops, HBEdit.OP_PUT, 0, HBSchema.K_STAIR, level);
             int here = HBStore.Find(t, level);
             if (r < 0 || here < 0) return;
@@ -113,20 +113,37 @@ namespace HouseBuilder
             int steps = (rise + RISER - 1) / RISER, run = (steps - 1) * TREAD;
             ops[r + HBSchema.X0] = x; ops[r + HBSchema.Y0] = y; ops[r + HBSchema.S_DIR] = dir;
             ops[r + HBSchema.S_WIDTH] = WIDTH; ops[r + HBSchema.S_RUN] = run; ops[r + HBSchema.S_STEPS] = steps;
-            if (up < 0 || dir % 90 != 0) return; // holes are square to the plan; Audit reminds of the others
-            double c = HBStore.Cos(dir), s = HBStore.Sin(dir);
-            if (!HBGeom.OnFloor(t, t[up], x + run * 0.7 * c, y + run * 0.7 * s)) return;
-            // open from where a head would touch the floor above, to the last step
-            int low = 0; // treads with headroom under the floor above
-            while (low < steps - 1 && rise - t[up + HBSchema.LV_DEPTH] - rise * (low + 1) / steps >= HEADROOM) low++;
-            double from = (double)low * TREAD;
-            double ax = x + from * c, ay = y + from * s, bx = x + run * c, by = y + run * s, half = WIDTH * 0.5;
-            double sideX = System.Math.Abs(s) * half, sideY = System.Math.Abs(c) * half;
+            int[] hole = new int[4];
+            if (up < 0 || !StairHole(ops, r, rise, t[up + HBSchema.LV_DEPTH], hole)) return; // Audit reminds of a stair without a hole
+            if (!HBGeom.OnFloor(t, t[up], x + run * 0.7 * HBStore.Cos(dir), y + run * 0.7 * HBStore.Sin(dir))) return;
             int h = HBEdit.Add(ops, HBEdit.OP_PUT, 0, HBSchema.K_FLOOR, t[up]);
             if (h < 0) return;
-            ops[h + HBSchema.X0] = HBGrid.Round(System.Math.Min(ax, bx) - sideX); ops[h + HBSchema.X1] = HBGrid.Round(System.Math.Max(ax, bx) + sideX);
-            ops[h + HBSchema.Y0] = HBGrid.Round(System.Math.Min(ay, by) - sideY); ops[h + HBSchema.Y1] = HBGrid.Round(System.Math.Max(ay, by) + sideY);
+            System.Array.Copy(hole, 0, ops, h + HBSchema.X0, 4);
             ops[h + HBSchema.FL_TYPE] = HBSchema.FLOOR_VOID;
+        }
+
+        /// How far before the lowest step the floor above has to be open at most, and how far the way to the stairs
+        /// stays free of walls: a step and a half, and the body.
+        public const int STAIR_FOOT = 550;
+
+        /// The hole the stair at a[o] needs in a floor that lies rise higher and is depth thick, so that nobody
+        /// bumps their head on the way up or down. False for stairs that are not square to the plan.
+        public static bool StairHole(int[] a, int o, int rise, int depth, int[] hole)
+        {
+            // A body 1900 tall is lifted by up to 500 when it climbs a step, and reaches 300 to each side of its
+            // middle. People walk on a slope that begins one tread before the first step (HBView).
+            const int TALL = 2400, REACH = 300;
+            int dir = a[o + HBSchema.S_DIR], steps = a[o + HBSchema.S_STEPS], run = a[o + HBSchema.S_RUN];
+            if (dir % 90 != 0) return false;
+            double tread = (double)run / (steps - 1), room = System.Math.Max(0, rise - depth - TALL);
+            double start = System.Math.Floor((room * (run + tread) / rise - tread - REACH) / 10) * 10;
+            start = System.Math.Max(-STAIR_FOOT, System.Math.Min(run * 0.5, start));
+            double c = HBStore.Cos(dir), s = HBStore.Sin(dir), from = start, half = a[o + HBSchema.S_WIDTH] * 0.5;
+            double ax = a[o + HBSchema.X0] + from * c, ay = a[o + HBSchema.Y0] + from * s, bx = a[o + HBSchema.X0] + run * c, by = a[o + HBSchema.Y0] + run * s;
+            double sideX = System.Math.Abs(s) * half, sideY = System.Math.Abs(c) * half;
+            hole[0] = HBGrid.Round(System.Math.Min(ax, bx) - sideX); hole[2] = HBGrid.Round(System.Math.Max(ax, bx) + sideX);
+            hole[1] = HBGrid.Round(System.Math.Min(ay, by) - sideY); hole[3] = HBGrid.Round(System.Math.Max(ay, by) + sideY);
+            return true;
         }
 
         /// Id of an opening without a door, or a hole in the floor, at a point of the plan. They have no
@@ -149,49 +166,16 @@ namespace HouseBuilder
             return 0;
         }
 
-        static bool OnWall(int[] t, int w, int x, int y, double[] s)
-        {
-            return HBRules.WallDistance(t, w, x, y, s) < 2;
-        }
-
-        /// Slides a wall and takes along what touches it: ends of other walls, and floor edges under it.
-        /// Fills ops; Apply still has the last word. False when more hangs on it than the batch can hold.
+        /// Slides a wall by a vector and takes along what touches it. For callers that think in vectors;
+        /// HBRoom.MoveWall says why when it cannot. False when the move is not possible; ops is then empty.
         public static bool MoveWall(int[] t, int[] ops, int id, int dx, int dy)
         {
             int o = HBStore.Find(t, id);
             if (o < 0 || (dx == 0 && dy == 0)) return true;
-            int end = HBStore.At(t[HBSchema.COUNT]), level = t[o + HBSchema.LEVEL];
-            double[] s = new double[1];
-            for (int w = HBSchema.HEADER; w < end; w += HBSchema.STRIDE)
-            {
-                if (t[w + HBSchema.LEVEL] != level) continue;
-                if (t[w + HBSchema.KIND] == HBSchema.K_WALL)
-                {
-                    bool a = w == o || OnWall(t, o, t[w + HBSchema.X0], t[w + HBSchema.Y0], s), b = w == o || OnWall(t, o, t[w + HBSchema.X1], t[w + HBSchema.Y1], s);
-                    if (!a && !b) continue;
-                    int r = HBEdit.AddCopy(ops, t, t[w]);
-                    if (r < 0) return false;
-                    if (a) { ops[r + HBSchema.X0] += dx; ops[r + HBSchema.Y0] += dy; }
-                    if (b) { ops[r + HBSchema.X1] += dx; ops[r + HBSchema.Y1] += dy; }
-                }
-                else if (t[w + HBSchema.KIND] == HBSchema.K_FLOOR && t[w + HBSchema.FL_SKEW0] == 0 && t[w + HBSchema.FL_SKEW1] == 0)
-                {
-                    int e = -1; // the floor edge this wall stands on
-                    int x0 = t[o + HBSchema.X0], y0 = t[o + HBSchema.Y0];
-                    if (x0 == t[o + HBSchema.X1] && dx != 0 && Touches(t[o + HBSchema.Y0], t[o + HBSchema.Y1], t[w + HBSchema.Y0], t[w + HBSchema.Y1])) e = x0 == t[w + HBSchema.X0] ? HBSchema.X0 : x0 == t[w + HBSchema.X1] ? HBSchema.X1 : -1;
-                    else if (y0 == t[o + HBSchema.Y1] && dy != 0 && Touches(t[o + HBSchema.X0], t[o + HBSchema.X1], t[w + HBSchema.X0], t[w + HBSchema.X1])) e = y0 == t[w + HBSchema.Y0] ? HBSchema.Y0 : y0 == t[w + HBSchema.Y1] ? HBSchema.Y1 : -1;
-                    if (e < 0) continue;
-                    int r = HBEdit.AddCopy(ops, t, t[w]);
-                    if (r < 0) return false;
-                    ops[r + e] += e == HBSchema.X0 || e == HBSchema.X1 ? dx : dy;
-                }
-            }
-            return true;
-        }
-
-        static bool Touches(int a0, int a1, int b0, int b1)
-        {
-            return System.Math.Min(System.Math.Max(a0, a1), b1) - System.Math.Max(System.Math.Min(a0, a1), b0) > 0;
+            double len = HBStore.WallLength(t, o);
+            double d = (dy * (double)(t[o + HBSchema.X1] - t[o + HBSchema.X0]) - dx * (double)(t[o + HBSchema.Y1] - t[o + HBSchema.Y0])) / len;
+            int code = HBRoom.MoveWall(t, ops, id, HBGrid.Round(d));
+            return code == HBRules.OK || code == HBRules.NOTHING;
         }
     }
 }

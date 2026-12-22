@@ -1,5 +1,5 @@
 // Reading and writing the layout JSON, and running the flow. Field names come from the kernel.
-import { HBSchema as S, HBStore, HBRules, HBGrid, HBFlow } from './kernel.js';
+import { HBSchema as S, HBStore, HBRules, HBGrid, HBFlow, HBAdvice } from './kernel.js';
 
 export const FORMAT = 'vr-house-layout', CAPACITY = 2000;
 
@@ -23,6 +23,7 @@ export function readLayout(json) {
         if (!whole(v) || (words && v < 0)) throw new Error(`${S.KindName(k)} ${e.id}: bad ${name}`);
         rec[S.F + f] = v;
       });
+      if (k >= S.K_FURNITURE) rec[S.R_AUTO] = e.auto === 1 ? 1 : 0; // drawn by Wiring or Pipes
       if (!whole(e.id) || (k !== S.K_LEVEL && !whole(e.level))) throw new Error(`${S.KindName(k)}: bad id or level`);
       if (!(e.id >= 1 && e.id <= 65000) || HBStore.Find(t, e.id) >= 0) throw new Error(`${S.KindName(k)}: id ${e.id} is out of range or used twice`);
       if (!HBStore.Put(t, rec, 0)) throw new Error('too many records');
@@ -45,6 +46,7 @@ export function writeLayout(t, name) {
     for (const o of records(t, k)) {
       let r = `    { "id": ${t[o]}` + (k === S.K_LEVEL ? '' : `, "level": ${t[o + 2]}`);
       names.forEach((name, f) => { const w = S.EnumNames(k, S.F + f), v = t[o + S.F + f]; r += `, "${name}": ${w ? `"${w.split(',')[v]}"` : v}`; });
+      if (k >= S.K_FURNITURE && t[o + S.R_AUTO] === 1) r += ', "auto": 1';
       rows.push(r + ' }');
     }
     s += `  "${S.KindName(k)}": [` + (rows.length ? '\n' + rows.join(',\n') + '\n  ]' : ']') + (k < S.KINDS - 1 ? ',\n' : '\n');
@@ -68,6 +70,14 @@ export class Flow {
   begin(t, level) { HBFlow.Begin(t, level, this.m, this.phi); }
   step(t, budget) { return HBFlow.Step(t, this.m, this.f, this.cls, this.right, this.up, this.fix, this.pull, this.phi, this.speed, this.list, budget); }
   finish(t) { while (this.step(t, 1000) !== HBFlow.DONE); }
+  /// The feng shui rules, once the picture is done; paints straight runs into it. Returns { rule, sev, id, other, line }, worst first.
+  advise(t) {
+    this.job ??= HBAdvice.NewJob(); this.tmp ??= HBAdvice.NewTmp(); this.found ??= HBAdvice.NewFound();
+    HBAdvice.Begin(this.m[HBFlow.LEVEL], this.job); while (!HBAdvice.Step(t, this.m, this.f, this.pull, this.job, this.tmp, this.found));
+    HBAdvice.PaintRuns(this.job, this.found, this.m, this.cls, this.right, this.up, this.speed);
+    return Array.from({ length: HBAdvice.Count(this.job) }, (_, k) => { const [rule, sev, id, other, ...line] = this.found.subarray(k * HBAdvice.FSTRIDE, (k + 1) * HBAdvice.FSTRIDE); return { rule, sev, id, other, line }; });
+  }
   get settled() { return this.m[HBFlow.SETTLED_YET] === 1; }
-  trace(x, y, max = 400) { const p = new Int32Array(max * 2), n = HBFlow.Trace(this.m, this.cls, this.right, this.up, this.phi, x, y, p); return p.subarray(0, n * 2); }
+  /// The way into a room (1..m[ROOMS]; 0 the foot of the stair) as x, y pairs in mm; empty when there is none.
+  route(room, max = 200) { const p = new Int32Array(max * 2), n = HBFlow.Route(this.m, this.f, this.pull, this.phi, room, p); return p.subarray(0, n * 2); }
 }

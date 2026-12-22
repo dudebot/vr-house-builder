@@ -16,7 +16,7 @@ Goal: the part of the VRChat house builder that needs no Unity, plus a Unity fol
 2. **Everything is a record.** One `int[]` table: header, then fixed-stride records (level, wall, opening, floor, stair, furniture, electrical, plumbing). Integer millimetres.
 3. **Every edit is a transaction of put and delete.** Undo is the reverse transaction and is refused if someone else changed the record since.
 4. **Owner-authoritative sync.** Editors send a small edit to the owner; the owner validates, numbers and broadcasts it; a packed snapshot with the same revision serves late joiners and anyone who missed one.
-5. **Flow.** Potential flow on a 250 mm cell grid, walls block links between cells (so thin and angled walls do not leak), warm-started relaxation in time slices.
+5. **Flow.** Easiest walks from the front door on a 250 mm cell grid, walls block links between cells (so thin and angled walls do not leak), in time slices; then 29 named feng shui rules (docs/FLOW.md).
 6. **Framing.** Also in the kernel, so x-ray can show studs in the world. Exporters (PDF, DXF, BTLx, CSV) are desktop C#.
 7. **Drawing.** Pooled unit cubes with shared materials in Unity; the same box list in three.js.
 

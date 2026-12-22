@@ -1,0 +1,14 @@
+import { open, root } from './drive.mjs';
+const h = await open({shots: root + 'out/walk'}); const say = async s => console.log(s, '->', await h.tag(), JSON.stringify((await h.state()).n));
+await h.page.evaluate(() => house.empty()); await h.key('v');
+await h.stand(6000,-3000); await h.head(6000,3000); await h.shot('1'); await say('ground');
+await h.drag([[0,0],[6000,0],[12000,9000]], async t=>{console.log('  mid',t); await h.shot('2')}); await say('room from ground'); console.log(await h.walls());
+await h.stand(6000,4500); await h.head(6000,9000,1500); await h.shot('3');
+await h.drag([[4500,250],[7000,8800]], async t=>{console.log('  mid',t); await h.shot('4')}); await say('hall');
+await h.drag([[7000,5000,1500],[7500,5000,1500]], async t=>{console.log('  mid',t); await h.shot('5')}); await say('move wall at eye height'); console.log(await h.walls());
+await h.key('u'); await h.drag([[7000,5000,600],[7500,5000,600]], async t=>{console.log('  mid',t)}); await say('move wall low'); await h.key('u');
+await h.drag([[7000,5000,1500],[7000,5060,1500]], async t=>{console.log('  mid',t)}); await say('shaky tap');
+await h.key('6'); await h.drag([[7000,5000,1500],[4500,5000,1500],[6000,9000,1500]], async t=>{console.log('  mid',t);await h.shot('6')}); await say('delete drag'); await h.key('u'); await h.key('1');
+await h.stand(6000,4500,true); await h.head(6000,6000,0); await h.shot('7'); await h.drag([[4700,6000],[7000,6000]], t=>{console.log('  mid',t);return h.shot('8')}); await say('lifted');
+await h.pull(2000,2000); await say('tap'); await h.go(4000,4000); await say('pinned'); await h.page.mouse.click(680,410,{button:'right'}); await h.frame(); await say('cancelled?');
+console.log(h.errors); await h.browser.close();

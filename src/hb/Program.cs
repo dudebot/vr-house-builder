@@ -1,9 +1,11 @@
 using System.Text;
 using HouseBuilder;
 
-const string Usage = @"hb sample two-storey|hexagon OUT.json    write a sample layout
+const string Usage = @"hb sample two-storey|hexagon|bad-luck OUT.json   write a sample layout
 hb info LAYOUT.json                     counts, floor area, bytes for sync and saving, advice
-hb flow LAYOUT.json [level]             settle the feng shui flow and draw it as text
+hb feng LAYOUT.json [level] [DIR]       feng shui: what each rule finds; with DIR also a picture of every level
+hb fengtest DIR                         the rules against small plans whose answer is known, with pictures
+hb services LAYOUT.json|cabin [OUT.json] press plumbing and wiring once each, check and count the result
 hb export LAYOUT.json DIR              plan (PDF, DXF), panel book, BTLx, cut list, boards to buy
 hb pack LAYOUT.json OUT.bin             the bytes that are synced and saved in the world
 hb code LAYOUT.json OUT.txt             the same as text, to paste into the world
@@ -16,9 +18,11 @@ try
     {
         case "sample": return SampleCmd(args[1], args[2]);
         case "info": return Info(args[1]);
-        case "flow": return Flow(args[1], args.Length > 2 ? int.Parse(args[2]) : 0);
+        case "flow": case "feng": return FengShui.Print(args[1], args.Length > 2 && int.TryParse(args[2], out int lv) ? lv : 0, args.Length > 2 && !int.TryParse(args[^1], out _) ? args[^1] : null);
+        case "fengtest": return FengShui.Test(args[1]);
         case "pack": { var t = LayoutJson.Read(File.ReadAllText(args[1]), out _); File.WriteAllBytes(args[2], HBPack.Pack(t)); return 0; }
         case "export": { var t = LayoutJson.Read(File.ReadAllText(args[1]), out var nm); new Export(t, nm).All(args[2]); return 0; }
+        case "services": return args[1] == "random" ? Services.Random(int.Parse(args[2]), args.Length > 3 ? int.Parse(args[3]) : -1, args.Length > 4 ? args[4] : null) : Services.File(args[1], args.Length > 2 ? args[2] : null);
         case "leaks": return Leaks(int.Parse(args[1]));
         case "digest": return Digest.Run(args[1]);
         case "code": { var t = LayoutJson.Read(File.ReadAllText(args[1]), out _); var b = HBPack.Pack(t); File.WriteAllText(args[2], HBPack.ToText(b, 0, b.Length) + "\n"); return 0; }
@@ -30,8 +34,8 @@ catch (Exception e) when (e is FormatException or IOException or KeyNotFoundExce
 
 static int SampleCmd(string which, string path)
 {
-    var h = which switch { "hexagon" => HouseMaker.Hexagon(), "joints" => HouseMaker.Joints(), "two-storey" => HouseMaker.TwoStorey(), _ => throw new FormatException("no sample called " + which) };
-    File.WriteAllText(path, LayoutJson.Write(h.T, which switch { "hexagon" => "Hexagon cabin", "joints" => "Awkward joints", _ => "Two-storey sample" }));
+    var h = which switch { "hexagon" => HouseMaker.Hexagon(), "joints" => HouseMaker.Joints(), "bad-luck" => HouseMaker.BadLuck(), "two-storey" => HouseMaker.TwoStorey(), _ => throw new FormatException("no sample called " + which) };
+    File.WriteAllText(path, LayoutJson.Write(h.T, which switch { "hexagon" => "Hexagon cabin", "joints" => "Awkward joints", "bad-luck" => "Bad luck house", _ => "Example house" }));
     Console.WriteLine($"{path}: {HBStore.Count(h.T)} records from {h.EditCount} edits, average edit {(double)h.EditBytes / h.EditCount:F1} bytes, largest {h.BiggestEdit}");
     return 0;
 }
@@ -113,33 +117,6 @@ static int Leaks(int tries)
     return leaks == 0 ? 0 : 1;
 }
 
-static int Flow(string path, int level)
-{
-    var t = LayoutJson.Read(File.ReadAllText(path), out _);
-    for (int i = 0; i < HBStore.Count(t); i++)
-    {
-        int o = HBStore.At(i);
-        if (t[o + HBSchema.KIND] != HBSchema.K_LEVEL || (level != 0 && t[o] != level)) continue;
-        var r = FlowRun.Settle(t, t[o]);
-        Console.WriteLine($"level {t[o]}: {r.M[HBFlow.NX]} x {r.M[HBFlow.NY]} cells of {r.M[HBFlow.SIZE]} mm, sources {r.M[HBFlow.SOURCES]}, ways out {r.M[HBFlow.SINKS]}, settled in {r.M[HBFlow.SWEEPS]} sweeps");
-        Console.WriteLine($"  reached {r.M[HBFlow.REACHED]} cells, sealed {r.M[HBFlow.SEALED]}, dead {r.M[HBFlow.DEAD]}, rushing {r.M[HBFlow.RUSH]}");
-        double inflow = 0, outflow = 0;
-        for (int c = 0; c < r.M[HBFlow.LIVE]; c++) { int e = r.List[c]; double q = r.Pull[e] * r.Phi[e] - r.Fix[e]; if (q < 0) inflow -= q; else outflow += q; }
-        Console.WriteLine($"  in {inflow:F4}, out {outflow:F4} (imbalance {100 * Math.Abs(inflow - outflow) / Math.Max(inflow, 1e-12):F2} %)");
-        for (int y = r.M[HBFlow.NY] - 1; y >= 0; y--) { var s = new StringBuilder("  "); for (int x = 0; x < r.M[HBFlow.NX]; x++) s.Append(" x.-+#"[r.Cls[y * r.M[HBFlow.NX] + x]]); Console.WriteLine(s); }
-        var lines = new int[60]; int n = HBAdvice.RushLines(t, t[o], lines);
-        for (int k = 0; k < n; k++) Console.WriteLine($"  straight run from entry #{lines[k * 6]} to #{lines[k * 6 + 1]}");
-        for (int j = 0; j < HBStore.Count(t); j++)
-        {
-            int f = HBStore.At(j);
-            if (t[f + HBSchema.KIND] != HBSchema.K_FURNITURE || t[f + HBSchema.LEVEL] != t[o] || !HBAdvice.Judged(t[f + HBSchema.U_TYPE])) continue;
-            int c = HBAdvice.Commanding(t, f);
-            Console.WriteLine($"  {HBSchema.EnumNames(HBSchema.K_FURNITURE, HBSchema.U_TYPE).Split(',')[t[f + HBSchema.U_TYPE]]} #{t[f]}: " + string.Join(", ", new[] { 1, 2, 4, 8 }.Select(q => HBAdvice.CommandText(q, (c & q) != 0))));
-        }
-    }
-    return 0;
-}
-
 public class FlowRun
 {
     public int[] M = HBFlow.NewMeta(), Cls = new int[HBFlow.MAX_CELLS], List = new int[HBFlow.MAX_CELLS];
@@ -147,4 +124,7 @@ public class FlowRun
     public int Step(int[] t, int budget) => HBFlow.Step(t, M, F, Cls, Right, Up, Fix, Pull, Phi, Speed, List, budget);
     public void Again(int[] t, int level, int budget = 1000) { HBFlow.Begin(t, level, M, Phi); while (Step(t, budget) != HBFlow.DONE) { } }
     public static FlowRun Settle(int[] t, int level) { var r = new FlowRun(); r.Again(t, level); return r; }
+    // the rules, on the finished picture
+    public int[] Job = HBAdvice.NewJob(), Found = HBAdvice.NewFound(); readonly double[] tmp = HBAdvice.NewTmp();
+    public void Advise(int[] t) { HBAdvice.Begin(M[HBFlow.LEVEL], Job); while (!HBAdvice.Step(t, M, F, Pull, Job, tmp, Found)) { } HBAdvice.PaintRuns(Job, Found, M, Cls, Right, Up, Speed); }
 }

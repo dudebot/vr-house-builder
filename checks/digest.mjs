@@ -6,7 +6,7 @@ import { readLayout, writeLayout, Flow } from '../web/layout.js';
 const { HBSchema: S, HBStore, HBPack, HBRules, HBGeom, HBFrame, HBAdvice, HBFlow, HBEdit, HBGrid } = K;
 const P = (n, a) => console.log(n, createHash('sha256').update(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)).digest('hex').slice(0, 16));
 const src = readFileSync(process.argv[2], 'utf8'), { table: t, name } = readLayout(src);
-console.log('json', writeLayout(t, name) === src ? 'same' : 'differs');
+console.log('json', writeLayout(t, name).replaceAll('\r', '') === src.replaceAll('\r', '') ? 'same' : 'differs');
 const b = HBPack.Pack(t); P('pack', b);
 const text = HBPack.ToText(b, 0, b.length); P('text', new TextEncoder().encode(text)); P('untext', HBPack.FromText(text));
 const list = new Int32Array(4000); let n = HBRules.Audit(t, list); P('audit', list.subarray(0, n * 2));
@@ -15,17 +15,14 @@ const members = new Int32Array(HBFrame.MSTRIDE * 600), info = new Int32Array(HBF
 for (let i = 0; i < t[0]; i++) {
   const o = HBStore.At(i);
   if (t[o + 1] === S.K_WALL) { n = HBFrame.FrameWall(t, o, members, info); P(`frame${t[o]}`, members.subarray(0, n * HBFrame.MSTRIDE)); P(`seams${t[o]}`, info); const c = HBFrame.StudBoxes(t, o, members, n, boxes, 0); P(`studs${t[o]}`, boxes.subarray(0, c * HBGeom.BSTRIDE)); }
-  if (t[o + 1] === S.K_FURNITURE) console.log(`command${t[o]} ${HBAdvice.Commanding(t, o)}`);
-  if (t[o + 1] === S.K_LEVEL) { n = HBAdvice.RushLines(t, t[o], list); P(`rush${t[o]}`, list.subarray(0, n * HBAdvice.LSTRIDE)); }
 }
 for (let i = 0; i < t[0]; i++) {
   const o = HBStore.At(i); if (t[o + 1] !== S.K_LEVEL) continue;
   const r = new Flow(), L = t[o];
-  const run = () => { while (r.step(t, 700) !== HBFlow.DONE); };
-  r.begin(t, L); HBFlow.Draft(r.m, 10); run(); P(`draft${L}`, r.speed);
-  while (!r.settled) { HBFlow.Refine(r.m, 30); run(); }
-  P(`phi${L}`, r.phi); P(`speed${L}`, r.speed); P(`class${L}`, r.cls); P(`meta${L}`, r.m);
-  P(`trace${L}`, r.trace(r.m[HBFlow.OX] + 6000, r.m[HBFlow.OY] + 1000, 200));
+  r.begin(t, L); while (r.step(t, 700) !== HBFlow.DONE);
+  P(`phi${L}`, r.phi); P(`rooms${L}`, r.pull); P(`links${L}`, r.right); P(`meta${L}`, r.m); P(`roomlist${L}`, r.f);
+  r.advise(t); P(`advice${L}`, r.found.subarray(0, HBAdvice.Count(r.job) * HBAdvice.FSTRIDE)); P(`speed${L}`, r.speed); P(`class${L}`, r.cls);
+  for (let q = 0; q <= r.m[HBFlow.ROOMS]; q++) P(`route${L}.${q}`, r.route(q));
 }
 let seed = 12345; const Rnd = m => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 16) % m; };
 const undo = HBEdit.NewBatch(HBEdit.MAX_OPS); let ok = 0;
