@@ -88,25 +88,32 @@ namespace HouseBuilder
         {
             if (!Spot(t, o + HBSchema.X0) || !Spot(t, o + HBSchema.X1)) return OUT_OF_RANGE;
             if (!In(t[o + HBSchema.W_HEIGHT], 300, 6000) || !In(t[o + HBSchema.W_THICK], 50, 500)) return BAD_SIZE;
-            double len = HBStore.WallLength(t, o);
-            if (len < 100) return WALL_SHORT;
-            int x0 = t[o + HBSchema.X0], y0 = t[o + HBSchema.Y0];
-            double ux = (t[o + HBSchema.X1] - x0) / len, uy = (t[o + HBSchema.Y1] - y0) / len;
+            if (HBStore.WallLength(t, o) < 100) return WALL_SHORT;
             int end = HBStore.At(t[HBSchema.COUNT]);
             for (int w = HBSchema.HEADER; w < end; w += HBSchema.STRIDE)
             {
                 if (w == o || t[w + HBSchema.KIND] != HBSchema.K_WALL || t[w + HBSchema.LEVEL] != t[o + HBSchema.LEVEL]) continue;
-                double ax = t[w + HBSchema.X0] - x0, ay = t[w + HBSchema.Y0] - y0;
-                double off = ux * ay - uy * ax;
-                if (off > 40 || off < -40) continue;
-                double bx = t[w + HBSchema.X1] - x0, by = t[w + HBSchema.Y1] - y0;
-                off = ux * by - uy * bx;
-                if (off > 40 || off < -40) continue;
-                double a = ax * ux + ay * uy, b = bx * ux + by * uy;
-                double lo = System.Math.Max(0, System.Math.Min(a, b)), hi = System.Math.Min(len, System.Math.Max(a, b));
-                if (hi - lo > 45) return WALL_OVERLAP;
+                // Asked both ways: a short wall can lie along a long one that sticks out far past it, and the
+                // answer must not depend on which of them came last.
+                if (LiesAlong(t, o, w) || LiesAlong(t, w, o)) return WALL_OVERLAP;
             }
             return OK;
+        }
+
+        /// Both ends of wall w are on the line of wall o, and they share some length.
+        static bool LiesAlong(int[] t, int o, int w)
+        {
+            int x0 = t[o + HBSchema.X0], y0 = t[o + HBSchema.Y0];
+            double dx = t[o + HBSchema.X1] - x0, dy = t[o + HBSchema.Y1] - y0;
+            double ax = t[w + HBSchema.X0] - x0, ay = t[w + HBSchema.Y0] - y0;
+            double len = System.Math.Sqrt(dx * dx + dy * dy);
+            double off = (dx * ay - dy * ax) / len;
+            if (off > 40 || off < -40) return false;
+            double bx = t[w + HBSchema.X1] - x0, by = t[w + HBSchema.Y1] - y0;
+            off = (dx * by - dy * bx) / len;
+            if (off > 40 || off < -40) return false;
+            double a = (ax * dx + ay * dy) / len, b = (bx * dx + by * dy) / len;
+            return System.Math.Min(len, System.Math.Max(a, b)) - System.Math.Max(0, System.Math.Min(a, b)) > 45;
         }
 
         static int CheckOpening(int[] t, int o)

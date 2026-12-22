@@ -1300,6 +1300,17 @@ export const HBGeom = {
     for (let o = 8; (o < end); o = (o + 12 | 0)) if ((((t[(o + 1 | 0)] === 1) && (t[(o + 3 | 0)] > z)) && (((best < 0) || (t[(o + 3 | 0)] < t[(best + 3 | 0)]))))) best = o;
     return best;
   },
+  LevelBelow(t, level) {
+    let z = HBGeom.Elevation(t, level), best = (-1);
+    let end = HBStore.At(t[0]);
+    for (let o = 8; (o < end); o = (o + 12 | 0)) if ((((t[(o + 1 | 0)] === 1) && (t[(o + 3 | 0)] < z)) && (((best < 0) || (t[(o + 3 | 0)] > t[(best + 3 | 0)]))))) best = o;
+    return best;
+  },
+  LowestLevel(t) {
+    let best = (-1), end = HBStore.At(t[0]);
+    for (let o = 8; (o < end); o = (o + 12 | 0)) if (((t[(o + 1 | 0)] === 1) && (((best < 0) || (t[(o + 3 | 0)] < t[(best + 3 | 0)]))))) best = o;
+    return ((best < 0) ? 0 : t[best]);
+  },
   StairRise(t, o) {
     let up = HBGeom.LevelAbove(t, t[(o + 2 | 0)]);
     let here = HBStore.Find(t, t[(o + 2 | 0)]);
@@ -1856,24 +1867,26 @@ export const HBRules = {
   CheckWall(t, o) {
     if ((!HBRules.Spot(t, (o + 3 | 0)) || !HBRules.Spot(t, (o + 5 | 0)))) return 3;
     if ((!HBRules.In(t[(o + 7 | 0)], 300, 6000) || !HBRules.In(t[(o + 8 | 0)], 50, 500))) return 10;
-    let len = HBStore.WallLength(t, o);
-    if ((len < 100)) return 4;
-    let x0 = t[(o + 3 | 0)], y0 = t[(o + 4 | 0)];
-    let ux = (((t[(o + 5 | 0)] - x0 | 0)) / len), uy = (((t[(o + 6 | 0)] - y0 | 0)) / len);
+    if ((HBStore.WallLength(t, o) < 100)) return 4;
     let end = HBStore.At(t[0]);
     for (let w = 8; (w < end); w = (w + 12 | 0)) {
       if ((((w === o) || (t[(w + 1 | 0)] !== 2)) || (t[(w + 2 | 0)] !== t[(o + 2 | 0)]))) continue;
-      let ax = (t[(w + 3 | 0)] - x0 | 0), ay = (t[(w + 4 | 0)] - y0 | 0);
-      let off = ((ux * ay) - (uy * ax));
-      if (((off > 40) || (off < (-40)))) continue;
-      let bx = (t[(w + 5 | 0)] - x0 | 0), by = (t[(w + 6 | 0)] - y0 | 0);
-      off = ((ux * by) - (uy * bx));
-      if (((off > 40) || (off < (-40)))) continue;
-      let a = ((ax * ux) + (ay * uy)), b = ((bx * ux) + (by * uy));
-      let lo = Math.max(0, Math.min(a, b)), hi = Math.min(len, Math.max(a, b));
-      if (((hi - lo) > 45)) return 5;
+      if ((HBRules.LiesAlong(t, o, w) || HBRules.LiesAlong(t, w, o))) return 5;
     }
     return 0;
+  },
+  LiesAlong(t, o, w) {
+    let x0 = t[(o + 3 | 0)], y0 = t[(o + 4 | 0)];
+    let dx = (t[(o + 5 | 0)] - x0 | 0), dy = (t[(o + 6 | 0)] - y0 | 0);
+    let ax = (t[(w + 3 | 0)] - x0 | 0), ay = (t[(w + 4 | 0)] - y0 | 0);
+    let len = Math.sqrt(((dx * dx) + (dy * dy)));
+    let off = ((((dx * ay) - (dy * ax))) / len);
+    if (((off > 40) || (off < (-40)))) return false;
+    let bx = (t[(w + 5 | 0)] - x0 | 0), by = (t[(w + 6 | 0)] - y0 | 0);
+    off = ((((dx * by) - (dy * bx))) / len);
+    if (((off > 40) || (off < (-40)))) return false;
+    let a = ((((ax * dx) + (ay * dy))) / len), b = ((((bx * dx) + (by * dy))) / len);
+    return ((Math.min(len, Math.max(a, b)) - Math.max(0, Math.min(a, b))) > 45);
   },
   CheckOpening(t, o) {
     let w = HBStore.Find(t, t[(o + 3 | 0)]);
@@ -1889,6 +1902,11 @@ export const HBRules = {
       if (((off < (a + t[(p + 5 | 0)] | 0)) && (a < (off + wid | 0)))) return 8;
     }
     return 0;
+  },
+  CheckAll(t) {
+    let end = HBStore.At(t[0]);
+    for (let o = 8; (o < end); o = (o + 12 | 0)) if ((HBRules.CheckRecord(t, o) !== 0)) return false;
+    return true;
   },
   InUse(t, id) {
     let end = HBStore.At(t[0]);
@@ -2313,7 +2331,7 @@ export const HBSync = {
     let d = (((a - b | 0)) & 65535);
     return ((d > 0) && (d < 32768));
   },
-  Accept(t, request, expect, result) {
+  Accept(t, request, expect, result, undo) {
     let ops = HBEdit.FromBytes(request);
     if ((ops[0] === 0)) {
       result[0] = 15;
@@ -2326,7 +2344,6 @@ export const HBSync = {
         return null;
       }
     }
-    let undo = HBEdit.NewBatch(ops[0]);
     result[0] = HBEdit.Apply(t, ops, undo);
     if ((result[0] !== 0)) return null;
     return HBEdit.ToBytes(ops);
@@ -2429,6 +2446,26 @@ export const HBTools = {
       if (((at < (b + 76 | 0)) && ((a - 76 | 0) < (at + width | 0)))) return (-1);
     }
     return at;
+  },
+  OpeningOutline(t, o, b, n) {
+    let w = HBStore.Find(t, t[(o + 3 | 0)]), p = Math.imul(n, 11);
+    if (((w < 0) || ((p + 11 | 0) > b.length))) return n;
+    let len = HBStore.WallLength(t, w);
+    let ux = (((t[(w + 5 | 0)] - t[(w + 3 | 0)] | 0)) / len), uy = (((t[(w + 6 | 0)] - t[(w + 4 | 0)] | 0)) / len);
+    let a = t[(o + 4 | 0)], e = (a + t[(o + 5 | 0)] | 0);
+    let z = (HBGeom.Elevation(t, t[(o + 2 | 0)]) + t[(o + 7 | 0)] | 0);
+    b[p] = 0;
+    b[(p + 1 | 0)] = 3;
+    b[(p + 2 | 0)] = t[o];
+    b[(p + 3 | 0)] = HBGrid.Round((t[(w + 3 | 0)] + (ux * a)));
+    b[(p + 4 | 0)] = HBGrid.Round((t[(w + 4 | 0)] + (uy * a)));
+    b[(p + 5 | 0)] = z;
+    b[(p + 6 | 0)] = HBGrid.Round((t[(w + 3 | 0)] + (ux * e)));
+    b[(p + 7 | 0)] = HBGrid.Round((t[(w + 4 | 0)] + (uy * e)));
+    b[(p + 8 | 0)] = (z + t[(o + 6 | 0)] | 0);
+    b[(p + 9 | 0)] = (t[(w + 8 | 0)] + 20 | 0);
+    b[(p + 10 | 0)] = 5;
+    return (n + 1 | 0);
   },
   OnWall(t, w, x, y, s) {
     return (HBRules.WallDistance(t, w, x, y, s) < 2);

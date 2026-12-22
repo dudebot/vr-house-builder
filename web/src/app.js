@@ -12,7 +12,7 @@ const words = (k, f) => S.EnumNames(k, f).split(',').map(w => w === 'backdoor' ?
 // ---------- state ----------
 let table, name = '', level = 0, tool = 'look', option = 0, facing = 0, undo = [], redo = [];
 const show = { flow: true, xray: false, studs: false };
-let drawing = null, ghost = null, drag = null;
+let drawing = null, ghost = null, drag = null, dirty = true;
 const flow = new Flow();
 
 // ---------- scene ----------
@@ -52,17 +52,18 @@ function matrixOf(b, p, grow = 0) {
 const boxes = new Int32Array(G.BSTRIDE * 12000), members = new Int32Array(HBFrame.MSTRIDE * 1000), info = new Int32Array(HBFrame.INFO);
 let picks = [];
 function visibleLevels() { const z = G.Elevation(table, level); return records(table, S.K_LEVEL).filter(o => table[o + S.LV_ELEV] <= z).map(o => table[o]); }
-const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
 function build() {
-  // the plan is cut at 1.2 m, like a drawn one, so doors and windows show
-  cut.constant = G.Elevation(table, level) / 1000 + 1.2; renderer.clippingPlanes = camera === ortho && !show.xray ? [cut] : [];
+  dirty = true;
   for (const c of [...world.children]) { world.remove(c); c.dispose?.(); }
   picks = []; let n = 0;
   for (const l of visibleLevels()) for (let i = 0; i < table[S.COUNT]; i++) { const o = HBStore.At(i); if (table[o + 2] === l) n = G.RecordBoxes(table, o, boxes, n); }
   if (show.studs) for (const o of records(table, S.K_WALL)) if (visibleLevels().includes(table[o + 2])) n = HBFrame.StudBoxes(table, o, members, HBFrame.FrameWall(table, o, members, info), boxes, n);
+  // the plan is cut at 1.2 m, like a drawn one, so doors and windows show
+  const top = G.Elevation(table, level) + 1200, cut = camera === ortho && !show.xray;
   const groups = new Map();
   for (let i = 0; i < n; i++) {
-    const p = i * G.BSTRIDE, m = boxes[p + G.B_MAT]; if (SERVICE.has(m) && !show.xray && !(tool === 'run')) continue;
+    const p = i * G.BSTRIDE, m = boxes[p + G.B_MAT]; if (cut && boxes[p] === G.BAR) { if (boxes[p + 5] >= top) continue; boxes[p + 8] = Math.min(boxes[p + 8], top); }
+    if (SERVICE.has(m) && !show.xray && !(tool === 'run')) continue;
     const key = m * 2 + boxes[p]; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(p);
   }
   const see = show.xray || show.studs;
@@ -94,6 +95,7 @@ function stepFlow(ms) {
   }
 }
 function showFlow() {
+  dirty = true;
   const m = flow.m, nx = m[F.NX], ny = m[F.NY], z = G.Elevation(table, level); pixels.fill(0);
   for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
     const i = y * nx + x, c = flow.cls[i], q = (y * 64 + x) * 4; if (!c) continue;
@@ -121,6 +123,7 @@ function moveDots(now) {
 // ---------- words ----------
 function label(o) { const k = table[o + 1]; const f = { [S.K_OPENING]: S.O_TYPE, [S.K_FURNITURE]: S.U_TYPE, [S.K_ELECTRICAL]: S.R_TYPE, [S.K_PLUMBING]: S.R_TYPE }[k]; return f ? words(k, f)[table[o + f]] : S.KindName(k).replace(/s$/, ''); }
 function readout() {
+  dirty = true;
   const m = flow.m, reached = m[F.REACHED], pc = n => Math.round(100 * n / Math.max(1, reached)), lines = new Int32Array(120), n = A.RushLines(table, level, lines), out = [];
   if (!m[F.NX]) out.push('Lay a floor to see the flow.');
   else if (!m[F.SOURCES]) out.push('Nothing comes in: this level needs an entry door or a stair up to it.');
@@ -177,6 +180,7 @@ function pick(kinds) { const h = ray.intersectObjects(picks).find(h => { const [
 
 const GOOD = new THREE.MeshBasicMaterial({ color: 0x0b6e75, transparent: true, opacity: 0.55 }), BAD = new THREE.MeshBasicMaterial({ color: 0xc23b22, transparent: true, opacity: 0.55 });
 function setGhost(ops, ok = true, id = 0) {
+  dirty = true;
   if (ghost) overlay.remove(ghost); ghost = null; if (!ops) return; ghost = new THREE.Group();
   const b = new Int32Array(G.BSTRIDE * 40), t = table.slice(); let n = 0;
   if (ops[0]) { const back = HBEdit.NewBatch(ops[0]); ops = ops.slice(); const code = HBEdit.Apply(t, ops, back); if (code) { ok = false; for (let i = 0; i < ops[0]; i++) if (ops[HBEdit.OpAt(i)] === HBEdit.OP_PUT) HBStore.Put(t, ops, HBEdit.OpAt(i) + 1); } }
@@ -259,10 +263,16 @@ function frame() {
 }
 function view(top) { camera = top ? ortho : persp; controls.object = camera; controls.enableRotate = !top; if (top) { ortho.up.set(0, 0, -1); ortho.position.set(controls.target.x, controls.target.y + 50, controls.target.z); ortho.lookAt(controls.target); } $('vtop').setAttribute('aria-pressed', top); $('v3d').setAttribute('aria-pressed', !top); controls.update(); build(); }
 $('v3d').onclick = () => view(false); $('vtop').onclick = () => view(true);
-function size() { renderer.setSize(innerWidth, innerHeight); persp.aspect = innerWidth / innerHeight; persp.setViewOffset(innerWidth, innerHeight, 55, 0, innerWidth, innerHeight); const h = (ortho.userData.r ?? 12) * 0.5, a = innerWidth / innerHeight; ortho.left = -h * a; ortho.right = h * a; ortho.top = h; ortho.bottom = -h; ortho.updateProjectionMatrix(); }
+function size() { dirty = true; renderer.setSize(innerWidth, innerHeight); persp.aspect = innerWidth / innerHeight; persp.setViewOffset(innerWidth, innerHeight, 55, 0, innerWidth, innerHeight); const h = (ortho.userData.r ?? 12) * 0.5, a = innerWidth / innerHeight; ortho.left = -h * a; ortho.right = h * a; ortho.top = h; ortho.bottom = -h; ortho.updateProjectionMatrix(); }
 addEventListener('resize', size);
 
 load(twoStorey); view(false); setTool('look');
-renderer.setAnimationLoop(now => { if (show.flow) stepFlow(6); moveDots(now); controls.update(); renderer.render(scene, camera); });
+// With "reduce motion" on, nothing drifts across the floor and the page draws only when something changed.
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+controls.addEventListener('change', () => { dirty = true; });
+renderer.setAnimationLoop(now => {
+  if (show.flow) stepFlow(calm.matches ? 14 : 6); controls.update(); if (calm.matches && !dirty) return;
+  dirty = false; moveDots(calm.matches ? 0 : now); renderer.render(scene, camera);
+});
 // for the headless check and the console
 window.house = { get table() { return table; }, get level() { return level; }, get settled() { return flowReady && flow.settled; }, flow, json: () => writeLayout(table, name), bytes: () => HBPack.Pack(table), screen: (x, y, z = 0) => { const p = v3(x, y, z + G.Elevation(table, level)).project(camera); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; } };

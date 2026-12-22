@@ -12,7 +12,7 @@ mkdirSync(root + 'docs/screenshots', { recursive: true }); mkdirSync(root + 'out
 let bad = 0;
 async function part(title, run) {
   const lines = [];
-  const page = await browser.newPage({ viewport: { width: 1360, height: 820 }, acceptDownloads: true });
+  const page = await browser.newPage({ viewport: { width: 1360, height: 820 }, acceptDownloads: true, reducedMotion: title === 'looking' ? 'no-preference' : 'reduce' });
   const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => m.type() === 'error' && errors.push(m.text())); page.on('request', r => /^https?:/.test(r.url()) && errors.push('network: ' + r.url()));
   const check = (what, ok, more = '') => { lines.push(`${ok ? 'ok   ' : 'WRONG'} ${what} ${more}`); if (!ok) bad++; };
   const shot = n => page.screenshot({ path: `${root}docs/screenshots/${n}.png` });
