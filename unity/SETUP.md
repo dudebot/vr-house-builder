@@ -1,8 +1,8 @@
 # Opening the world in Unity
 
-**State: runs in Unity 2022.3.22f1 with SDK 3.10.7, in ClientSim on a PC.** `House Builder > 3  Play test` plays the world as a desktop player using only look, grip and trigger: picking up the tool, walls, doors, windows, furniture, floors, cables, outlets, moving, removing, undo, redo, flow, x-ray, levels, grid, saving and house codes. It saves screenshots in `Temp/HouseBuilderShots`, or where `-shots` says in batch mode.
+**State: runs in Unity 2022.3.22f1 with SDK 3.10.7, in ClientSim on a PC.** `House Builder > 3  Play test` plays the world as a desktop player using only look, grip and trigger: picking up the tool, walls, doors, windows, furniture, floors, stairs, cables, outlets, moving, removing, undo, redo, flow, x-ray, levels, grid, saving and house codes. It saves screenshots in `Temp/HouseBuilderShots`, or where `-shots` says in batch mode.
 
-Not checked: a headset, frame rate on a Quest, real players joining, anything with two clients. Newer than that play test, so not yet seen in Unity: the stair (tool *Floor, stair*, third type), *Allow a load*, and the change of referee.
+Not checked: a headset, frame rate on a Quest, real players joining, anything with two clients. *Allow a load* and the change of referee need a second player, so they have not been tried either.
 
 ## With Creator Companion
 1. Install the Creator Companion from <https://vrchat.com/download/vcc> and let it install Unity **2022.3.22f1**. For Quest builds add **Android Build Support** (with SDK, NDK and OpenJDK) in Unity Hub.

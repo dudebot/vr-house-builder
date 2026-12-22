@@ -141,10 +141,12 @@ public class HBHand : UdonSharpBehaviour
 
     private void GoTo(int id)
     {
-        int from = HBGeom.Elevation(house.table, house.level);
         house.SetLevel(id);
         VRCPlayerApi me = Networking.LocalPlayer;
-        me.TeleportTo(me.GetPosition() + Vector3.up * ((HBGeom.Elevation(house.table, id) - from) * 0.001f + 0.05f), me.GetRotation());
+        Vector3 at = me.GetPosition();
+        // to that level's own height: a player may be working on one level while standing on another
+        at.y = view.transform.TransformPoint(Vector3.up * (HBGeom.Elevation(house.table, id) * 0.001f)).y + 0.05f;
+        me.TeleportTo(at, me.GetRotation());
     }
 
     private void Pick(int tool) { _tool = tool; _option = 0; Cancel(); Label(); }

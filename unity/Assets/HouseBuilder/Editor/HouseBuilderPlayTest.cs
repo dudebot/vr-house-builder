@@ -431,7 +431,7 @@ public static class HouseBuilderPlayTest
 
         // floors: one beside the slab, then away again
         yield return Stand(Plan(3.5f, -3.2f, 0.1f));
-        yield return Press("Floor, hole");
+        yield return Press("Floor, stair");
         yield return PointAndPull(Plan(5, -4)); yield return PointAndPull(Plan(7, -1)); yield return Seconds(0.3f);
         Check("two pulls place a floor", Kind(HBSchema.K_FLOOR) == 2);
         Shot("second-floor-slab", Plan(-5, -6, 6), Plan(2, -1, 0));
@@ -440,6 +440,26 @@ public static class HouseBuilderPlayTest
         Check("remove takes the floor", Kind(HBSchema.K_FLOOR) == 1);
         yield return Press("Undo mine"); yield return Seconds(0.3f);
         Check("undo brings the floor back", Kind(HBSchema.K_FLOOR) == 2);
+
+        // a second level with a floor over part of the first, then a stair up to it
+        yield return Press("Go up, add level"); yield return Seconds(0.3f);
+        yield return Press("Go up, add level"); yield return Seconds(1.5f); // no floor up there yet: the player lands on the first one again
+        int upper = Var<int>(_house, "level");
+        yield return Press("Floor, stair");
+        yield return PointAndPull(Plan(2.5f, -1.5f, 2.74f)); yield return PointAndPull(Plan(5, 3.5f, 2.74f)); yield return Seconds(0.3f);
+        Check("a floor can be laid on the level above", Kind(HBSchema.K_FLOOR) == 3 && LastOf(HBSchema.K_FLOOR, HBSchema.LEVEL) == upper);
+        yield return Press("Go down"); yield return Seconds(1);
+        Check("going down while already on the ground stays above it", Mathf.Abs(Networking.LocalPlayer.GetPosition().y) < 0.3f, "at " + Networking.LocalPlayer.GetPosition().y.ToString("F2") + " m");
+        yield return Press("Floor, stair", "Next type", "Next type");
+        yield return Point(Plan(4.3f, -1)); yield return Frames(5);
+        Shot("stair-ghost", Plan(-1, -5, 3), Plan(4, 0, 1));
+        yield return Trigger(); yield return Seconds(0.5f);
+        Check("one pull places a stair and cuts its hole in the floor above", Kind(HBSchema.K_STAIR) == 1 && Kind(HBSchema.K_FLOOR) == 4 && LastOf(HBSchema.K_FLOOR, HBSchema.FL_TYPE) == HBSchema.FLOOR_VOID);
+        yield return Press("Move wall"); yield return Seconds(0.5f);
+        Shot("stair", Plan(-1, -5, 3), Plan(4, 0, 1));
+        Shot("stair-hole", Plan(1, -3, 6), Plan(4.3f, 1, 2));
+        yield return Press("Undo mine"); yield return Seconds(0.3f);
+        Check("undo takes the stair and its hole together", Kind(HBSchema.K_STAIR) == 0 && Kind(HBSchema.K_FLOOR) == 3);
 
         // the saved sample comes back
         yield return Press("Load 1"); yield return Seconds(1.5f);
