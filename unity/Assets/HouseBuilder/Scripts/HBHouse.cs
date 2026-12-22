@@ -311,7 +311,9 @@ public class HBHouse : UdonSharpBehaviour
         SendHouse(b);
     }
 
+#if VRC_ENABLE_PLAYER_PERSISTENCE // the SDK defines this only after its first successful load, so a fresh project must compile without it
     public override void OnPlayerDataStorageExceeded(VRCPlayerApi player) { if (player.isLocal) Say("Your saves are full; this one was not kept."); }
+#endif
 
     // ---------------------------------------------------------------- in and out as text
 

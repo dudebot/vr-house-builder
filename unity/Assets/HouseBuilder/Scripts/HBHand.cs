@@ -56,6 +56,7 @@ public class HBHand : UdonSharpBehaviour
     public override void OnPickupUseDown()
     {
         if (tip.forward.y > 0.85f) { _CallMenu(); return; }
+        if (OnMenu()) return; // the board takes the press, not whatever is behind it
         Press();
     }
 
@@ -201,6 +202,18 @@ public class HBHand : UdonSharpBehaviour
     }
 
     private RaycastHit _hit;
+
+    /// Is this press meant for the menu? A hand points with the tool, a desktop player with the eye.
+    private bool OnMenu()
+    {
+        if (Cast() && _hit.transform == menu) return true;
+        VRCPlayerApi me = Networking.LocalPlayer;
+        if (me.IsUserInVR()) return false;
+        VRCPlayerApi.TrackingData h = me.GetTrackingData(VRCPlayerApi.TrackingDataType.Head);
+        RaycastHit seen;
+        return Physics.Raycast(h.position, h.rotation * Vector3.forward, out seen, RANGE, houseLayers, QueryTriggerInteraction.Collide) && seen.transform == menu;
+    }
+
     private bool Cast()
     {
         bool hit = Physics.Raycast(tip.position, tip.forward, out _hit, RANGE, houseLayers, QueryTriggerInteraction.Collide);
@@ -224,6 +237,12 @@ public class HBHand : UdonSharpBehaviour
     private void Aim()
     {
         bool hit = Cast();
+        if (hit && _hit.transform == menu)
+        {
+            _haveOps = false; _hoverId = 0; _lastX = int.MinValue;
+            if (_ghostCount > 0 || marker.activeSelf) HideGhost();
+            return;
+        }
         int id = hit ? view.IdOf(_hit.transform) : 0;
         if (id > 0) { int o = HBStore.Find(house.table, id); if (o < 0 || house.table[o + HBSchema.LEVEL] != house.level) id = 0; }
         if (_tool == T_MOVE || _tool == T_REMOVE)

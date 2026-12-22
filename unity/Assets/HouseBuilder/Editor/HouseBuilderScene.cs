@@ -25,6 +25,8 @@ public static class HouseBuilderScene
     public static void MakePrograms()
     {
         Directory.CreateDirectory(Made);
+        if (Resources.Load("TMP Settings") == null) // the menu text needs these; Unity would otherwise ask in a window
+            AssetDatabase.ImportPackage("Packages/com.unity.textmeshpro/Package Resources/TMP Essential Resources.unitypackage", false);
         AssetDatabase.Refresh();
         var known = new HashSet<string>(UdonSharpProgramAsset.GetAllUdonSharpPrograms().Where(p => p != null && p.sourceCsScript != null).Select(p => AssetDatabase.GetAssetPath(p.sourceCsScript)));
         foreach (string path in Directory.GetFiles(Root + "/Scripts", "*.cs").Select(p => p.Replace('\\', '/')))
@@ -104,6 +106,7 @@ public static class HouseBuilderScene
         GameObject handle = Primitive(PrimitiveType.Cube, "Handle", tool, dark); handle.transform.localScale = new Vector3(0.035f, 0.045f, 0.22f); UnityEngine.Object.DestroyImmediate(handle.GetComponent<Collider>());
         Transform tip = Empty("Tip", tool); tip.localPosition = new Vector3(0, 0, 0.13f);
         Transform hold = Empty("Hold", tool); hold.localPosition = new Vector3(0, 0, -0.05f);
+        hold.localRotation = Quaternion.LookRotation(Vector3.up, Vector3.right); // a gun grip points along its X axis with Z up; this turns that onto the tool's Z
         var pickup = tool.gameObject.AddComponent<VRCPickup>();
         pickup.AutoHold = VRC_Pickup.AutoHoldMode.Yes; pickup.orientation = VRC_Pickup.PickupOrientation.Gun; pickup.ExactGun = hold;
         pickup.InteractionText = "Builder"; pickup.UseText = "Build"; pickup.proximity = 3; pickup.allowManipulationWhenEquipped = false; pickup.DisallowTheft = true;

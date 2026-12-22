@@ -72,3 +72,15 @@ crashlytics-build.properties
 # Temporary auto-generated Android Assets
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
+
+# Made by the House Builder menu; run its steps 1 and 2 to get them back
+/Assets/HouseBuilder/Generated/
+/Assets/HouseBuilder/Generated.meta
+/Assets/HouseBuilder/HouseBuilder.unity
+/Assets/HouseBuilder/HouseBuilder.unity.meta
+/Assets/HouseBuilder/Scripts/*.asset
+/Assets/HouseBuilder/Scripts/*.asset.meta
+/Assets/SerializedUdonPrograms/
+/Assets/SerializedUdonPrograms.meta
+/Assets/TextMesh Pro/
+/Assets/TextMesh Pro.meta
