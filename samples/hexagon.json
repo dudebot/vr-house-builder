@@ -32,7 +32,7 @@
   ],
   "stairs": [],
   "furniture": [
-    { "id": 19, "level": 1, "x": 1200, "y": 1100, "facing": 60, "type": "bed", "width": 1600, "depth": 2050, "height": 600 },
+    { "id": 19, "level": 1, "x": 1100, "y": 1750, "facing": 60, "type": "bed", "width": 1600, "depth": 2050, "height": 600 },
     { "id": 20, "level": 1, "x": -3000, "y": 300, "facing": 330, "type": "stove", "width": 762, "depth": 650, "height": 914 }
   ],
   "electrical": [],

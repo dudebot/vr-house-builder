@@ -69,7 +69,7 @@ public class HouseMaker
         h.Stair(g, 6430, 2900, 90, 1000, 3600, 15);
         h.Put(g, HBSchema.FU_SOFA, 700, 2650, 0); h.Put(g, HBSchema.FU_TABLE, 2100, 2650, 0, 1100, 600); h.Put(g, HBSchema.FU_CABINET, 4430, 3600, 180, 1800, 450);
         h.Put(g, HBSchema.FU_DESK, 10900, 1000, 180); h.Put(g, HBSchema.FU_CABINET, 9900, 2700, 270, 1800, 350);
-        h.Put(g, HBSchema.FU_TABLE, 7600, 6600, 90); h.Put(g, HBSchema.FU_CABINET, 10000, 3370, 90, 1400); h.Put(g, HBSchema.FU_STOVE, 11110, 3390, 90);
+        h.Put(g, HBSchema.FU_TABLE, 8400, 6700, 90); h.Put(g, HBSchema.FU_CABINET, 10000, 3370, 90, 1400); h.Put(g, HBSchema.FU_STOVE, 11110, 3390, 90);
         h.Put(g, HBSchema.FU_SINK, 9350, 7800, 270); h.Put(g, HBSchema.FU_CABINET, 11150, 7780, 270, 1700); h.Put(g, HBSchema.FU_FRIDGE, 11720, 4600, 180);
         h.Put(g, HBSchema.FU_TOILET, 8780, 3700, 180); h.Put(g, HBSchema.FU_SINK, 7700, 3340, 90, 600, 450);
 
@@ -159,7 +159,7 @@ public class HouseMaker
         HBGrid.ToPoint(HBGrid.HEX, S, 0, 0, p);
         int inner = h.Wall(g, 0, 0, 4000, 0); h.Open(inner, 1500, 813, HBSchema.OP_DOOR);
         int inner2 = h.Wall(g, 0, 0, -2000, 3464); h.Open(inner2, 400, 1200, HBSchema.OP_PASSAGE);
-        h.Put(g, HBSchema.FU_BED, 1200, 1100, 60); h.Put(g, HBSchema.FU_STOVE, -3000, 300, 330);
+        h.Put(g, HBSchema.FU_BED, 1100, 1750, 60); h.Put(g, HBSchema.FU_STOVE, -3000, 300, 330);
         return h;
     }
 }

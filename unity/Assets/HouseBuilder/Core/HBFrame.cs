@@ -145,8 +145,9 @@ namespace HouseBuilder
                 n = Emit(m, n, k, R_JACK, x + w, PLY, head - PLY, 0, PLY, depth, id, 1);
                 if (hd >= 10) n = Emit(m, n, k, R_HEADER, x - PLY, head, w + 2 * PLY, 1, hd, depth, id, depth > 100 ? 3 : 2);
                 int above = head + hd;
-                bool plate = under - above >= PLY + 40;
+                bool plate = under - above >= 2 * PLY + 75; // room for cripples worth cutting
                 if (plate) { n = Emit(m, n, k, R_FLAT, x - PLY, above, w + 2 * PLY, 1, PLY, depth, id, 1); above += PLY; }
+                else while (under - above >= PLY) { n = Emit(m, n, k, R_FLAT, x - PLY, above, w + 2 * PLY, 1, PLY, depth, id, 1); above += PLY; } // pack it solid
                 bool below = sill > 2 * PLY + 10;
                 if (below) n = Emit(m, n, k, R_SILL, x, sill - PLY, w, 1, PLY, depth, id, 1);
                 // cripples keep the stud layout above and below the opening
@@ -164,9 +165,18 @@ namespace HouseBuilder
 
             for (int s = Layout(start, start); s + PLY <= stop; s += SPACING)
             {
-                if (!Free(taken, used, s, s + PLY)) continue;
-                n = Emit(m, n, PanelAt(info, s + PLY / 2), R_STUD, s, PLY, stud, 0, PLY, depth, 0, 1);
-                used = Take(taken, used, s, s + PLY);
+                int at = s;
+                // Something stands partly in the way: go right beside it, so no bay grows past the spacing.
+                for (int i = 0; i < used; i++)
+                {
+                    int a = taken[i * 2], b = taken[i * 2 + 1];
+                    if (s >= b || a >= s + PLY) continue;
+                    if (s < a) at = a - PLY; else if (s + PLY > b) at = b;
+                    if (at != s) break;
+                }
+                if (at < start || at + PLY > stop || !Free(taken, used, at, at + PLY)) continue;
+                n = Emit(m, n, PanelAt(info, at + PLY / 2), R_STUD, at, PLY, stud, 0, PLY, depth, 0, 1);
+                used = Take(taken, used, at, at + PLY);
             }
             return Backers(t, o, m, n, info, taken, used, stud, depth);
         }

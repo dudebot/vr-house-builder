@@ -4,6 +4,7 @@ using HouseBuilder;
 const string Usage = @"hb sample two-storey|hexagon OUT.json    write a sample layout
 hb info LAYOUT.json                     counts, floor area, bytes for sync and saving, advice
 hb flow LAYOUT.json [level]             settle the feng shui flow and draw it as text
+hb export LAYOUT.json DIR              plan (PDF, DXF), panel book, BTLx, cut list, boards to buy
 hb pack LAYOUT.json OUT.bin             the bytes that are synced and saved in the world
 hb unpack IN.bin|CODE.txt|output_log.txt OUT.json   back to JSON, also from a VRChat log or pasted code";
 
@@ -16,6 +17,7 @@ try
         case "info": return Info(args[1]);
         case "flow": return Flow(args[1], args.Length > 2 ? int.Parse(args[2]) : 0);
         case "pack": { var t = LayoutJson.Read(File.ReadAllText(args[1]), out _); File.WriteAllBytes(args[2], HBPack.Pack(t)); return 0; }
+        case "export": { var t = LayoutJson.Read(File.ReadAllText(args[1]), out var nm); new Export(t, nm).All(args[2]); return 0; }
         case "digest": return Digest.Run(args[1]);
         case "unpack": return Unpack(args[1], args[2]);
         default: Console.WriteLine(Usage); return 2;
