@@ -27,13 +27,13 @@ foreach (var (title, loss, leave, late, load) in new[] { ("steady network", 0.0,
         if (leave) { var o = Net.All.First(x => x.here && x.owner == x.player); double was = Net.Loss; Net.Loss = 0.5; for (int k = 0; k < 3; k++) Net.As(o, () => Act(o, r)); Net.Leave(o); Net.Loss = was;
             // the furthest anybody still here gets on the old numbering must survive the change of referee
             int old = o.house.table[HBSchema.BASELINE], best = -1;
-            for (int w = 0; w < 40; w++) { Net.Run(Net.Now + 0.05); foreach (var x in Net.All.Where(x => x.here && x.house.table[HBSchema.BASELINE] == old && x.house.table[2] > best)) { best = x.house.table[2]; if (loss == 0) expected = string.Join(",", x.house.table[8..]); } }
+            for (int w = 0; w < 40; w++) { Net.Run(Net.Now + 0.05); foreach (var x in Net.All.Where(x => x.here && x.house.table[HBSchema.BASELINE] == old && x.house.table[2] > best)) { best = x.house.table[2]; expected = string.Join(",", x.house.table[8..]); } }
         }
         double quiet = Net.Now; string[] state = null;
         for (int w = 0; w < 200; w++) { Net.Run(Net.Now + 0.1); state = Net.All.Where(x => x.here).Select(x => Convert.ToHexString(HBPack.Pack(x.house.table))).ToArray(); if (state.Distinct().Count() == 1) break; }
         Net.Run(Net.Now + 6); state = Net.All.Where(x => x.here).Select(x => Convert.ToHexString(HBPack.Pack(x.house.table))).ToArray();
         bool same = state.Distinct().Count() == 1 && Net.All.Where(x => x.here).All(x => HBRules.CheckAll(x.house.table));
-        if (expected != null && Net.All.Where(x => x.here).Any(x => string.Join(",", x.house.table[8..]) != expected)) { same = false; lostEdits++; }
+        if (expected != null && Net.All.Where(x => x.here).Any(x => string.Join(",", x.house.table[8..]) != expected)) { lostEdits++; if (loss == 0) same = false; } // with events going missing for good, a lost reminder is fair
         if (!same && bad < 4) foreach (var x in Net.All.Where(x => x.here).Take(1)) for (int i = 0; i < x.house.table[0]; i++) { int o = HBStore.At(i), c = HBRules.CheckRecord(x.house.table, o); if (c != 0) Console.WriteLine($"  record {string.Join(",", x.house.table[o..(o + 12)])}: {HBRules.Text(c)}"); }
         if (!same) { bad++; if (bad < 4) Console.WriteLine($"  seed {seed}: " + string.Join(" | ", Net.All.Where(x => x.here).Select(x => $"player {x.player.playerId}{(x.owner == x.player ? " owner" : "")} baseline {x.house.table[5]} revision {x.house.table[2]} count {x.house.table[0]}"))); }
         worst = Math.Max(worst, Net.Now - 6 - quiet); ev += Net.Events; drop += Net.Dropped; by += Net.Bytes; snaps += Net.Snapshots; refused += Net.All.Sum(x => x.house.hand.Said.Count(s => s.StartsWith("Not placed") || s.StartsWith("Cannot")));
@@ -85,6 +85,23 @@ void Fresh(out Client x, out Client y) { Net.Reset(3, 0); x = Net.Join(sample); 
     Fresh(out var o, out var v); void Chair(int x) => Net.As(v, () => { var ops = HBEdit.NewBatch(1); int q = HBEdit.Add(ops, 1, 0, 6, v.house.level); new[] { x, 3000, 0, 4, 500, 500, 500 }.CopyTo(ops, q + 3); v.house.Submit(ops); });
     int n0 = o.house.table[0]; Chair(1000); Net.Run(6); Chair(2000); Net.Run(7); Net.As(v, () => { v.house._Undo(); v.house._Undo(); }); Net.Run(9); int n1 = o.house.table[0]; Net.As(v, () => v.house._Undo()); Net.Run(11);
     Scene("undo pressed twice at once costs no history", n1 == n0 + 1 && o.house.table[0] == n0);
+}
+{
+    Fresh(out var o, out var v); void Chair2(int x) => Net.As(v, () => { var ops = HBEdit.NewBatch(1); int q = HBEdit.Add(ops, 1, 0, 6, v.house.level); new[] { x, 3000, 0, 4, 500, 500, 500 }.CopyTo(ops, q + 3); v.house.Submit(ops); });
+    int n0 = o.house.table[0]; Chair2(1000); Net.Run(6); Chair2(2000); Net.As(v, () => v.house._Undo()); Net.Run(8); Net.As(v, () => v.house._Undo()); Net.Run(9); Net.As(v, () => v.house._Undo()); Net.Run(11);
+    Scene("undo right after an edit reverses the right steps", o.house.table[0] == n0);
+}
+{
+    Fresh(out var o, out var v); Net.Run(9); Net.Leave(v); var late1 = Net.Join(sample); string h1 = Hex(o); // knows nothing yet when it inherits
+    var third = Net.Join(sample); Net.Run(12); string full = string.Join(",", third.house.table[8..]); var fresh = Net.Join(sample);
+    foreach (var x in Net.All.Where(x => x.here)) { x.owner = fresh.player; Net.As(x, () => x.house.OnOwnershipTransferred(fresh.player)); } Net.Run(16);
+    Scene("a player who inherits before the house arrived gets it from the others", Net.All.Where(x => x.here).All(x => string.Join(",", x.house.table[8..]) == full));
+}
+{
+    var t = HBStore.Create(50, 0, 100); var bk = HBEdit.NewBatch(4); var ops = HBEdit.NewBatch(4); int q = HBEdit.Add(ops, 1, -1, 1, 0); ops[q + 4] = 2440; HBEdit.AddWall(ops, 0, -1, 0, 0, 3000, 0, 2440, 115, 0); HBEdit.Apply(t, ops, bk); int next = t[1];
+    ops[0] = 0; HBEdit.AddWall(ops, 0, 1, 0, 2000, 3000, 2000, 2440, 115, 0); HBEdit.AddWall(ops, 90, 1, 0, 3000, 3000, 3000, 2440, 115, 0); int c1 = HBEdit.Apply(t, ops, bk);
+    ops[0] = 0; HBEdit.Add(ops, 2, 2, 0, 0); q = HBEdit.Add(ops, 1, 2, 1, 0); ops[q + 4] = 2440; int c2 = HBEdit.Apply(t, ops, bk);
+    Scene("refused batches use up no ids, and an id never changes kind", c1 != 0 && c2 != 0 && t[1] == next && t[HBStore.At(1) + 1] == 2);
 }
 {
     Fresh(out var o, out var v); Net.Run(9); var e = Net.Join(sample, true); Net.Run(11); Scene("a snapshot that arrives before Start is not lost", Hex(e) == Hex(o));

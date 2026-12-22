@@ -18,10 +18,11 @@ public class Export
 
     public void All(string dir)
     {
+        // work everything out first: a house that cannot be exported must not leave half a set behind
+        var (stock, cutting) = Stock();
+        var files = new (string, byte[])[] { ("plan.pdf", Plan()), ("plan.dxf", Encoding.ASCII.GetBytes(DxfPlan())), ("panels.pdf", PanelBook()), ("panels.btlx", Btlx()), ("cutlist.csv", Encoding.UTF8.GetBytes(CutList())), ("stock.csv", Encoding.UTF8.GetBytes(stock)), ("cutting.csv", Encoding.UTF8.GetBytes(cutting)) };
         Directory.CreateDirectory(dir);
-        void Put(string f, byte[] b) { File.WriteAllBytes(Path.Combine(dir, f), b); Console.WriteLine($"  {f,-14}{b.Length,9} bytes"); }
-        Put("plan.pdf", Plan()); Put("plan.dxf", Encoding.ASCII.GetBytes(DxfPlan())); Put("panels.pdf", PanelBook());
-        Put("panels.btlx", Btlx()); Put("cutlist.csv", Encoding.UTF8.GetBytes(CutList())); var (stock, cutting) = Stock(); Put("stock.csv", Encoding.UTF8.GetBytes(stock)); Put("cutting.csv", Encoding.UTF8.GetBytes(cutting));
+        foreach (var (f, b) in files) { File.WriteAllBytes(Path.Combine(dir, f), b); Console.WriteLine($"  {f,-14}{b.Length,9} bytes"); }
         int panels = walls.Sum(w => w.Panels.Count), members = walls.Sum(w => w.Panels.Sum(p => p.Members.Count));
         Console.WriteLine($"  {walls.Count} walls, {panels} panels, {members} members");
         foreach (var w in walls.Where(w => w.Problem != 0)) Console.WriteLine($"  check {w.Name}: {Framing.ProblemText(w.Problem)}");

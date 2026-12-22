@@ -117,7 +117,9 @@ namespace HouseBuilder
             double c = HBStore.Cos(dir), s = HBStore.Sin(dir);
             if (!HBGeom.OnFloor(t, t[up], x + run * 0.7 * c, y + run * 0.7 * s)) return;
             // open from where a head would touch the floor above, to the last step
-            double from = System.Math.Max(0, (double)run * (rise - t[up + HBSchema.LV_DEPTH] - HEADROOM) / rise);
+            int low = 0; // treads with headroom under the floor above
+            while (low < steps - 1 && rise - t[up + HBSchema.LV_DEPTH] - rise * (low + 1) / steps >= HEADROOM) low++;
+            double from = (double)low * TREAD;
             double ax = x + from * c, ay = y + from * s, bx = x + run * c, by = y + run * s, half = WIDTH * 0.5;
             double sideX = System.Math.Abs(s) * half, sideY = System.Math.Abs(c) * half;
             int h = HBEdit.Add(ops, HBEdit.OP_PUT, 0, HBSchema.K_FLOOR, t[up]);

@@ -44,16 +44,10 @@ public class HBHouse : UdonSharpBehaviour
     // a house another player would like to load, waiting for the referee's yes
     private byte[] _offered = new byte[0];
 
-    // the last edits heard, in case this client has to help a new referee catch up
-    const int RECENT = 24;
-    private byte[][] _recent;
-    private int[] _recentRevision;
-    private int _recentAt;
-
     // this player's own edits: what was done and how to reverse it
     private byte[][] _done, _back, _undone, _redo;
-    private int _doneCount, _undoneCount, _seq, _waitingFor = -1, _historyOf = -1;
-    private float _waitingSince;
+    private int _doneCount, _undoneCount, _seq, _waitingFor = -1, _openEdit = -1, _historyOf = -1;
+    private float _waitingSince, _openSince;
     private byte[] _log = new byte[0];
     private int _logLine;
 
@@ -61,7 +55,7 @@ public class HBHouse : UdonSharpBehaviour
     {
         _done = new byte[HISTORY][]; _back = new byte[HISTORY][]; _undone = new byte[HISTORY][]; _redo = new byte[HISTORY][];
         table = HBStore.Create(CAPACITY, HBGrid.SQUARE, 100);
-        _kept = new byte[KEPT][]; _recent = new byte[RECENT][]; _recentRevision = new int[RECENT];
+        _kept = new byte[KEPT][];
         if (Networking.IsOwner(gameObject)) SendCustomEventDelayedSeconds(nameof(_FirstHouse), 1f);
         else
         {
@@ -81,7 +75,7 @@ public class HBHouse : UdonSharpBehaviour
     /// The first player in the instance starts from the sample house.
     public void _FirstHouse()
     {
-        if (_loaded || !Networking.IsOwner(gameObject)) return;
+        if (_loaded || _taking || !Networking.IsOwner(gameObject)) return;
         if (_snapshot.Length > 0) OnDeserialization();
         if (_loaded) return;
         if (HBPack.Unpack(HBPack.FromText(sampleCode), table) != HBPack.OK) _Blank();
@@ -111,8 +105,11 @@ public class HBHouse : UdonSharpBehaviour
         {
             // one undo or redo at a time: the next one depends on the answer
             if (_waitingFor >= 0 && Time.time - _waitingSince < 4f) return;
+            // and none while an edit is on its way, or the answers would be booked on the wrong step
+            if (_openEdit >= 0 && Time.time - _openSince < 4f) { Say("One moment, your last edit is still on its way."); return; }
             _waitingFor = tag; _waitingSince = Time.time;
         }
+        else { _openEdit = tag; _openSince = Time.time; }
         SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(RequestEdit), table[HBSchema.BASELINE], edit, expect, tag);
     }
 
@@ -133,7 +130,6 @@ public class HBHouse : UdonSharpBehaviour
             return;
         }
         if (from.isLocal) Remember(final, HBEdit.ToBytes(_lastUndo), tag);
-        Heard(table[HBSchema.REVISION], final);
         SendCustomNetworkEvent(NetworkEventTarget.Others, nameof(Applied), table[HBSchema.BASELINE], table[HBSchema.REVISION], final, from.playerId, tag);
         Changed();
         PublishSoon();
@@ -155,7 +151,6 @@ public class HBHouse : UdonSharpBehaviour
         int what = HBSync.Receive(table, baseline, revision, edit, _undoBuffer());
         if (what == HBSync.APPLIED)
         {
-            Heard(revision, edit);
             if (playerId == Networking.LocalPlayer.playerId) Remember(edit, HBEdit.ToBytes(_lastUndo), tag);
             Changed();
         }
@@ -169,6 +164,7 @@ public class HBHouse : UdonSharpBehaviour
         if (Utilities.IsValid(from) && !from.IsOwner(gameObject)) return;
         if (playerId != Networking.LocalPlayer.playerId) return;
         int mode = tag & 3;
+        if (tag == _openEdit) _openEdit = -1;
         if (mode != 0)
         {
             if (tag != _waitingFor) return;
@@ -230,57 +226,44 @@ public class HBHouse : UdonSharpBehaviour
     /// Nobody may grab the referee's whistle; it only moves when the referee leaves.
     public override bool OnOwnershipRequest(VRCPlayerApi requester, VRCPlayerApi newOwner) { return false; }
 
-    /// The referee left. The new one may have missed the last edits, so for a second everybody else passes
-    /// on what they heard since the last snapshot; then it starts a new baseline from the most complete copy.
+    /// The referee left. The new one may have missed the last edits, or not have the house at all yet, so for
+    /// a moment everybody else sends what they hold; then it starts a new baseline from the furthest copy.
     public override void OnOwnershipTransferred(VRCPlayerApi player)
     {
         if (!Utilities.IsValid(player) || table == null) return;
         if (!player.isLocal) { if (_loaded) SendCustomEventDelayedSeconds(nameof(_PassOn), 0.5f); return; } // let the new one notice first
         if (_snapshot.Length > 0 && HBSync.Snapshot(table, _snapshot, !_loaded) == HBSync.APPLIED) _loaded = true;
-        if (!_loaded) { SendCustomEventDelayedSeconds(nameof(_FirstHouse), 1.5f); return; }
         _taking = true;
-        SendCustomEventDelayedSeconds(nameof(_TakeOver), 1.5f);
+        SendCustomEventDelayedSeconds(nameof(_TakeOver), 2f);
     }
 
     public void _PassOn()
     {
-        // the last snapshot too: it may have reached this client and not the new referee
-        if (_snapshot.Length > 0 && _snapshot.Length <= MAX_EVENT) SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(ReminderHouse), _snapshot);
-        for (int i = 0; i < RECENT; i++)
-        {
-            int k = (_recentAt + i) % RECENT; // oldest first
-            if (_recent[k] == null) continue;
-            SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(Reminder), table[HBSchema.BASELINE], _recentRevision[k], _recent[k]);
-        }
+        byte[] b = HBPack.Pack(table);
+        if (b.Length <= MAX_EVENT) SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(Reminder), b);
     }
 
     [NetworkCallable(20)]
-    public void ReminderHouse(byte[] packed)
-    {
-        if (_taking && Networking.IsOwner(gameObject)) HBSync.Snapshot(table, packed, false); // only if it is further along
-    }
-
-    [NetworkCallable(100)]
-    public void Reminder(int baseline, int revision, byte[] edit)
+    public void Reminder(byte[] packed)
     {
         if (!_taking || !Networking.IsOwner(gameObject)) return;
-        HBSync.Receive(table, baseline, revision, edit, _undoBuffer()); // takes only the very next one
+        byte[] before = _loaded ? HBPack.Pack(table) : new byte[0];
+        if (HBSync.Snapshot(table, packed, !_loaded) != HBSync.APPLIED) return; // no further along than this copy
+        if (!HBRules.CheckAll(table)) { if (before.Length > 0) HBPack.Unpack(before, table); return; }
+        // Another baseline means another house. Nobody here can prove who is right, so keep both.
+        if (before.Length > 0 && HBPack.BaselineOf(before) != table[HBSchema.BASELINE]) Keep(before);
+        _loaded = true;
     }
 
     public void _TakeOver()
     {
         _taking = false;
         if (!Networking.IsOwner(gameObject)) return;
+        if (!_loaded) { _FirstHouse(); return; }
         HBSync.NewBaseline(table, _snapshot.Length >= HBPack.HEAD ? HBPack.BaselineOf(_snapshot) : 0);
         _lost = false;
         Changed();
         Publish();
-    }
-
-    private void Heard(int revision, byte[] edit)
-    {
-        _recent[_recentAt] = edit; _recentRevision[_recentAt] = revision;
-        _recentAt = (_recentAt + 1) % RECENT;
     }
 
     // ---------------------------------------------------------------- whole houses
@@ -382,6 +365,7 @@ public class HBHouse : UdonSharpBehaviour
     {
         int mode = tag & 3;
         if (tag == _waitingFor) _waitingFor = -1;
+        if (tag == _openEdit) _openEdit = -1;
         if (mode == 1)
         {
             if (_doneCount > 0) _doneCount--;
@@ -498,8 +482,7 @@ public class HBHouse : UdonSharpBehaviour
         {
             // another house, or another referee: ids may mean something else now, so old undo steps are off
             _historyOf = table[HBSchema.BASELINE];
-            _doneCount = 0; _undoneCount = 0; _waitingFor = -1;
-            for (int i = 0; i < RECENT; i++) _recent[i] = null;
+            _doneCount = 0; _undoneCount = 0; _waitingFor = -1; _openEdit = -1;
         }
         int o = HBStore.Find(table, level);
         if (o < 0 || table[o + HBSchema.KIND] != HBSchema.K_LEVEL) level = HBGeom.LowestLevel(table);

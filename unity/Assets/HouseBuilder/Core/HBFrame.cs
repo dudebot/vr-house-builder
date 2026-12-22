@@ -60,7 +60,7 @@ namespace HouseBuilder
                 for (int e = 0; e < 2; e++)
                 {
                     int dx = t[w + (e == 0 ? HBSchema.X0 : HBSchema.X1)] - px, dy = t[w + (e == 0 ? HBSchema.Y0 : HBSchema.Y1)] - py;
-                    if (dx * dx + dy * dy <= 100) return t[w];
+                    if (dx <= 10 && dx >= -10 && dy <= 10 && dy >= -10) return t[w]; // no squares: they overflow across a big plot
                 }
             }
             return 0;

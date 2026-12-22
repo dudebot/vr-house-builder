@@ -205,11 +205,18 @@ export const HBEdit = {
     let code = 0;
     for (let i = 0; (i < n); i++) {
       let p = (1 + Math.imul(i, 13) | 0);
-      if (((ops[p] < 1) || (ops[p] > 3))) return 15;
+      if (((ops[p] < 1) || (ops[p] > 3))) {
+        t[1] = next;
+        return 15;
+      }
       let id = ops[(p + 1 | 0)];
       if ((ops[p] !== 1)) continue;
       if ((id > 0)) {
-        if ((id >= next)) return 13;
+        let was = HBStore.Find(t, id);
+        if (((id >= next) || (((was >= 0) && (t[(was + 1 | 0)] !== ops[((p + 1 | 0) + 1 | 0)]))))) {
+          t[1] = next;
+          return ((id >= next) ? 13 : 15);
+        }
         continue;
       }
       if ((t[1] > 65000)) {
@@ -249,10 +256,6 @@ export const HBEdit = {
       let o = HBStore.Find(t, id);
       if (((ops[p] === 2) && (o < 0))) {
         code = 13;
-        break;
-      }
-      if ((((o >= 0) && (ops[p] === 1)) && (t[(o + 1 | 0)] !== ops[((p + 1 | 0) + 1 | 0)]))) {
-        code = 15;
         break;
       }
       if ((o >= 0)) {
@@ -1040,7 +1043,7 @@ export const HBFrame = {
       if (((sin > 0.05) || (sin < (-0.05)))) continue;
       for (let e = 0; (e < 2); e++) {
         let dx = (t[(w + (((e === 0) ? 3 : 5)) | 0)] - px | 0), dy = (t[(w + (((e === 0) ? 4 : 6)) | 0)] - py | 0);
-        if (((Math.imul(dx, dx) + Math.imul(dy, dy) | 0) <= 100)) return t[w];
+        if (((((dx <= 10) && (dx >= (-10))) && (dy <= 10)) && (dy >= (-10)))) return t[w];
       }
     }
     return 0;
@@ -2548,7 +2551,9 @@ export const HBTools = {
     if (((up < 0) || ((dir % 90 | 0) !== 0))) return;
     let c = HBStore.Cos(dir), s = HBStore.Sin(dir);
     if (!HBGeom.OnFloor(t, t[up], (x + ((run * 0.7) * c)), (y + ((run * 0.7) * s)))) return;
-    let from = Math.max(0, ((run * (((rise - t[(up + 5 | 0)] | 0) - 2050 | 0))) / rise));
+    let low = 0;
+    while (((low < (steps - 1 | 0)) && (((rise - t[(up + 5 | 0)] | 0) - (Math.imul(rise, ((low + 1 | 0))) / steps | 0) | 0) >= 2050))) low++;
+    let from = (low * 260);
     let ax = (x + (from * c)), ay = (y + (from * s)), bx = (x + (run * c)), by = (y + (run * s)), half = 500;
     let sideX = (Math.abs(s) * half), sideY = (Math.abs(c) * half);
     let h = HBEdit.Add(ops, 1, 0, 4, t[up]);

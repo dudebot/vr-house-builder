@@ -27,7 +27,7 @@ From [Network specs](https://creators.vrchat.com/worlds/udon/networking/network-
 
 **Chosen:** the object's owner is the referee. Players send edits to the owner, who checks, numbers and announces them. A packed snapshot in a synced `byte[]` follows shortly after. Late joiners get it automatically, and anyone who missed an edit loads it. When the owner leaves, VRChat picks another; the new owner starts a new *baseline* so two histories cannot be confused.
 
-When that happens the others pass on every edit they heard since the last snapshot, so an accepted edit is lost only if nobody else received it. Everyone still ends up with the same house.
+When that happens the others send it the house as they have it, and it carries on from the furthest copy. An accepted edit is lost only if nobody else received it. Everyone still ends up with the same house.
 
 Three more rules keep players out of each other's way:
 

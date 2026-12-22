@@ -84,10 +84,16 @@ namespace HouseBuilder
             for (int i = 0; i < n; i++)
             {
                 int p = 1 + i * OPSTRIDE;
-                if (ops[p] < OP_PUT || ops[p] > OP_GRID) return HBRules.BAD_EDIT;
+                if (ops[p] < OP_PUT || ops[p] > OP_GRID) { t[HBSchema.NEXT_ID] = next; return HBRules.BAD_EDIT; }
                 int id = ops[p + 1];
                 if (ops[p] != OP_PUT) continue;
-                if (id > 0) { if (id >= next) return HBRules.NO_SUCH_ID; continue; }
+                if (id > 0)
+                {
+                    // an id keeps its kind for good: a wall never turns into a chair, not even by way of a delete
+                    int was = HBStore.Find(t, id);
+                    if (id >= next || (was >= 0 && t[was + HBSchema.KIND] != ops[p + 1 + HBSchema.KIND])) { t[HBSchema.NEXT_ID] = next; return id >= next ? HBRules.NO_SUCH_ID : HBRules.BAD_EDIT; }
+                    continue;
+                }
                 if (t[HBSchema.NEXT_ID] > 65000) { t[HBSchema.NEXT_ID] = next; return HBRules.TABLE_FULL; }
                 int fresh = t[HBSchema.NEXT_ID];
                 t[HBSchema.NEXT_ID] = fresh + 1;
@@ -122,7 +128,6 @@ namespace HouseBuilder
                 int id = ops[p + 1];
                 int o = HBStore.Find(t, id);
                 if (ops[p] == OP_DELETE && o < 0) { code = HBRules.NO_SUCH_ID; break; }
-                if (o >= 0 && ops[p] == OP_PUT && t[o + HBSchema.KIND] != ops[p + 1 + HBSchema.KIND]) { code = HBRules.BAD_EDIT; break; } // a wall never turns into a chair
                 if (o >= 0) { undo[u] = OP_PUT; System.Array.Copy(t, o, undo, u + 1, HBSchema.STRIDE); }
                 else { undo[u] = OP_DELETE; undo[u + 1] = id; }
                 if (ops[p] == OP_DELETE) HBStore.Delete(t, id);
