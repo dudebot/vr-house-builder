@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Type-checks the scene builder against the SDK's real editor sources. UnityEditor is 2021.1, the nearest
+       version with public assemblies, so errors inside the SDK itself are expected and only ours count. -->
+  <ItemGroup>
+  <Compile Include="Shim.cs" />
+  <Compile Include="../../../unity/Assets/HouseBuilder/**/*.cs" />
+  <Compile Include="$(W)Integrations/UdonSharp/Editor/**/*.cs" Exclude="$(W)Integrations/UdonSharp/Editor/BuildUtilities/**" />
+  <Compile Include="$(W)Editor/Udon/**/*.cs" Exclude="$(W)Editor/Udon/UnityEditorTests/**;$(W)Editor/Udon/ProgramSources/UdonGraphProgram/**;$(W)Editor/Udon/UdonBehaviourEditor.cs" />
+  <Compile Include="$(W)Integrations/UdonSharp/Runtime/Libraries/**/*.cs" />
+  <Reference Include="$(Cache)unityeditor/UnityEditor.dll" />
+  <Reference Include="$(B)Runtime/VRCSDK/Plugins/VRCSDKBase-Editor.dll;$(B)Runtime/VRCSDK/Plugins/VRCCore-Editor.dll;$(W)Runtime/VRCSDK/Plugins/VRCSDK3-Editor.dll" />
+  <Reference Include="$(W)Editor/Udon/External/*.dll" />
+  <Reference Include="$(W)Integrations/UdonSharp/Runtime/Plugins/Microsoft.CodeAnalysis*.dll" />
+  <ProjectReference Include="../usharprt/UdonSharp.Runtime.csproj" />
+  <ProjectReference Include="../tmp/Unity.TextMeshPro.csproj" />
+</ItemGroup></Project>

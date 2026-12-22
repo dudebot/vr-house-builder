@@ -201,7 +201,7 @@ public class HBHouse : UdonSharpBehaviour
         SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(RequestHouse), packed);
     }
 
-    [NetworkCallable(2)]
+    [NetworkCallable(40)] // counted per kilobyte, and a house is several
     public void RequestHouse(byte[] packed)
     {
         if (!Networking.IsOwner(gameObject)) return;
