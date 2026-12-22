@@ -44,6 +44,8 @@ public class KernelProbe : UdonSharpBehaviour
         list[4] = w; if (w < 0) return;
         list[5] = HBTools.FitOpening(table, w, s[0], 813);
         ops = HBEdit.NewBatch(40); HBTools.MoveWall(table, ops, table[w], 100, -100);
+        list[6] = HBTools.EmptyAt(table, level, budget, count);
+        int[] st = HBEdit.NewBatch(4); HBTools.AddStair(table, st, level, xy[0], xy[1], budget % 4 * 90); for (int i = 0; i < 27; i++) list[10 + i] = st[i];
         code = ops[0] > 0 ? HBEdit.Apply(table, ops, undo) : -1;
     }
     public void DoAccept() { int[] r = new int[1]; bytes = HBSync.Accept(table, packed, null, r, undo); code = r[0]; }

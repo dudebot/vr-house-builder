@@ -153,7 +153,7 @@ public static class HouseBuilderScene
 
         string[][] columns =
         {
-            new[] { "TOOL", "Wall|h_ToolWall", "Door, window|h_ToolOpening", "Furniture|h_ToolFurniture", "Floor, hole|h_ToolFloor", "Wire, pipe|h_ToolRun", "Move wall|h_ToolMove", "Remove|h_ToolRemove" },
+            new[] { "TOOL", "Wall|h_ToolWall", "Door, window|h_ToolOpening", "Furniture|h_ToolFurniture", "Floor, stair|h_ToolFloor", "Wire, pipe|h_ToolRun", "Move wall|h_ToolMove", "Remove|h_ToolRemove" },
             new[] { "TYPE", "Next type|h_NextOption", "Previous type|h_PrevOption", "Turn furniture|h_Turn", "Stop drawing|h_Stop", "Undo mine|c_Undo", "Redo mine|c_Redo", "Change grid|h_ToggleGrid" },
             new[] { "SHOW", "Flow|h_ToggleFlow", "X-ray wires, pipes|h_ToggleXray", "X-ray studs|h_ToggleStuds", "Go up, add level|h_LevelUp", "Go down|h_LevelDown", "New empty plot|c_NewPlot", "Sample house|c_LoadSample", "Bring last back|c_BringBack" },
             new[] { "SAVE", "Save 1|c_Save1", "Save 2|c_Save2", "Save 3|c_Save3", "Load 1|c_Load1", "Load 2|c_Load2", "Load 3|c_Load3", "Allow a load|c_Allow" },

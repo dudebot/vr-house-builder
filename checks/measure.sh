@@ -10,7 +10,7 @@ f() { printf '\n```\n'; cat; printf '```\n'; }
   echo; echo "## Size of a house"; echo; echo "The sample is a two-storey house with furniture, wiring and plumbing, close to 200 m² of floor."
   ./hb info samples/two-storey.json | f
   ./hb sample two-storey out/again.json | sed 's#^out/again.json: ##' | f
-  echo; echo "## Cost in Udon"; echo; echo "The SDK's own Udon VM, hosted by .NET on $(grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //'), in processor time. The game runs the same VM inside Unity, and a Quest is several times slower, so read these as proportions, not promises."
+  echo; echo "## Cost in Udon"; echo; echo "The SDK's own Udon VM, hosted by .NET on $(grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //'), in processor time. The game runs the same VM inside Unity, and a headset will be slower than this machine, so read these as proportions, not promises."
   grep -hE "flow|calls compared|Do[A-Z]" out/check-udon.txt | sed 's/^  flow /flow /' | f
   echo; echo "## Sync"; echo; echo "The real \`HBHouse.cs\`, several players, a pretend network."
   grep -E "ok  |WRONG|actions" out/check-sync.txt | f

@@ -100,6 +100,33 @@ namespace HouseBuilder
             return n + 1;
         }
 
+        /// A straight stair from (x, y) climbing in direction dir, with comfortable steps for the height of
+        /// this level, and the hole it needs in the floor above when there is one.
+        public static void AddStair(int[] t, int[] ops, int level, int x, int y, int dir)
+        {
+            const int WIDTH = 1000, TREAD = 260, RISER = 190, HEADROOM = 2050;
+            int r = HBEdit.Add(ops, HBEdit.OP_PUT, 0, HBSchema.K_STAIR, level);
+            int here = HBStore.Find(t, level);
+            if (r < 0 || here < 0) return;
+            int up = HBGeom.LevelAbove(t, level);
+            int rise = up >= 0 ? t[up + HBSchema.LV_ELEV] - t[here + HBSchema.LV_ELEV] : t[here + HBSchema.LV_HEIGHT] + 300;
+            int steps = (rise + RISER - 1) / RISER, run = (steps - 1) * TREAD;
+            ops[r + HBSchema.X0] = x; ops[r + HBSchema.Y0] = y; ops[r + HBSchema.S_DIR] = dir;
+            ops[r + HBSchema.S_WIDTH] = WIDTH; ops[r + HBSchema.S_RUN] = run; ops[r + HBSchema.S_STEPS] = steps;
+            if (up < 0 || dir % 90 != 0) return; // holes are square to the plan; Audit reminds of the others
+            double c = HBStore.Cos(dir), s = HBStore.Sin(dir);
+            if (!HBGeom.OnFloor(t, t[up], x + run * 0.7 * c, y + run * 0.7 * s)) return;
+            // open from where a head would touch the floor above, to the last step
+            double from = System.Math.Max(0, (double)run * (rise - t[up + HBSchema.LV_DEPTH] - HEADROOM) / rise);
+            double ax = x + from * c, ay = y + from * s, bx = x + run * c, by = y + run * s, half = WIDTH * 0.5;
+            double sideX = System.Math.Abs(s) * half, sideY = System.Math.Abs(c) * half;
+            int h = HBEdit.Add(ops, HBEdit.OP_PUT, 0, HBSchema.K_FLOOR, t[up]);
+            if (h < 0) return;
+            ops[h + HBSchema.X0] = HBGrid.Round(System.Math.Min(ax, bx) - sideX); ops[h + HBSchema.X1] = HBGrid.Round(System.Math.Max(ax, bx) + sideX);
+            ops[h + HBSchema.Y0] = HBGrid.Round(System.Math.Min(ay, by) - sideY); ops[h + HBSchema.Y1] = HBGrid.Round(System.Math.Max(ay, by) + sideY);
+            ops[h + HBSchema.FL_TYPE] = HBSchema.FLOOR_VOID;
+        }
+
         /// Id of an opening without a door, or a hole in the floor, at a point of the plan. They have no
         /// solid to point at, so this is how a hand or a mouse gets hold of them. 0 when there is none.
         public static int EmptyAt(int[] t, int level, double x, double y)

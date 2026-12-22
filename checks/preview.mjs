@@ -52,13 +52,18 @@ part('editing', async ({ page, check, shot, settle, state, at, go, click, tool, 
   await shot('9-dragging-a-wall'); await page.mouse.up(); await settle(); let f = await state(); check('dragging a wall updates the flow on the way', seen.size >= 5, `${seen.size} different flows in 12 mouse moves`); check('the drag is one edit', f.sum !== d.sum);
   await page.click('#undo'); await settle(); check('one undo takes the whole drag back', (await state()).sum.split(',').slice(18).join() === d.sum.split(',').slice(18).join());
 }),
-part('from nothing', async ({ page, check, shot, settle, state, go, click, tool }) => {
+part('from nothing', async ({ page, check, shot, settle, state, go, click, tool, say }) => {
   // a house from nothing
   await page.selectOption('#sample', 'Empty plot'); await page.waitForTimeout(300); await page.click('#vtop');
   await tool('Floor'); await click(-3000, -2000); await click(3000, 2000);
   await tool('Wall'); await page.selectOption('#opt', '1'); for (const [x, y] of [[-3000, -2000], [3000, -2000], [3000, 2000], [-3000, 2000], [-3000, -2000]]) await click(x, y);
   await tool('Door or window'); await page.selectOption('#opt', '1'); await click(0, -2000, 1000); await page.selectOption('#opt', '3'); await click(0, 2000, 1000); await click(-3000, 0, 1000);
   await tool('Furniture'); await click(2000, 900); await settle(); let g = await state(); check('house from an empty plot', g.walls === 4 && g.m[11] === 1 && g.m[12] === 2, `${g.n} objects, sources ${g.m[11]}, ways out ${g.m[12]}, "${(await page.textContent('#command')).trim()}"`); 
+  // a second level with a floor, then a stair up to it: the hole must come along, and both can be removed
+  await page.click('#levels button:text-is("Add")'); await page.click('#vtop'); await tool('Floor'); await click(-3000, -2000); await click(3000, 2000); await page.click('#levels button:text-is("1")'); await page.waitForTimeout(100);
+  const s0 = await state(); await page.selectOption('#opt', '2'); await click(-2000, 1200); await settle(); const s1 = await state(); check('stair with its hole in one click', s1.n === s0.n + 2);
+  await page.click('#levels button:text-is("2")'); await settle(); const up = await state(); check('flow arrives upstairs by the stair', up.m[11] === 1 && up.m[13] > 0, `${up.m[13]} cells reached`);
+  await tool('Remove'); await click(-300, 1200); const s2 = await state(); check('a hole in the floor can be removed', s2.n === s1.n - 1, `"${await say()}"`); await page.click('#undo'); await page.click('#undo'); await page.click('#levels button:text-is("1")'); await settle(); g = await state();
   await tool('Wire or pipe'); await page.selectOption('#opt', '1'); await click(-2500, 0); await click(-1000, 0); await click(-1000, 1200); await page.keyboard.press('Escape'); const w = await state(); check('pipe drawn through three points', w.n === g.n + 2);
   await page.click('#v3d'); await page.click('button:text-is("X-ray: wires and pipes")'); await tool('Look around'); await page.waitForTimeout(300); await shot('10-from-scratch');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#save')]); await dl.saveAs(root + 'out/from-browser.json');

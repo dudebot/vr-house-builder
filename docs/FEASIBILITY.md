@@ -27,7 +27,13 @@ From [Network specs](https://creators.vrchat.com/worlds/udon/networking/network-
 
 **Chosen:** the object's owner is the referee. Players send edits to the owner, who checks, numbers and announces them. A packed snapshot in a synced `byte[]` follows shortly after. Late joiners get it automatically, and anyone who missed an edit loads it. When the owner leaves, VRChat picks another; the new owner starts a new *baseline* so two histories cannot be confused.
 
-**Known cost:** if the owner accepts an edit and leaves before everyone has heard, that last edit can be lost. Everyone still ends up with the same house.
+When that happens the others pass on every edit they heard since the last snapshot, so an accepted edit is lost only if nobody else received it. Everyone still ends up with the same house.
+
+Three more rules keep players out of each other's way:
+
+- An edit says which house it was meant for and what it expects to find. If either has changed, it is refused with a reason.
+- Undo reverses only your own edits, and only while nobody has built on them.
+- Loading, clearing or restoring a whole house needs the owner: the player who has been there longest. Others ask, and the owner presses *Allow a load*.
 
 ## Saving
 
@@ -42,7 +48,7 @@ From [Network specs](https://creators.vrchat.com/worlds/udon/networking/network-
 |---|---|---|
 | Text field, select and copy | on a PC | the menu's *Show code* button. The docs do not promise that copying works inside the game; try it first |
 | VRChat log file | on a PC | *Write to log*, then `hb unpack`. The log is in [`AppData\LocalLow\VRChat\VRChat`](https://creators.vrchat.com/worlds/udon/debugging-udon-projects). By default it leaves out Udon detail; start VRChat with `--enable-udon-debug-logging` if the lines are missing |
-| Another player's PC | yes | everyone holds the whole house, so any PC player in the instance can export it |
+| Another player's PC | yes, by either way above | everyone holds the whole house, so any PC player in the instance can export it |
 | Sending to a web server | no | a [`VRCUrl` can only be built in the editor](https://creators.vrchat.com/worlds/udon/external-urls), so the world cannot put data in an address |
 | QR code in the world | possible, not built | would give Quest players a way out without a PC |
 

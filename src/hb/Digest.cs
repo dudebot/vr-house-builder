@@ -44,7 +44,7 @@ public static class Digest
         {
             int o = HBStore.At(Rnd(HBStore.Count(t))), lv = t[o + 1] == HBSchema.K_LEVEL ? t[o] : t[o + 2]; double px = Rnd(14000) - 1000, py = Rnd(10000) - 1000;
             HBTools.SnapPoint(t, lv, px, py, 300, xy0); tl.AddRange(xy0); HBTools.SnapWallEnd(t, lv, xy0[0], xy0[1], px + Rnd(3000), py + Rnd(3000), 300, xy0); tl.AddRange(xy0);
-            int w = HBTools.NearestWall(t, lv, px, py, 2000, al); tl.Add(w); if (w >= 0) { tl.Add(HBTools.FitOpening(t, w, al[0], 813)); var ops = HBEdit.NewBatch(60); HBTools.MoveWall(t, ops, t[w], 100 * (Rnd(5) - 2), 100 * (Rnd(5) - 2)); tl.Add(ops[0] == 0 ? -1 : HBEdit.Apply(t, ops, undo)); }
+            var st = HBEdit.NewBatch(4); HBTools.AddStair(t, st, lv, xy0[0], xy0[1], Rnd(24) * 15); tl.AddRange(st); tl.Add(HBTools.EmptyAt(t, lv, px, py)); int w = HBTools.NearestWall(t, lv, px, py, 2000, al); tl.Add(w); if (w >= 0) { tl.Add(HBTools.FitOpening(t, w, al[0], 813)); var ops = HBEdit.NewBatch(60); HBTools.MoveWall(t, ops, t[w], 100 * (Rnd(5) - 2), 100 * (Rnd(5) - 2)); tl.Add(ops[0] == 0 ? -1 : HBEdit.Apply(t, ops, undo)); }
         }
         P("tools", tl.ToArray(), tl.Count);
         for (int k = 0; k < 400 && HBStore.Count(t) > 3; k++)

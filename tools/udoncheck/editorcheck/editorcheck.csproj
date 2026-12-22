@@ -3,7 +3,8 @@
        version with public assemblies, so errors inside the SDK itself are expected and only ours count. -->
   <ItemGroup>
   <Compile Include="Shim.cs" />
-  <Compile Include="../../../unity/Assets/HouseBuilder/**/*.cs" />
+  <!-- The play test drives ClientSim, so only Unity itself can check it. -->
+  <Compile Include="../../../unity/Assets/HouseBuilder/**/*.cs" Exclude="../../../unity/Assets/HouseBuilder/Editor/HouseBuilderPlayTest.cs" />
   <Compile Include="$(W)Integrations/UdonSharp/Editor/**/*.cs" Exclude="$(W)Integrations/UdonSharp/Editor/BuildUtilities/**" />
   <Compile Include="$(W)Editor/Udon/**/*.cs" Exclude="$(W)Editor/Udon/UnityEditorTests/**;$(W)Editor/Udon/ProgramSources/UdonGraphProgram/**;$(W)Editor/Udon/UdonBehaviourEditor.cs" />
   <Compile Include="$(W)Integrations/UdonSharp/Runtime/Libraries/**/*.cs" />

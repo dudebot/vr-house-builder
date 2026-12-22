@@ -33,7 +33,7 @@ const tl = [], al = new Float64Array(1), xy0 = new Int32Array(2), { HBTools } = 
 for (let k = 0; k < 300; k++) {
   const o = HBStore.At(Rnd(t[0])), lv = t[o + 1] === S.K_LEVEL ? t[o] : t[o + 2], px = Rnd(14000) - 1000, py = Rnd(10000) - 1000;
   HBTools.SnapPoint(t, lv, px, py, 300, xy0); tl.push(...xy0); HBTools.SnapWallEnd(t, lv, xy0[0], xy0[1], px + Rnd(3000), py + Rnd(3000), 300, xy0); tl.push(...xy0);
-  const w = HBTools.NearestWall(t, lv, px, py, 2000, al); tl.push(w);
+  const st = HBEdit.NewBatch(4); HBTools.AddStair(t, st, lv, xy0[0], xy0[1], Rnd(24) * 15); tl.push(...st, HBTools.EmptyAt(t, lv, px, py)); const w = HBTools.NearestWall(t, lv, px, py, 2000, al); tl.push(w);
   if (w >= 0) { tl.push(HBTools.FitOpening(t, w, al[0], 813)); const ops = HBEdit.NewBatch(60); HBTools.MoveWall(t, ops, t[w], 100 * (Rnd(5) - 2), 100 * (Rnd(5) - 2)); tl.push(ops[0] === 0 ? -1 : HBEdit.Apply(t, ops, undo)); }
 }
 P('tools', new Int32Array(tl));

@@ -151,7 +151,8 @@ public class HBHand : UdonSharpBehaviour
 
     private int Options()
     {
-        if (_tool == T_WALL || _tool == T_FLOOR) return 2;
+        if (_tool == T_WALL) return 2;
+        if (_tool == T_FLOOR) return 3;
         if (_tool == T_OPENING) return HBSchema.EnumCount(HBSchema.K_OPENING, HBSchema.O_TYPE);
         if (_tool == T_FURNITURE) return HBSchema.EnumCount(HBSchema.K_FURNITURE, HBSchema.U_TYPE);
         if (_tool == T_RUN) return 8;
@@ -164,7 +165,7 @@ public class HBHand : UdonSharpBehaviour
         if (_tool == T_WALL) s = (_option == 0 ? "Interior wall" : "Exterior wall") + "\nPull the trigger at the start, then at each corner.";
         else if (_tool == T_OPENING) s = "Opening: " + HBSchema.EnumNames(HBSchema.K_OPENING, HBSchema.O_TYPE).Split(',')[_option] + "\nPoint at a wall.";
         else if (_tool == T_FURNITURE) s = "Furniture: " + HBSchema.EnumNames(HBSchema.K_FURNITURE, HBSchema.U_TYPE).Split(',')[_option] + "\nRight stick up or down turns it.";
-        else if (_tool == T_FLOOR) s = (_option == 0 ? "Floor" : "Hole in the floor") + "\nTwo opposite corners.";
+        else if (_tool == T_FLOOR) s = _option == 2 ? "Stair\nPlaced by its lowest step. Right stick up or down turns it." : (_option == 0 ? "Floor" : "Hole in the floor") + "\nTwo opposite corners.";
         else if (_tool == T_RUN) s = "Run: " + "cable,cold water,hot water,drain,vent,outlet,switch,light".Split(',')[_option] + "\nPoint at walls and floors.";
         else if (_tool == T_MOVE) s = "Move a wall\nHold the trigger on a wall and drag.";
         else s = "Remove\nPoint and pull the trigger.";
@@ -314,7 +315,8 @@ public class HBHand : UdonSharpBehaviour
         }
         else if (_tool == T_FLOOR)
         {
-            if (_drawing)
+            if (_option == 2) HBTools.AddStair(t, _ops, lv, _at[0], _at[1], _facing);
+            else if (_drawing)
             {
                 r = HBEdit.Add(_ops, HBEdit.OP_PUT, 0, HBSchema.K_FLOOR, lv);
                 _ops[r + HBSchema.X0] = Mathf.Min(_from[0], _at[0]); _ops[r + HBSchema.Y0] = Mathf.Min(_from[1], _at[1]);

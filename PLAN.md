@@ -1,5 +1,7 @@
 # Plan
 
+*Written before the work, then corrected after an outside review. What was decided along the way is in [docs/DECISIONS.md](docs/DECISIONS.md).*
+
 Goal: the part of the VRChat house builder that needs no Unity, plus a Unity folder the PC session only has to open.
 
 ## Facts that shape it (sources in docs/FEASIBILITY.md)
@@ -26,9 +28,16 @@ Goal: the part of the VRChat house builder that needs no Unity, plus a Unity fol
 | Browser | same layout gives identical bytes, flow and studs in C# and JavaScript; headless screenshots of place, remove, flow, x-ray |
 | Sync | simulated owner, clients, late joiner, dropped events, owner leaving |
 | Export | BTLx validated against the published schema; PDF rasterised and looked at; DXF read back by an independent reader; members summed against wall lengths |
-| Unity folder | compiled as above; editor script type-checked as far as assemblies allow; marked never opened in Unity |
+| Unity folder | compiled as above; editor script type-checked as far as assemblies allow; opened by a separate session on a Windows PC |
 
 VRChat SDK and Unity assemblies are downloaded to a cache by a script and never committed.
 
 ## Not in scope
 Structural engineering, code compliance, roof framing, QR export, uploading the world.
+
+## What the review of this plan changed
+- Each owner starts a new baseline, so two histories cannot carry the same number.
+- Only the owner's announcements count; the sender is checked.
+- Saving has explicit slots and an explicit load; nothing is restored over a running session by itself.
+- The way from a Quest to JSON is built and tested end to end, not only described.
+- The Udon compiler and VM host was tried first, before anything depended on it.

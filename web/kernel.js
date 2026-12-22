@@ -251,6 +251,10 @@ export const HBEdit = {
         code = 13;
         break;
       }
+      if ((((o >= 0) && (ops[p] === 1)) && (t[(o + 1 | 0)] !== ops[((p + 1 | 0) + 1 | 0)]))) {
+        code = 15;
+        break;
+      }
       if ((o >= 0)) {
         undo[u] = 1;
         copy(t, o, undo, (u + 1 | 0), 12);
@@ -298,6 +302,14 @@ export const HBEdit = {
     }
     t[2] = (t[2] + 1 | 0);
     return 0;
+  },
+  Expect(t, ops) {
+    let e = HBEdit.NewBatch(Math.max(1, ops[0]));
+    for (let i = 0; (i < ops[0]); i++) {
+      let p = (1 + Math.imul(i, 13) | 0);
+      if (((ops[p] !== 3) && (ops[(p + 1 | 0)] > 0))) HBEdit.AddCopy(e, t, ops[(p + 1 | 0)]);
+    }
+    return e;
   },
   Untouched(t, ops) {
     for (let i = 0; (i < ops[0]); i++) {
@@ -398,6 +410,7 @@ export const HBFlow = {
   SINK_TAIL: 18,
   LIMIT: 19,
   SETTLED_YET: 20,
+  ROW: 21,
   META: 24,
   IDLE: 0,
   LINKS: 1,
@@ -457,6 +470,7 @@ export const HBFlow = {
     m[5] = level;
     m[7] = 0;
     m[17] = 0;
+    m[21] = 0;
     m[8] = 0;
     m[9] = 0;
     m[11] = 0;
@@ -506,6 +520,7 @@ export const HBFlow = {
     m[6] = phase;
     m[7] = 0;
     m[17] = 0;
+    m[21] = 0;
   },
   StepLinks(t, m, cls, right, up, fix, pull, speed, budget) {
     let n = Math.imul(m[0], m[1]);
@@ -543,7 +558,9 @@ export const HBFlow = {
     }
     let nx = m[0], size = m[4], cells = 0;
     let ay = HBFlow.Clamp((((t[(o + 4 | 0)] - m[3] | 0)) / size | 0), 0, (m[1] - 1 | 0)), by = HBFlow.Clamp((((t[(o + 6 | 0)] - m[3] | 0)) / size | 0), 0, (m[1] - 1 | 0));
-    for (let y = ay; (y <= by); y++) {
+    let row = Math.max(ay, m[21]);
+    for (; ((row <= by) && (cells < budget)); row++) {
+      let y = row;
       let cy = (m[3] + (((y + 0.5)) * size));
       if (((cy < t[(o + 4 | 0)]) || (cy > t[(o + 6 | 0)]))) continue;
       let left = HBGeom.FloorEdge(t, o, 0, cy), rightmost = HBGeom.FloorEdge(t, o, 1, cy);
@@ -564,8 +581,14 @@ export const HBFlow = {
         cls[i] = 1;
       }
     }
+    if ((row <= by)) {
+      m[21] = row;
+      m[7] = o;
+      return (cells + 5 | 0);
+    }
+    m[21] = 0;
     m[7] = (o + 12 | 0);
-    return ((cells / 2 | 0) + 5 | 0);
+    return (cells + 5 | 0);
   },
   Clamp(v, lo, hi) {
     return ((v < lo) ? lo : ((v > hi) ? hi : v));
@@ -620,6 +643,8 @@ export const HBFlow = {
   Cut(m, right, up, ax, ay, bx, by, mode, g, value, cls, fix, pull) {
     let nx = m[0], ny = m[1], size = m[4], hits = 0;
     let ox = (m[2] + (size * 0.5)), oy = (m[3] + (size * 0.5));
+    ax = (ax + 0.013);
+    bx = (bx + 0.013);
     let dx = (bx - ax), dy = (by - ay);
     let lox = Math.min(ax, bx), hix = Math.max(ax, bx), loy = Math.min(ay, by), hiy = Math.max(ay, by);
     if (((hix > lox) || (hiy > loy))) {
@@ -783,10 +808,13 @@ export const HBFlow = {
       let stop = Math.min(n, (m[7] + budget | 0)), used0 = (stop - m[7] | 0), tail = m[18];
       if ((m[7] === 0)) tail = m[8];
       for (let i = m[7]; (i < stop); i++) {
-        if (((cls[i] === 1) && (speed[i] > 0))) {
-          cls[i] = 0;
-          list[tail] = i;
-          tail++;
+        if ((cls[i] === 1)) {
+          if ((speed[i] > 0)) {
+            cls[i] = 0;
+            list[tail] = i;
+            tail++;
+          }
+          else m[14] = (m[14] + 1 | 0);
         }
         speed[i] = 0;
       }
@@ -798,7 +826,7 @@ export const HBFlow = {
       }
       return (used0 + 1 | 0);
     }
-    let c = m[7], end = m[18], used = 0;
+    let c = m[7], end = m[18], used = 0, first = end;
     while (((c < end) && (used < budget))) {
       let i = list[c];
       c++;
@@ -826,13 +854,8 @@ export const HBFlow = {
     }
     m[7] = c;
     m[18] = end;
-    if ((c >= end)) {
-      let inside = 0;
-      for (let i = 0; (i < n); i++) if ((cls[i] === 1)) inside++;
-      m[14] = inside;
-      HBFlow.Next(m, 7);
-      return (used + (n / 4 | 0) | 0);
-    }
+    m[14] = (m[14] - ((end - first | 0)) | 0);
+    if ((c >= end)) HBFlow.Next(m, 7);
     return (used + 1 | 0);
   },
   StepSolve(m, f, right, up, fix, pull, phi, list, budget) {
@@ -969,6 +992,7 @@ export const HBFrame = {
   P_ANGLE: 2,
   P_CROWDED: 4,
   P_LONG: 8,
+  P_SHIM: 16,
   RoleName(role) {
     switch (role) {
       case 0:
@@ -1005,30 +1029,56 @@ export const HBFrame = {
   HeaderDepth(width) {
     return ((width <= 1200) ? 140 : ((width <= 1800) ? 184 : ((width <= 2400) ? 235 : 286)));
   },
-  EndShift(t, o, which, info) {
-    let px = t[(o + (((which === 0) ? 3 : 5)) | 0)], py = t[(o + (((which === 0) ? 4 : 6)) | 0)];
+  CarriesOn(t, o, px, py) {
     let len = HBStore.WallLength(t, o);
     let ux = (((t[(o + 5 | 0)] - t[(o + 3 | 0)] | 0)) / len), uy = (((t[(o + 6 | 0)] - t[(o + 4 | 0)] | 0)) / len);
+    let end = HBStore.At(t[0]);
+    for (let w = 8; (w < end); w = (w + 12 | 0)) {
+      if ((((w === o) || (t[(w + 1 | 0)] !== 2)) || (t[(w + 2 | 0)] !== t[(o + 2 | 0)]))) continue;
+      let wl = HBStore.WallLength(t, w);
+      let sin = ((((ux * ((t[(w + 6 | 0)] - t[(w + 4 | 0)] | 0))) - (uy * ((t[(w + 5 | 0)] - t[(w + 3 | 0)] | 0))))) / wl);
+      if (((sin > 0.05) || (sin < (-0.05)))) continue;
+      for (let e = 0; (e < 2); e++) {
+        let dx = (t[(w + (((e === 0) ? 3 : 5)) | 0)] - px | 0), dy = (t[(w + (((e === 0) ? 4 : 6)) | 0)] - py | 0);
+        if (((Math.imul(dx, dx) + Math.imul(dy, dy) | 0) <= 100)) return t[w];
+      }
+    }
+    return 0;
+  },
+  EndShift(t, o, which, info) {
+    let px = t[(o + (((which === 0) ? 3 : 5)) | 0)], py = t[(o + (((which === 0) ? 4 : 6)) | 0)];
+    let len = HBStore.WallLength(t, o), way = ((which === 0) ? (-1) : 1);
+    let vx = ((way * ((t[(o + 5 | 0)] - t[(o + 3 | 0)] | 0))) / len), vy = ((way * ((t[(o + 6 | 0)] - t[(o + 4 | 0)] | 0))) / len);
     let end = HBStore.At(t[0]), shift = 0;
+    let partner = HBFrame.CarriesOn(t, o, px, py);
+    let rank = ((partner > 0) ? Math.min(partner, t[o]) : t[o]);
     let s = new Float64Array(1);
     let cut = false;
     for (let w = 8; (w < end); w = (w + 12 | 0)) {
       if ((((w === o) || (t[(w + 1 | 0)] !== 2)) || (t[(w + 2 | 0)] !== t[(o + 2 | 0)]))) continue;
       let wl = HBStore.WallLength(t, w);
-      let vx = (((t[(w + 5 | 0)] - t[(w + 3 | 0)] | 0)) / wl), vy = (((t[(w + 6 | 0)] - t[(w + 4 | 0)] | 0)) / wl);
-      let sin = Math.abs(((ux * vy) - (uy * vx)));
-      if ((sin < 0.05)) continue;
+      let wx = (((t[(w + 5 | 0)] - t[(w + 3 | 0)] | 0)) / wl), wy = (((t[(w + 6 | 0)] - t[(w + 4 | 0)] | 0)) / wl);
+      let sin = ((vx * wy) - (vy * wx));
+      if (((sin < 0.05) && (sin > (-0.05)))) continue;
       if ((HBRules.WallDistance(t, w, px, py, s) > ((HBFrame.Depth(t[(w + 8 | 0)]) * 0.5) + 1))) continue;
-      if ((sin < 0.99)) info[5] = (info[5] | 2);
-      let atEnd = ((s[0] < 60) || (s[0] > (wl - 60)));
-      let half = HBGrid.Round(((HBFrame.Depth(t[(w + 8 | 0)]) * 0.5) / sin));
-      if ((atEnd && (t[o] < t[w]))) {
-        if (!cut) shift = Math.max(shift, half);
+      let steep = Math.abs(sin);
+      if ((steep < 0.99)) info[5] = (info[5] | 2);
+      let ahead = ((((((t[(w + 3 | 0)] - px | 0)) * wy) - (((t[(w + 4 | 0)] - py | 0)) * wx))) / sin);
+      let half = ((HBFrame.Depth(t[(w + 8 | 0)]) * 0.5) / steep);
+      let through = false;
+      if (((s[0] < 60) || (s[0] > (wl - 60)))) {
+        let e = ((s[0] < 60) ? 0 : 1);
+        let other = HBFrame.CarriesOn(t, w, t[(w + (((e === 0) ? 3 : 5)) | 0)], t[(w + (((e === 0) ? 4 : 6)) | 0)]);
+        if ((partner > 0)) through = ((other === 0) || (rank < Math.min(other, t[w])));
+        else through = ((other === 0) && (t[o] < t[w]));
       }
-      else {
-        shift = (cut ? Math.min(shift, (-half | 0)) : (-half | 0));
-        cut = true;
+      if (through) {
+        if ((!cut && (partner === 0))) shift = Math.max(shift, HBGrid.Round((ahead + half)));
+        continue;
       }
+      let back = HBGrid.Round((ahead - half));
+      shift = (cut ? Math.min(shift, back) : back);
+      cut = true;
     }
     return shift;
   },
@@ -1115,6 +1165,7 @@ export const HBFrame = {
         n = HBFrame.Emit(m, n, k, 11, (x - 38 | 0), above, (w + 76 | 0), 1, 38, depth, id, 1);
         above = (above + 38 | 0);
       }
+      if ((!plate && (under > above))) info[5] = (info[5] | 16);
       let below = (sill > 86);
       if (below) n = HBFrame.Emit(m, n, k, 8, x, (sill - 38 | 0), w, 1, 38, depth, id, 1);
       for (let s = HBFrame.Layout(start, (x - 38 | 0)); (s < (x + w | 0)); s = (s + 406 | 0)) {
@@ -1201,13 +1252,14 @@ export const HBFrame = {
           let x = (t[(ops[i] + 4 | 0)] - 114 | 0), y = ((t[(ops[i] + 4 | 0)] + t[(ops[i] + 5 | 0)] | 0) + 114 | 0);
           if (((b > x) && (b < y))) b = y;
         }
-        if (((b - a | 0) > 3658)) info[5] = (info[5] | 8);
-        if ((b >= stop)) break;
       }
+      if (((stop - b | 0) < 610)) break;
+      if (((b - a | 0) > 3658)) info[5] = (info[5] | 8);
       k++;
       info[(8 + k | 0)] = b;
       a = b;
     }
+    if (((stop - a | 0) > 3658)) info[5] = (info[5] | 8);
     k++;
     info[(8 + k | 0)] = stop;
     return k;
@@ -1777,8 +1829,11 @@ export const HBRules = {
   IN_USE: 11,
   TABLE_FULL: 12,
   NO_SUCH_ID: 13,
-  STALE_UNDO: 14,
+  STALE: 14,
   BAD_EDIT: 15,
+  OTHER_HOUSE: 16,
+  BUSY: 17,
+  WALL_FULL: 18,
   LIMIT: 30000,
   Text(code) {
     switch (code) {
@@ -1812,6 +1867,12 @@ export const HBRules = {
         return "it is already gone";
       case 14:
         return "someone changed it since";
+      case 16:
+        return "the house was replaced meanwhile";
+      case 17:
+        return "the house is changing hands, try again in a moment";
+      case 18:
+        return "that wall has too many openings";
       case 15:
         return "malformed edit";
       default:
@@ -1895,9 +1956,11 @@ export const HBRules = {
     if ((!HBRules.In(wid, 300, 6000) || !HBRules.In(t[(o + 6 | 0)], 300, 4000))) return 10;
     if ((((off < 0) || (t[(o + 7 | 0)] < 0)) || ((off + wid | 0) > HBStore.WallLength(t, w)))) return 7;
     if (((t[(o + 7 | 0)] + t[(o + 6 | 0)] | 0) > t[(w + 7 | 0)])) return 7;
-    let end = HBStore.At(t[0]);
+    let end = HBStore.At(t[0]), others = 0;
     for (let p = 8; (p < end); p = (p + 12 | 0)) {
       if ((((p === o) || (t[(p + 1 | 0)] !== 3)) || (t[(p + 3 | 0)] !== t[(o + 3 | 0)]))) continue;
+      others++;
+      if ((others >= 32)) return 18;
       let a = t[(p + 4 | 0)];
       if (((off < (a + t[(p + 5 | 0)] | 0)) && (a < (off + wid | 0)))) return 8;
     }
@@ -2093,6 +2156,7 @@ export const HBSchema = {
   OP_BACKDOOR: 2,
   OP_WINDOW: 3,
   OP_PASSAGE: 4,
+  MAX_OPENINGS: 32,
   FLOOR_SOLID: 0,
   FLOOR_VOID: 1,
   FU_BED: 0,
@@ -2361,10 +2425,10 @@ export const HBSync = {
     }
     return ((HBEdit.Apply(t, ops, undo) === 0) ? 1 : 2);
   },
-  Snapshot(t, snap, force) {
+  Snapshot(t, snap, first) {
     if ((HBPack.Check(snap) !== 0)) return 2;
     let b = HBPack.BaselineOf(snap);
-    let take = ((force || HBSync.Newer(b, t[5])) || (((b === t[5]) && (HBPack.RevisionOf(snap) > t[2]))));
+    let take = ((first || HBSync.Newer(b, t[5])) || (((b === t[5]) && (HBPack.RevisionOf(snap) > t[2]))));
     if (!take) return 0;
     return ((HBPack.Unpack(snap, t) === 0) ? 1 : 2);
   },
@@ -2467,12 +2531,53 @@ export const HBTools = {
     b[(p + 10 | 0)] = 5;
     return (n + 1 | 0);
   },
+  AddStair(t, ops, level, x, y, dir) {
+    let WIDTH = 1000, TREAD = 260, RISER = 190, HEADROOM = 2050;
+    let r = HBEdit.Add(ops, 1, 0, 5, level);
+    let here = HBStore.Find(t, level);
+    if (((r < 0) || (here < 0))) return;
+    let up = HBGeom.LevelAbove(t, level);
+    let rise = ((up >= 0) ? (t[(up + 3 | 0)] - t[(here + 3 | 0)] | 0) : (t[(here + 4 | 0)] + 300 | 0));
+    let steps = ((((rise + 190 | 0) - 1 | 0)) / 190 | 0), run = Math.imul(((steps - 1 | 0)), 260);
+    ops[(r + 3 | 0)] = x;
+    ops[(r + 4 | 0)] = y;
+    ops[(r + 5 | 0)] = dir;
+    ops[(r + 6 | 0)] = 1000;
+    ops[(r + 7 | 0)] = run;
+    ops[(r + 8 | 0)] = steps;
+    if (((up < 0) || ((dir % 90 | 0) !== 0))) return;
+    let c = HBStore.Cos(dir), s = HBStore.Sin(dir);
+    if (!HBGeom.OnFloor(t, t[up], (x + ((run * 0.7) * c)), (y + ((run * 0.7) * s)))) return;
+    let from = Math.max(0, ((run * (((rise - t[(up + 5 | 0)] | 0) - 2050 | 0))) / rise));
+    let ax = (x + (from * c)), ay = (y + (from * s)), bx = (x + (run * c)), by = (y + (run * s)), half = 500;
+    let sideX = (Math.abs(s) * half), sideY = (Math.abs(c) * half);
+    let h = HBEdit.Add(ops, 1, 0, 4, t[up]);
+    if ((h < 0)) return;
+    ops[(h + 3 | 0)] = HBGrid.Round((Math.min(ax, bx) - sideX));
+    ops[(h + 5 | 0)] = HBGrid.Round((Math.max(ax, bx) + sideX));
+    ops[(h + 4 | 0)] = HBGrid.Round((Math.min(ay, by) - sideY));
+    ops[(h + 6 | 0)] = HBGrid.Round((Math.max(ay, by) + sideY));
+    ops[(h + 7 | 0)] = 1;
+  },
+  EmptyAt(t, level, x, y) {
+    let end = HBStore.At(t[0]);
+    let s = new Float64Array(1);
+    for (let o = 8; (o < end); o = (o + 12 | 0)) {
+      if ((t[(o + 2 | 0)] !== level)) continue;
+      if (((t[(o + 1 | 0)] === 3) && (t[(o + 8 | 0)] === 4))) {
+        let w = HBStore.Find(t, t[(o + 3 | 0)]);
+        if ((((HBRules.WallDistance(t, w, x, y, s) < ((t[(w + 8 | 0)] * 0.5) + 150)) && (s[0] > t[(o + 4 | 0)])) && (s[0] < (t[(o + 4 | 0)] + t[(o + 5 | 0)] | 0)))) return t[o];
+      }
+      else if (((((((t[(o + 1 | 0)] === 4) && (t[(o + 7 | 0)] === 1)) && (y > t[(o + 4 | 0)])) && (y < t[(o + 6 | 0)])) && (x > HBGeom.FloorEdge(t, o, 0, y))) && (x < HBGeom.FloorEdge(t, o, 1, y)))) return t[o];
+    }
+    return 0;
+  },
   OnWall(t, w, x, y, s) {
     return (HBRules.WallDistance(t, w, x, y, s) < 2);
   },
   MoveWall(t, ops, id, dx, dy) {
     let o = HBStore.Find(t, id);
-    if (((o < 0) || (((dx === 0) && (dy === 0))))) return;
+    if (((o < 0) || (((dx === 0) && (dy === 0))))) return true;
     let end = HBStore.At(t[0]), level = t[(o + 2 | 0)];
     let s = new Float64Array(1);
     for (let w = 8; (w < end); w = (w + 12 | 0)) {
@@ -2481,7 +2586,7 @@ export const HBTools = {
         let a = ((w === o) || HBTools.OnWall(t, o, t[(w + 3 | 0)], t[(w + 4 | 0)], s)), b = ((w === o) || HBTools.OnWall(t, o, t[(w + 5 | 0)], t[(w + 6 | 0)], s));
         if ((!a && !b)) continue;
         let r = HBEdit.AddCopy(ops, t, t[w]);
-        if ((r < 0)) return;
+        if ((r < 0)) return false;
         if (a) {
           ops[(r + 3 | 0)] = (ops[(r + 3 | 0)] + dx | 0);
           ops[(r + 4 | 0)] = (ops[(r + 4 | 0)] + dy | 0);
@@ -2498,10 +2603,11 @@ export const HBTools = {
         else if ((((y0 === t[(o + 6 | 0)]) && (dy !== 0)) && HBTools.Touches(t[(o + 3 | 0)], t[(o + 5 | 0)], t[(w + 3 | 0)], t[(w + 5 | 0)]))) e = ((y0 === t[(w + 4 | 0)]) ? 4 : ((y0 === t[(w + 6 | 0)]) ? 6 : (-1)));
         if ((e < 0)) continue;
         let r = HBEdit.AddCopy(ops, t, t[w]);
-        if ((r < 0)) return;
+        if ((r < 0)) return false;
         ops[(r + e | 0)] = (ops[(r + e | 0)] + (((e === 3) || (e === 5)) ? dx : dy) | 0);
       }
     }
+    return true;
   },
   Touches(a0, a1, b0, b1) {
     return ((Math.min(Math.max(a0, a1), b1) - Math.max(Math.min(a0, a1), b0) | 0) > 0);
