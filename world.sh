@@ -17,9 +17,12 @@ die() { echo "FAILED: $*" >&2; exit 1; }
 [ -x "$UNITY" ] || die "Unity $V is not at $UNITY. Install it with Android Build Support."
 closed() { [ ! -e Temp/UnityLockfile ] || rm -f Temp/UnityLockfile 2>/dev/null || die "Unity has this project open. Close it first."; }
 
+# VRChat's tools rewrite this file so that Git would take in one of their packages
+tidy() { git checkout -q -- Packages/.gitignore 2> /dev/null; }
+
 unity() { # name, build target, Unity arguments
   local log="Logs/$1.log" t="$2" s=$SECONDS rc; closed; shift 2
-  "$UNITY" -batchmode -accept-apiupdate -buildTarget "$t" -projectPath "$(pwd -W)" -logFile "$log" "$@"; rc=$?
+  "$UNITY" -batchmode -accept-apiupdate -buildTarget "$t" -projectPath "$(pwd -W)" -logFile "$log" "$@"; rc=$?; tidy
   echo "$(basename "$log" .log): exit $rc, $((SECONDS - s)) s"
   grep -h -E '^\[(ProjectChecks|PlayTest)\] .*(PASS|FAIL|clean|bundle)' "$log" | sort -u | cut -c1-300
   # a first pass may name types that Unity compiles a moment later, so the exit code decides
@@ -29,8 +32,8 @@ setup() {
   command -v vpm > /dev/null || die "vpm is missing: dotnet tool install -g vrchat.vpm.cli"
   vpm resolve project "$(pwd -W)" > Logs/vpm.log 2>&1 || { tail -20 Logs/vpm.log; die "vpm resolve"; }
   for p in base worlds; do [ -f Packages/com.vrchat.$p/package.json ] || die "vpm left no com.vrchat.$p, see unity/Logs/vpm.log"; done
-  # Unity writes ids of generated files into this one, different in every clone
-  git update-index --skip-worktree ProjectSettings/EditorBuildSettings.asset 2> /dev/null
+  # Unity and the SDK rewrite these on their own: ids of generated files, PC or Quest values
+  git update-index --skip-worktree ProjectSettings/{EditorBuildSettings,AudioManager,QualitySettings}.asset 2> /dev/null
   unity setup-1-import $PC -executeMethod ProjectChecks.Configure
   # Unity would quit before MakePrograms' own import of the menu text finishes
   local tmp; tmp=$(ls -d Library/PackageCache/com.unity.textmeshpro*/Package*Resources | head -1)
