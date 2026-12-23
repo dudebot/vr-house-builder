@@ -50,13 +50,12 @@ public static partial class HBTest
     static bool AsVR => Arg("-player", "desktop") == "vr";
     static string Shots => Arg("-shots", "Temp/HBTest");
 
-    /// The worktree this private project is linked to keeps the document.
     static string Doc()
     {
         string given = Arg("-doc", null);
         if (given != null) return File.Exists(given) ? given : null;
-        string project = Path.GetFullPath("."), name = Path.GetFileName(project);
-        return new[] { "../../wt/" + name + "/docs/WALKTHROUGH.md", "../docs/WALKTHROUGH.md", "../vr-house-builder/docs/WALKTHROUGH.md" }.Select(x => Path.GetFullPath(Path.Combine(project, x))).FirstOrDefault(File.Exists);
+        string ours = Path.GetFullPath("../docs/WALKTHROUGH.md"); // beside this Unity project
+        return File.Exists(ours) ? ours : null;
     }
 
     public static void Run()

@@ -84,3 +84,14 @@ crashlytics-build.properties
 /Assets/SerializedUdonPrograms.meta
 /Assets/TextMesh Pro/
 /Assets/TextMesh Pro.meta
+
+/Upload/request.json
+/Upload/log*.txt
+/ClientSimStorage/
+/Assets/UdonSharp/
+/Assets/UdonSharp.meta
+/Assets/XR/
+/Assets/XR.meta
+/ProjectSettings/SceneTemplateSettings.json
+/ProjectSettings/XRPackageSettings.asset
+.vsconfig

@@ -1,0 +1,16 @@
+{
+ "scene": "Assets/HouseBuilder/HouseBuilder.unity",
+ "name": "House Builder",
+ "description": "Lay out a whole house by hand. Snap walls, floors, doors, windows, stairs and furniture, watch the flow of the space as a feng shui overlay, and look through walls at studs, wiring and pipes. A teaching aid, not engineering.",
+ "disclosure": "The code was written with AI.",
+ "thumbnail": "Upload/thumbnail.png",
+ "capacity": 16,
+ "recommended": 8,
+ "index": 0,
+ "platforms": [
+  "StandaloneWindows64",
+  "Android"
+ ],
+ "copyrightAccepted": true,
+ "started": false
+}

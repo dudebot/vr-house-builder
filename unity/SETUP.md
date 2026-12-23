@@ -4,19 +4,30 @@
 
 Not checked: the real VRChat client, a headset, frame rate on a Quest, two real players.
 
-## With Creator Companion
-1. Install the Creator Companion from <https://vrchat.com/download/vcc> and let it install Unity **2022.3.22f1**. For Quest builds add **Android Build Support** (with SDK, NDK and OpenJDK) in Unity Hub.
-2. In the Creator Companion choose **Projects**, then **Add Existing Project**, and pick this `unity` folder.
-3. Open **Manage Project**. *VRChat SDK - Base* and *VRChat SDK - Worlds* should show 3.10.7. If they show as missing, press **Resolve** (or run `vpm resolve project <path to unity>`).
-4. Press **Open Project**. The first import takes a while. If Unity asks to import TextMeshPro essentials, accept.
+## On a new Windows PC
+1. Install the programs, then open a new terminal:
+   ```powershell
+   winget install -e --id Git.Git
+   winget install -e --id Microsoft.DotNet.SDK.8
+   winget install -e --id Unity.UnityHub
+   dotnet tool install -g vrchat.vpm.cli
+   ```
+2. In Unity Hub sign in, activate the free Personal licence, and install **2022.3.22f1** with **Android Build Support** (SDK, NDK, OpenJDK). Not a newer one: VRChat will not load the result. The link `unityhub://2022.3.22f1/887be4894c44` opens it.
+3. Clone this repository and, in Git Bash with Unity closed, run:
+   ```bash
+   ./world.sh
+   ```
+   It fetches the VRChat SDK, imports, compiles, writes the scene, plays a short test on desktop and as a VR player, and builds for Quest. The last line is `ALL PASS`. From PowerShell or a remote shell: `& "C:\Program Files\Git\bin\bash.exe" world.sh`
 
-Already have a working world project? Copy or junction `Assets/HouseBuilder` into its `Assets` folder and carry on below.
+`./world.sh open` opens the project. The scene is `Assets/HouseBuilder/HouseBuilder.unity`; press **Play**.
 
-## In Unity
-1. Menu **House Builder > 1  Make UdonSharp program assets**. Wait until the spinner stops and the console shows no errors. It also imports the TextMeshPro essentials that the menu text needs. In batch mode import that package first with `-importPackage`, because Unity quits before the import finishes.
-2. Menu **House Builder > 2  Build the scene**. It writes `Assets/HouseBuilder/HouseBuilder.unity` and `Assets/HouseBuilder/Generated`, and can be run again at any time.
-3. Press **Play**. ClientSim starts with the example house.
-4. For Quest: **VRChat SDK > Show Control Panel > Builder**, switch the platform to Android, then **Build & Test**.
+**The NDK can fail to unpack** while the Hub shows it as installed. World builds do not need it. To repair it, unpack `%APPDATA%\UnityHub\downloads\android-ndk-r23b-windows.zip` and copy what is inside to `AndroidPlayer\NDK` as administrator.
+
+## Uploading
+`./world.sh upload` updates the world in `Upload/world-id.txt` for PC and Quest, and writes `Upload/log.txt`. It needs a desktop session, because the SDK uploads only from an open Unity window, and a VRChat sign-in in **VRChat SDK > Show Control Panel**. It never signs in and never makes the world public. An update keeps the name, description and picture that are already on VRChat; `Upload/world.json` is used for a new world.
+
+## By hand
+Creator Companion: **Add Existing Project**, pick this `unity` folder, **Resolve**, **Open Project**. Then the menu **House Builder**, steps 1 and 2.
 
 ## First things to try
 Your hands stay empty; there is nothing to pick up. All controls: [docs/UX.md](../docs/UX.md).

@@ -3,7 +3,7 @@
 Researched 22 December 2026 against SDK 3.10.7 and client notes up to 2026.4.2. **Nothing here was tested by us in the real client.** Each answer says what kind it is:
 
 - **documented**: VRChat's own docs, release notes or staff posts
-- **SDK**: read in `Worlds/Packages`. ClientSim is only an imitation of the client, so "ClientSim" answers are weaker
+- **SDK**: read in `unity/Packages`. ClientSim is only an imitation of the client, so "ClientSim" answers are weaker
 - **reported**: players and creators, or published world code we read without seeing it run
 - **unknown**: no source found; the design has to work either way
 

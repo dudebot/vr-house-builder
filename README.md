@@ -6,7 +6,7 @@ Lay out a whole house by hand in VRChat, watch the feng shui flow change as you 
 
 **Try it now:** open `web/preview.html` in a browser. No server, no headset. It loads the same files and runs the same code as the world.
 
-**In VRChat:** follow [unity/SETUP.md](unity/SETUP.md).
+**In VRChat:** `./world.sh` builds everything from a fresh clone; [unity/SETUP.md](unity/SETUP.md) says what it needs.
 
 > Feng shui is shown as a tradition, not as science or airflow engineering. The framing is not engineered and not for construction without review.
 
@@ -32,6 +32,8 @@ Needs the .NET 8 SDK, for example in `~/.dotnet`.
 | `web` | the browser preview. `kernel.js` is generated from `Core` by `tools/kernel2js` |
 | `tools/udoncheck` | the SDK's UdonSharp compiler and Udon VM, hosted outside Unity |
 | `tools/netsim` | the real sync script on a pretend network |
+| `world.sh` | the Unity side: set up, build, play, upload |
+| `starter` | a kit that starts another VRChat world |
 | `checks` | `checks/all.sh` runs everything |
 
 After changing `Core`, run `checks/all.sh`: it rebuilds the browser page and proves the three copies still agree.
