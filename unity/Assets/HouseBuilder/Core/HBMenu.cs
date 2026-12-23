@@ -7,12 +7,28 @@ namespace HouseBuilder
         public const int T_BUILD = 0, T_DOOR = 1, T_WINDOW = 2, T_FURNITURE = 3, T_STAIRS = 4, T_DELETE = 5, T_HOUSE = 6, TOOLS = 7;
         public const int B_ROOM = 0, B_SLANTED = 1, B_FLOOR = 2, B_HOLE = 3;
         // the first House item is a harmless one: the wheel wraps, so one notch too many from Build lands on it
-        public const int H_FLOW = 0, H_INSIDE = 1, H_STUDS = 2, H_COPYUP = 3, H_WIRING = 4, H_PIPES = 5, H_SAVE = 6, H_LOAD = 7, H_EXAMPLE = 8, H_REMOVE = 9, H_EMPTY = 10, H_BEAM = 11;
+        public const int H_FLOW = 0, H_SERVICES = 1, H_INSIDE = 2, H_STUDS = 3, H_COPYUP = 4, H_SAVE = 5, H_LOAD = 6, H_EXAMPLE = 7, H_WHO = 8, H_REMOVE = 9, H_EMPTY = 10, H_BEAM = 11;
         public const int LISTS = 7, PIECES = 25, SETS = 7, SLOTS = 3;
 
         // commands: Do(cmd, arg) on the hand
         public const int CMD_NONE = 0, CMD_TOOL = 1, CMD_KIND = 2, CMD_SLOT = 3, CMD_UNDO = 4, CMD_REDO = 5, CMD_FLOOR = 6, CMD_ABOVE = 7, CMD_AWAY = 8, CMD_ALLOW = 9, CMD_REFUSE = 10, CMD_KINDSTEP = 11, CMD_SAME = 12, CMD_TURN = 13,
-            CMD_ROW = 14; // furniture row: 0 rooms, 1 pieces, 2 sets
+            CMD_ROW = 14, // furniture row: 0 rooms, 1 pieces, 2 sets
+            CMD_EMPTY = 15; // "Start empty", while nobody has built anything
+
+        // tiles of the small menu that opens at a tapped wall, opening, piece or stair (HBTapMenu)
+        public const int TAP_DOOR = 0, TAP_WINDOW = 1, TAP_TURN = 2, TAP_SAME = 3, TAP_DELETE = 4, TAPS = 5;
+
+        public static string TapName(int tile)
+        {
+            switch (tile)
+            {
+                case TAP_DOOR: return "Door";
+                case TAP_WINDOW: return "Window";
+                case TAP_TURN: return "Turn";
+                case TAP_SAME: return "Same again";
+                default: return "Delete";
+            }
+        }
 
         public static int Kinds(int tool)
         {
@@ -175,8 +191,7 @@ namespace HouseBuilder
                 switch (kind)
                 {
                     case H_COPYUP: return "Copy floor up";
-                    case H_WIRING: return "Wiring";
-                    case H_PIPES: return "Pipes";
+                    case H_SERVICES: return "Wiring and pipes";
                     case H_FLOW: return "Chi flow";
                     case H_INSIDE: return "See inside walls";
                     case H_STUDS: return "Studs";
@@ -184,6 +199,7 @@ namespace HouseBuilder
                     case H_LOAD: return "Load";
                     case H_EXAMPLE: return "Example house";
                     case H_EMPTY: return "Empty plot";
+                    case H_WHO: return "Who builds";
                     case H_REMOVE: return "Remove this floor";
                     default: return "Beam angle";
                 }

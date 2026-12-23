@@ -120,10 +120,26 @@ public static class HouseBuilderScene
         core.view = view; core.flow = flow; core.hand = hand; hand.house = core;
         core.sampleCode = File.ReadAllText(Root + "/Data/two-storey.txt").Trim();
 
+        // ---- what the others are drawing, faint, with their names ----
+        Transform drawn = Empty("Strokes of others", house);
+        var others = drawn.gameObject.AddUdonSharpComponent<HBOthers>();
+        others.house = core; hand.others = others;
+        Material faint = Solid("Stroke of another", new Color(0.55f, 0.75f, 1f), 0.5f);
+        others.lines = Enumerable.Range(0, 8).Select(i => Line("Stroke " + i, drawn, faint, 0.05f, false)).ToArray();
+        others.names = Enumerable.Range(0, 8).Select(i =>
+        {
+            var n = Empty("Name " + i, drawn).gameObject.AddComponent<TextMeshPro>();
+            n.rectTransform.sizeDelta = new Vector2(4, 0.4f); n.fontSize = 1.6f; n.alignment = TextAlignmentOptions.Center; n.enableWordWrapping = false; n.color = new Color(0.8f, 0.9f, 1f, 0.8f); n.text = "";
+            n.gameObject.SetActive(false);
+            return n;
+        }).ToArray();
+
         Board(core, hand, flow);
         HBBar bar = HouseBuilderBar.Make(hand, flow);
         hand.bar = bar; flow.bar = bar;
-        foreach (UdonSharpBehaviour b in new UdonSharpBehaviour[] { view, flow, hand, pointer, core, bar }) { UdonSharpEditorUtility.CopyProxyToUdon(b); EditorUtility.SetDirty(b); }
+        HBTapMenu tap = HouseBuilderBar.MakeTapMenu();
+        hand.tap = tap;
+        foreach (UdonSharpBehaviour b in new UdonSharpBehaviour[] { view, flow, hand, pointer, core, others, bar, tap }) { UdonSharpEditorUtility.CopyProxyToUdon(b); EditorUtility.SetDirty(b); }
 
         if (!EditorSceneManager.SaveScene(scene, ScenePath)) { Debug.LogError("House Builder: could not save " + ScenePath); return; }
         if (!EditorBuildSettings.scenes.Any(s => s.path == ScenePath)) EditorBuildSettings.scenes = EditorBuildSettings.scenes.Append(new EditorBuildSettingsScene(ScenePath, true)).ToArray();

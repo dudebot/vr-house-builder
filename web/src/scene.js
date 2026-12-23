@@ -95,6 +95,19 @@ export function hits(t, level) {
 }
 export function screen(t, level, x, y, z = 0) { S3.camera.updateMatrixWorld(); const p = v3(x, y, z + G.Elevation(t, level)).project(S3.camera); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight, p.z]; }
 
+/// Tiles in a row standing in the world, facing the camera, 6 degrees above the point the beam goes through (below it when there is no room above).
+/// Sizes are mm at `at` mm from the eye and grow with the distance, so they always look the same. [DECISIONS 18 A]
+export function billboard(spot, n, wide, high, gap, at, dist) {
+  const c = S3.camera, e = c.matrixWorld.elements, d = ray.ray.direction.clone(), o = ray.ray.origin.clone(), deg6 = Math.tan(6 * Math.PI / 180), R = new THREE.Vector3(e[0], e[1], e[2]).normalize(), U = new THREE.Vector3(e[4], e[5], e[6]).normalize(); let C, k, px; // k: metres for one mm of tile, px: pixels for one metre
+  if (c.isOrthographicCamera) { px = innerWidth / (c.right - c.left); k = 0.35 / px; C = o.addScaledVector(d, 50); } // 110 pixels wide
+  else { const D = (S3.view === 'walk' ? at / 1000 : dist) * -(d.x * e[8] + d.y * e[9] + d.z * e[10]); k = D / at; px = innerHeight / 2 / Math.tan(c.fov * Math.PI / 360) / D; C = o.addScaledVector(d, S3.view === 'walk' ? at / 1000 : dist); } // square to the picture, D deep
+  const lift = c.isOrthographicCamera ? 105 / px : deg6 * at * k, row = (n * wide + (n - 1) * gap) * k, below = spot[1] - (lift + high * k / 2) * px < 8 || (S3.view === 'walk' && walker.pitch > 1.22); C.addScaledVector(U, below ? -lift : lift);
+  if (S3.view !== 'walk') { const y = spot[1] - lift * px, x0 = y < 360 ? 226 : 8, x1 = innerWidth - (y < 360 ? 312 : 8), half = row * px / 2, x = Math.max(x0 + half, Math.min(x1 - half, spot[0])); C.addScaledVector(R, (x - spot[0]) / px); }
+  return Array.from({ length: n }, (_, i) => ({ c: C.clone().addScaledVector(R, ((wide + gap) * (i - (n - 1) / 2)) * k), r: R.clone().multiplyScalar(wide * k / 2), u: U.clone().multiplyScalar(high * k / 2) }));
+}
+/// Where a tile is on the screen now.
+export function boxOf(f) { S3.camera.updateMatrixWorld(); const at = v => { const p = v.clone().project(S3.camera); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight, p.z]; }, c = at(f.c), r = at(f.c.clone().add(f.r)), u = at(f.c.clone().add(f.u)); return { x: c[0], y: c[1], w: 2 * Math.hypot(r[0] - c[0], r[1] - c[1]), h: 2 * Math.hypot(u[0] - c[0], u[1] - c[1]), behind: c[2] > 1 || c[2] < -1 }; }
+
 // ---------- ghosts and marks ----------
 const stripes = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 32, 32); x.strokeStyle = '#7a1208'; x.lineWidth = 9; for (const k of [-32, 0, 32]) { x.beginPath(); x.moveTo(k - 4, 36); x.lineTo(k + 36, -4); x.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 4); return t; })();
 const see = (color, opacity, map) => new THREE.MeshBasicMaterial({ color, map: map ?? null, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });

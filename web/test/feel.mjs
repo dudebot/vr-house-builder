@@ -10,7 +10,7 @@ const south = win.find(o => wallOf(o[3])[4] === 0 && wallOf(o[3])[6] === 0), w =
 await step('hover window', () => h.go(...mid(south)), false);
 await step('slide window', f => h.drag([mid(south), plus(mid(south), 500 * dir, 0)], f)); await step('undo', () => h.key('u'));
 await step('widen window', f => h.drag([mid(south, 0.97), plus(mid(south, 0.97), 600 * dir, 0)], f)); await step('undo 2', () => h.key('Backspace'));
-await step('tap window', () => h.pull(...mid(south)), false);
+await step('tap window', () => h.pull(...mid(south)), false); await h.key('Escape');
 await step('push south wall', f => h.drag([[8500, 0, 2440], [8500, -1000, 2440]], f)); await step('undo 3', () => h.key('u'));
 await step('push south wall by its face', f => h.drag([[3800, -85, 1500], [3800, -1085, 1500]], f)); await step('undo 4', () => h.key('u'));
 const sofa = fu(3); await step('move sofa', f => h.drag([[sofa[3], sofa[4], 400], [sofa[3] + 1500, sofa[4] + 2500, 400]], f)); await step('turn sofa', () => h.key('t')); await step('undo 5', () => h.key('u')); await step('undo 6', () => h.key('u'));
@@ -20,8 +20,8 @@ await step('cancel with U', async () => { await h.go(2200, 5000); await page.mou
 await h.key('6'); await h.key('f'); const north = win.filter(o => wallOf(o[3])[4] === 9000 && wallOf(o[3])[6] === 9000); await step('sweep windows', f => h.drag([mid(north[0], 0.5, 1200), ...north.slice(1).map(o => mid(o, 0.5, 1200))], f)); await step('undo sweep', () => h.key('u'));
 await step('delete doorway', () => h.pull(...mid(pass[0], 0.5, 0))); await step('undo doorway', () => h.key('u'));
 await h.key('5'); await step('stairs hover', () => h.go(2500, 4500), false);
-await h.key('7'); await page.evaluate(() => { house.H.kinds[6] = 4; house.refresh(); }); await step('wiring twice changes nothing', () => h.pull(3000, 4000), false);
-await page.evaluate(() => { const j = JSON.parse(house.json()); j.electrical = []; j.plumbing = []; house.load(j); }); last = await S.table(); for (const [k, n] of [['wiring', 4], ['pipes', 5]]) { await page.evaluate(n => { house.H.kinds[6] = n; house.refresh(); }, n); await step(k, () => h.pull(3000, 4000)); await step('undo ' + k, () => h.key('u')); await h.key('Shift+U'); last = await S.table(); }
+await h.key('7'); await page.evaluate(() => { house.H.kinds[6] = house.kernel.HBMenu.H_SERVICES; house.refresh(); }); await step('wiring twice changes nothing', () => h.pull(3000, 4000), false);
+await page.evaluate(() => { const j = JSON.parse(house.json()); j.electrical = []; j.plumbing = []; house.load(j); }); last = await S.table(); for (const k of ['wiring and pipes']) { await page.evaluate(() => { house.H.tool = 6; house.H.kinds[6] = house.kernel.HBMenu.H_SERVICES; house.refresh(); }); await step(k, () => h.pull(3000, 4000)); await step('undo ' + k, () => h.key('u')); await h.key('Shift+U'); last = await S.table(); }
 await h.key('f'); await h.wait(300); await h.shot('services'); // X takes what the crosshair is on, with any tool but House
 await page.evaluate(() => { house.empty(); house.H.tool = 0; house.refresh(); }); await h.drag([[0, 0], [8000, 6000]]); last = await S.table(); const n = async () => { const c = (await h.state()).n; return `${c.walls ?? 0} walls ${c.openings ?? 0} openings`; }, same = (what, a, b) => { const ok = a === b; if (!ok) bad++; console.log(`${ok ? 'ok   ' : 'WRONG'} ${what}: ${a}`); };
 await h.key('2'); await step('door placed', () => h.pull(4000, 6000, 1000)); await h.go(6500, 6000, 1500); await h.shot('x-beside-door'); await step('Door chosen, X on the wall beside it', () => h.key('x')); same('wall and door are gone', await n(), '3 walls 0 openings'); await step('one U', () => h.key('u')); same('both are back', await n(), '4 walls 1 openings');

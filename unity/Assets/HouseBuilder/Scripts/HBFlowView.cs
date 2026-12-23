@@ -380,7 +380,7 @@ public class HBFlowView : UdonSharpBehaviour
             if (before) continue;
             for (int j = k + 1; j < findingCount; j++) if (_found[j * HBAdvice.FSTRIDE] == rule) times++;
             string name = HBAdvice.Name(rule) + (times > 1 ? " x" + times : "");
-            if (n < 3) { lines[n] = "! " + name + "\n" + HBAdvice.Fix(rule); n++; }
+            if (n < 3) { lines[n] = (sev == 1 ? "- " : "! ") + name + "\n" + HBAdvice.Fix(rule); n++; }
             else left += times;
             if (listed < 8) board += "<color=" + (sev == 3 ? "#c02010" : sev == 2 ? "#b05a00" : "#7a6a00") + ">" + name + "</color>. " + HBAdvice.Fix(rule) + "\n";
             listed++;

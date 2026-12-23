@@ -23,6 +23,30 @@ public static class HouseBuilderBar
         return bar;
     }
 
+    /// The small menu at a tapped thing. Call after Make: it shares the bar's material.
+    public static HBTapMenu MakeTapMenu()
+    {
+        var tap = new GameObject("Tap menu").AddUdonSharpComponent<HBTapMenu>();
+        FillTapMenu(tap);
+        return tap;
+    }
+
+    public static void FillTapMenu(HBTapMenu tap)
+    {
+        var b = new Builder(Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF"));
+        int[] pictures = { P_DOOR, P_WINDOW, P_TURN, P_SAME, P_DELETE };
+        for (int i = 0; i < HBMenu.TAPS; i++)
+        {
+            b.Begin(i, HBTapMenu.WIDE, HBTapMenu.HIGH, HBMenu.CMD_NONE, 0);
+            b.Picture(pictures[i], 0, 14, 54);
+            b.Word(HBMenu.TapName(i), 0, -34, b.Fit(HBMenu.TapName(i), 20, 94), 99, 4);   // desktop
+            b.Word(HBMenu.TapName(i), 0, -35.5f, b.Fit(HBMenu.TapName(i), 25, 94), 99, 3); // VR: as large as the tile lets it
+        }
+        b.Line(HBTapMenu.LINE);
+        tap.skin = Skin(tap.transform, "Tiles", b.Mesh("TapMenu"), AssetDatabase.LoadAssetAtPath<Material>(Made + "/Bar.mat"), 0);
+        tap.skin.enabled = false;
+    }
+
     /// Apart from Make so that a test can fill a plain component.
     public static void Fill(HBBar bar, HBHand hand, HBFlowView flow)
     {
@@ -85,12 +109,14 @@ public static class HouseBuilderBar
                 int set = t == HBMenu.T_FURNITURE ? HBMenu.SetOf(k) : -1, list = t == HBMenu.T_FURNITURE ? HBMenu.ListOf(k) : -1;
                 int p = t == HBMenu.T_BUILD ? P_BUILD + k : t == HBMenu.T_DOOR ? P_DOOR + k : t == HBMenu.T_WINDOW ? P_WINDOW + k : t == HBMenu.T_HOUSE ? P_HOUSEITEM + k
                     : list >= 0 ? P_ROOM + list : set >= 0 ? P_ROOM + set : P_PIECE + HBMenu.PieceOf(k);
-                bool two = b.Word(HBMenu.KindName(t, k), 0, -31.5f, 16, 86);
+                bool who = t == HBMenu.T_HOUSE && k == HBMenu.H_WHO;
+                bool two = who || b.Word(HBMenu.KindName(t, k), 0, -31.5f, 16, 86);
+                if (who) { b.Word("Builds: only me", 0, -31.5f, 16, 86, 3); b.Word("Builds: everyone", 0, -31.5f, 16, 86, 4); }
                 b.Picture(p, 0, two ? 16 : 11, two ? 44 : 55);
                 if (set >= 0) b.Badge("ALL", 26, 28, new Color(0.8f, 0.32f, 0.02f, 1));
                 if (list >= 0) b.Badge("NEXT", 21, 28, new Color(0.02f, 0.3f, 0.34f, 1));
-                if (t == HBMenu.T_HOUSE && k <= HBMenu.H_STUDS) b.Lamp(34, 29, new Color(0.1f, 0.85f, 0.25f, 1));
-                if (t == HBMenu.T_HOUSE && (k == HBMenu.H_WIRING || k == HBMenu.H_PIPES)) b.Lamp(34, 29, new Color(1, 0.45f, 0.02f, 1));
+                if (t == HBMenu.T_HOUSE && (k == HBMenu.H_FLOW || k == HBMenu.H_INSIDE || k == HBMenu.H_STUDS)) b.Lamp(34, 29, new Color(0.1f, 0.85f, 0.25f, 1));
+                if (t == HBMenu.T_HOUSE && k == HBMenu.H_SERVICES) b.Lamp(34, 29, new Color(1, 0.45f, 0.02f, 1));
             }
         }
         if (item != HBBar.I_SLOT) throw new Exception("HBBar.I_* and HBMenu have drifted apart: kinds end at " + item);
@@ -110,6 +136,8 @@ public static class HouseBuilderBar
         Side(b, HBBar.I_AWAY, "Put away", "B", P_AWAY, HBMenu.CMD_AWAY, 0);
         Side(b, HBBar.I_SAME, "Same", "G", P_SAME, HBMenu.CMD_SAME, 0);
         Side(b, HBBar.I_TURN, "Turn", "T", P_TURN, HBMenu.CMD_TURN, 0);
+        b.Begin(HBBar.I_EMPTY, 151, 72, HBMenu.CMD_EMPTY, 0);
+        b.Picture(P_HOUSEITEM + HBMenu.H_EMPTY, 6, 11, 50); b.Word("Start empty", 0, -28, 17, 142); b.Key("0", -63, 24);
         b.Begin(HBBar.I_FLOOR, 100, 72, HBMenu.CMD_NONE, 0);
         b.Picture(P_UP, -4, 16, 20); b.Key("PgUp", 25, 16); b.Picture(P_DOWN, -4, -16, 20); b.Key("PgDn", 25, -16);
         for (int i = 0; i < HBBar.FLOORNOS; i++)
@@ -188,6 +216,9 @@ public static class HouseBuilderBar
             Quad(0, 0, w / 2 + edge, h / 2 + edge, 0, new Rect(-w / 2 - edge, -h / 2 - edge, w + 2 * edge, h + 2 * edge), White, when, new Vector2(w / 2, h / 2));
         }
 
+        /// From the middle of the tiles to _Tip, wherever that is.
+        public void Line(int item) { _now = item; Quad(0, 0, 1.4f, 0.5f, 4, new Rect(0, 0, 1, 1), White, 0, Vector2.zero); }
+
         void Quad(float x, float y, float hw, float hh, int part, Rect uv, Color c, int when, Vector2 half)
         {
             for (int i = 0; i < 4; i++)
@@ -205,6 +236,9 @@ public static class HouseBuilderBar
         }
 
         float Width(string s, float size) { return s.Sum(ch => _glyphs[(ch - 32) * 9]) * size; }
+
+        /// The largest size up to `size` at which s is no wider than `wide`.
+        public float Fit(string s, float size, float wide) { return Mathf.Min(size, wide / Width(s, 1)); }
 
         /// Centred on x, baseline at y. Shrinks a little to fit, else breaks into two lines. True when it did.
         public bool Word(string s, float x, float y, float size, float wide, int when = 0) { return Word(s, x, y, size, wide, when, White); }
@@ -345,8 +379,13 @@ public static class HouseBuilderBar
             case P_HOUSEITEM + HBMenu.H_INSIDE: Frame(d); d.Box(Wall, -70, 100, 0, 90, 1500, 2400); d.Rod(Red, 60, -900, 0, 60, -900, 1500, 110); d.Rod(Blue, 60, -1200, 0, 60, -1200, 1500, 110); d.Rod(Yellow, 60, -300, 0, 60, -300, 2400, 90); break;
             case P_HOUSEITEM + HBMenu.H_STUDS: Frame(d); break;
             case P_HOUSEITEM + HBMenu.H_COPYUP: Shell(d, 0, 1000, Wall, 300); Shell(d, 2600, 1000, Wall, 300); d.Flat(Arrow(0.66f, -0.5f, 0.66f, 0.6f), Green); break;
-            case P_HOUSEITEM + HBMenu.H_WIRING: d.Flat(Poly(0.18f, 0.85f, -0.5f, -0.12f, -0.06f, -0.12f, -0.2f, -0.85f, 0.5f, 0.16f, 0.06f, 0.16f), Yellow); break;
-            case P_HOUSEITEM + HBMenu.H_PIPES: Pipes(d); break;
+            case P_HOUSEITEM + HBMenu.H_SERVICES: // pipes and a flash
+                Pipes(d); d.Flat(Poly(-0.42f, 0.95f, -0.92f, 0.16f, -0.56f, 0.16f, -0.7f, -0.45f, -0.06f, 0.4f, -0.44f, 0.4f), Yellow);
+                break;
+            case P_HOUSEITEM + HBMenu.H_WHO: // two people
+                d.Flat(p => Mathf.Min((p - new Vector2(0.38f, 0.42f)).magnitude - 0.25f, Mathf.Max((p - new Vector2(0.38f, -0.42f)).magnitude - 0.48f, -0.55f - p.y)), Grey);
+                d.Flat(p => Mathf.Min((p - new Vector2(-0.22f, 0.3f)).magnitude - 0.31f, Mathf.Max((p - new Vector2(-0.22f, -0.7f)).magnitude - 0.6f, -0.78f - p.y)), Pale);
+                break;
             case P_HOUSEITEM + HBMenu.H_SAVE: // a disk
                 d.Flat(RBox(0, 0, 0.72f, 0.72f, 0.12f), Blue); d.Bare(RBox(0.04f, 0.46f, 0.34f, 0.25f, 0.03f), Pale); d.Bare(RBox(0.2f, 0.46f, 0.08f, 0.17f, 0.02f), Blue); d.Bare(RBox(0, -0.3f, 0.5f, 0.34f, 0.04f), Pale);
                 d.Bare(Seg(-0.32f, -0.2f, 0.32f, -0.2f, 0.035f), Grey); d.Bare(Seg(-0.32f, -0.4f, 0.32f, -0.4f, 0.035f), Grey);

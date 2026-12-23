@@ -3254,14 +3254,14 @@ export const HBMenu = {
   B_FLOOR: 2,
   B_HOLE: 3,
   H_FLOW: 0,
-  H_INSIDE: 1,
-  H_STUDS: 2,
-  H_COPYUP: 3,
-  H_WIRING: 4,
-  H_PIPES: 5,
-  H_SAVE: 6,
-  H_LOAD: 7,
-  H_EXAMPLE: 8,
+  H_SERVICES: 1,
+  H_INSIDE: 2,
+  H_STUDS: 3,
+  H_COPYUP: 4,
+  H_SAVE: 5,
+  H_LOAD: 6,
+  H_EXAMPLE: 7,
+  H_WHO: 8,
   H_REMOVE: 9,
   H_EMPTY: 10,
   H_BEAM: 11,
@@ -3284,6 +3284,27 @@ export const HBMenu = {
   CMD_SAME: 12,
   CMD_TURN: 13,
   CMD_ROW: 14,
+  CMD_EMPTY: 15,
+  TAP_DOOR: 0,
+  TAP_WINDOW: 1,
+  TAP_TURN: 2,
+  TAP_SAME: 3,
+  TAP_DELETE: 4,
+  TAPS: 5,
+  TapName(tile) {
+    switch (tile) {
+      case 0:
+        return "Door";
+      case 1:
+        return "Window";
+      case 2:
+        return "Turn";
+      case 3:
+        return "Same again";
+      default:
+        return "Delete";
+    }
+  },
   Kinds(tool) {
     switch (tool) {
       case 0:
@@ -3500,26 +3521,26 @@ export const HBMenu = {
     if ((tool === 3)) return ((HBMenu.ListOf(kind) >= 0) ? HBMenu.RoomName(kind) : ((HBMenu.SetOf(kind) >= 0) ? (HBMenu.RoomName(HBMenu.SetOf(kind)) + " set") : HBMenu.PieceName(HBMenu.PieceOf(kind))));
     if ((tool === 6)) {
       switch (kind) {
-        case 3:
-          return "Copy floor up";
         case 4:
-          return "Wiring";
-        case 5:
-          return "Pipes";
+          return "Copy floor up";
+        case 1:
+          return "Wiring and pipes";
         case 0:
           return "Chi flow";
-        case 1:
-          return "See inside walls";
         case 2:
+          return "See inside walls";
+        case 3:
           return "Studs";
-        case 6:
+        case 5:
           return "Save";
-        case 7:
+        case 6:
           return "Load";
-        case 8:
+        case 7:
           return "Example house";
         case 10:
           return "Empty plot";
+        case 8:
+          return "Who builds";
         case 9:
           return "Remove this floor";
         default:

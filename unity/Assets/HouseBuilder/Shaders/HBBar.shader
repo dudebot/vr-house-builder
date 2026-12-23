@@ -16,6 +16,7 @@ Shader "House Builder/Bar"
         _Hud ("Fixed to the view", Float) = 1
         _Fit ("Widest row, units", Float) = 1190
         _Fade ("Fade", Range(0, 1)) = 1
+        _Tip ("Line: far end, and the near end's height", Vector) = (0, 0, 0, 0)
     }
     SubShader
     {
@@ -36,14 +37,14 @@ Shader "House Builder/Bar"
             sampler2D _Pics, _Font;
             float4 _Font_TexelSize;
             float _FontSpread, _Hud, _Fit, _Fade;
-            float4 _Plate, _Accent, _Danger, _Warn;
+            float4 _Plate, _Accent, _Danger, _Warn, _Tip;
             float4 _Place[ITEMS]; // x, y, scale, alpha
             float4 _Look[ITEMS];  // chosen 0..1, pointed at 0..1, tone (0 accent, 1 danger, 2 asks, 3 stands at the right edge of the view), state 0 or 1
             float _VRChatMirrorMode, _VRChatCameraMode;
 
             struct appdata
             {
-                float4 vertex : POSITION;  // x, y in units about the item's middle, z = part: 0 plate, 1 picture, 2 letter, 3 key cap or lamp
+                float4 vertex : POSITION;  // x, y in units about the item's middle, z = part: 0 plate, 1 picture, 2 letter, 3 key cap or lamp, 4 the line of the tap menu
                 float4 color : COLOR;
                 float2 uv : TEXCOORD0;     // picture or letter; for plates the place in units
                 float2 item : TEXCOORD1;   // item number, when to show: 0 always, 1 desktop, 2 VR, 3 state on, 4 state off
@@ -82,6 +83,7 @@ Shader "House Builder/Bar"
                     at += p.xy;
                     o.pos = float4(at.x * unit / aspect, (at.y * unit - 1.0) * _ProjectionParams.x, 0.5, 1);
                 }
+                else if (v.vertex.z > 3.5) o.pos = UnityObjectToClipPos(float4(lerp(float3(0, _Tip.w, 0), _Tip.xyz, v.uv.y) + float3(v.vertex.x, 0, 0), 1));
                 else o.pos = UnityObjectToClipPos(float4(p.xy + at, -9.0 * max(o.look.x, o.look.y * 0.6), 1)); // chosen and pointed-at tiles stand a little nearer
                 if (!show) o.pos = float4(2, 2, 2, 1);
                 o.col = v.color; o.col.a *= p.w * _Fade;
@@ -100,7 +102,8 @@ Shader "House Builder/Bar"
                 float letter = tex2D(_Font, i.uv).a;
                 float px = max(max(fwidth(i.uv.x), fwidth(i.uv.y)), 1e-5);
                 float4 c;
-                if (part < 0.5)
+                if (part > 3.5) c = float4(1, 1, 1, 1);
+                else if (part < 0.5)
                 {
                     float d = Box(i.uv, i.box.xy, 13);
                     float4 on = i.look.z < 0.5 ? _Accent : i.look.z < 1.5 ? _Danger : _Warn;

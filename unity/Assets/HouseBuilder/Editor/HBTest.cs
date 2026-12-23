@@ -24,8 +24,17 @@ using VRC.Udon;
 ///   typing  chat or a menu is open: what is typed must not touch the house (desktop); trigger under a menu (VR)
 ///   tough   dead zone, one-frame clicks, a stalled frame, odd wheels, outside walls, the stairs on foot
 ///   stairs  up the example's stairs and down again with ClientSim's own walking, in the middle and near both edges
+///   menu    every tile of the menu at a thing, on every kind of target, and every way to close it
+///   start   a world nobody has touched: Start empty; started: the same after a first edit
+///   lock    Who builds, at the player who may decide (what others are told is tools/netsim's part)
+///   short   short drags of stretching things, from far away
+///   services  wiring and pipes in one press and one undo; small: hints, held keys, the gliding bar
+///   others  the shape the others are told of while a stroke runs (what they see: tools/netsim)
+///   waiting  with a corner pinned, the menu open or a question asked, a drag does what it always does; upstairs: stairs and a copied floor in both orders
+///   review  the faults an outside review found; the network half is in tools/netsim
+///   novice  a beginner with an unsteady hand and a first player's goals: -rounds N, -seed N; reports how many tries each took
 ///   speed   milliseconds a frame in our Udon programs, idle and while dragging a wall in the full house
-public static class HBTest
+public static partial class HBTest
 {
     const string Flag = "HouseBuilder.Rig";
     static readonly Stack<IEnumerator> Work = new Stack<IEnumerator>();
@@ -233,6 +242,18 @@ public static class HBTest
             case "random": yield return RandomActions(); break;
             case "stairs": yield return Stairs(); break;
             case "speed": yield return Speed(); break;
+            case "menu": yield return Menu(); break;
+            case "start": yield return StartEmpty(false); break;
+            case "started": yield return StartEmpty(true); break;
+            case "lock": yield return Lock(); break;
+            case "short": yield return ShortDrags(); break;
+            case "novice": yield return Novices(); break;
+            case "services": yield return Services(); break;
+            case "small": yield return Small(); break;
+            case "waiting": yield return Waiting(); break;
+            case "review": yield return Review(); break;
+            case "upstairs": yield return Upstairs(); break;
+            case "others": yield return OthersPart(); break;
             default: Check("known part", false, Part); break;
         }
     }
@@ -407,16 +428,20 @@ public static class HBTest
         var sample = new int[P.Table.Length];
         bool read = HBPack.Unpack(HBPack.FromText(P.Tool.house.sampleCode), sample) == HBPack.OK;
         Need("the sample house can be read", read);
-        yield return EmptyPlot();
+        // the document may begin where a player does, in the untouched example house
+        bool own = steps.Any(l => l.Contains("CMD_EMPTY"));
+        if (own) Need("the walk begins in the example house", P.Count(0) > 100, P.Count(0) + " records"); else yield return EmptyPlot();
         if (P.ToolIsPickup) { yield return P.Stand(new Vector3(0, -0.15f, -8)); yield return TakeTool(); yield return P.Stand(P.Plan(6, -3)); }
         bool more_ = Array.IndexOf(Environment.GetCommandLineArgs(), "-sets") >= 0; // the second list: actions 1 to 24, then room sets
         string dir = Path.Combine(Shots, (P.VR ? "vr" : "desktop") + (more_ ? "-sets" : ""));
         if (Directory.Exists(dir)) foreach (string old in Directory.GetFiles(dir, "step-*.jpg")) File.Delete(old); // no picture of an earlier run may stay
         var s = Script(dir); P.Trace = true;
         List<string> more = more_ ? HBTestScript.Block(doc, "steps-continued") : null;
-        yield return s.Play(steps, "step", more_ ? P.VR ? 25 : 24 : 0); // up to the stairs; VR has one more, to start building
+        yield return s.Play(steps, "step", more_ ? own || P.VR ? 25 : 24 : 0); // up to the stairs; VR has one more, to start building
         if (more_ && s.Problem.Length == 0) yield return s.Play(more);
         yield return Wait(0.5f);
+        // wires and pipes come in many small edits: wait until nothing has moved for two seconds
+        for (int i = 0, had = -1; own && i < 15 && had != P.Count(0); i++) { had = P.Count(0); yield return Wait(2); }
         foreach (string c in s.CountsPerSection()) Debug.Log("[PlayTest] count " + c);
         Debug.Log("[PlayTest] count total: " + s.Totals);
         s.WritePage(Path.Combine(dir, "index.html"), "The example house, click by click", "Built from an empty plot by the test player (" + (P.VR ? "VR" : "desktop") + ") in ClientSim, from the steps in docs/WALKTHROUGH.md." + (s.Problem.Length > 0 ? " It stopped early: " + s.Problem : ""));
@@ -428,6 +453,14 @@ public static class HBTest
         var off = HBTestScript.Differences(sample, P.Table, float.Parse(Arg("-slack", "300")));
         foreach (string d in off.Take(40)) Debug.Log("[PlayTest] differs: " + d);
         Check("it is the sample house", off.Count == 0, off.Count + " differences");
+        if (!own) yield break;
+        // wires and pipes find their own way, so they are weighed, not matched one by one
+        foreach (int k in new[] { HBSchema.K_ELECTRICAL, HBSchema.K_PLUMBING })
+        {
+            float Metres(int[] t) { return HBTestPlayer.Records(t, k).Sum(o => new Vector3(t[o + 6] - t[o + 3], t[o + 7] - t[o + 4], t[o + 8] - t[o + 5]).magnitude) / 1000; }
+            float want = Metres(sample), have = Metres(P.Table);
+            Check((k == HBSchema.K_ELECTRICAL ? "wires" : "pipes") + " like the sample's, within 5 percent", want > 0 && Mathf.Abs(have - want) < want * 0.05f, have.ToString("F1") + " m in " + P.Count(k) + " pieces, sample " + want.ToString("F1") + " m in " + HBTestPlayer.Records(sample, k).Count());
+        }
     }
 
     // ---------------------------------------------------------------- rough handling
@@ -465,7 +498,7 @@ public static class HBTest
         {
             string had = HBTestPlayer.Print(P.Table);
             yield return Use("delete", "7.5 2 1.2"); yield return Wait(0.3f);
-            Check("with the Door tool still chosen, X deletes the wall looked at", P.Count(HBSchema.K_WALL) == 0, "the player reads: " + P.Tag.Replace("\n", " / ")); // DECISIONS section 17
+            Check("with the Door tool still chosen, X deletes the wall looked at", P.Count(HBSchema.K_WALL) == 0, "the player reads: " + P.Tag.Replace("\n", " / "));
             if (P.Count(HBSchema.K_WALL) == 0) { yield return Use("undo"); yield return Wait(0.3f); }
             Need("the wall and its door stand", HBTestPlayer.Print(P.Table) == had, Walls());
         }
@@ -618,12 +651,12 @@ public static class HBTest
         Note("worst frame in our programs by processor time, on this PC in the editor: pointing " + pointing.ToString("F1") + " ms; dragging " + Three(drags) + "; after letting go " + Three(afters));
         Check("dragging: the worst frame is under 30 ms at least once in three", drags.Min() < 30, Three(drags));
         Check("after letting go: the worst frame is under 30 ms at least once in three", afters.Min() < 30, Three(afters));
-        foreach (string press in new[] { "wiring", "pipes", "copyup" })
+        foreach (string press in new[] { "wiring", "pipes", "services", "copyup" }.Where(_controls.ContainsKey))
         {
             // each from a house that lacks it: the example without wires and pipes, and for copying without its upper floor
             yield return Stripped(press == "copyup");
             yield return P.Stand(P.Plan(6, -3)); yield return Wait(6);
-            int kind = press == "wiring" ? HBSchema.K_ELECTRICAL : press == "pipes" ? HBSchema.K_PLUMBING : HBSchema.K_LEVEL;
+            int kind = press == "wiring" || press == "services" ? HBSchema.K_ELECTRICAL : press == "pipes" ? HBSchema.K_PLUMBING : HBSchema.K_LEVEL;
             int had = P.Count(kind), all = P.Count(0);
             Need(press + ": the house lacks it", had == (press == "copyup" ? 1 : 0), had + " of that kind in " + all + " records");
             yield return Measure(press, clocks, Both(Use(press), Wait(8)), () => P.Count(kind) > had);

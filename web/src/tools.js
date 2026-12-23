@@ -54,10 +54,10 @@ function aimed(t, level, tool, kind, p) {
   const foot = near && near.kind === S.K_WALL && tool === M.T_BUILD && ((near.z < 300 && !near.top) || nearJoint(t, level, near)), spot = foot ? near : floor;
   const grab = (id, h) => {
     const k = kindOf(t, id), at = { id, x: h.x, y: h.y, z: h.z ?? 0, dist: h.dist, top: h.top }, n = nameOf(t, id);
-    if (k === S.K_WALL) { const e = freeEnd(t, level, id, h.x, h.y); return e < 0 ? { ...at, do: 'wall', arrow: 'move', text: 'Drag to move this wall' } : { ...at, do: 'end', end: e, arrow: 'end' + e, text: 'Drag to stretch this wall' }; }
-    if (k === S.K_OPENING) { const o = rec(t, id), wall = t[o + 3], [s] = along(t, wall, h.x, h.y), g = Place ? Place.OpeningGrip(t, id, h.x, h.y) : -1; return { ...at, do: g < 0 ? 'slide' : 'edge', end: g, wall, from: s, arrow: g < 0 ? 'slide' : 'end' + g, text: g < 0 ? `Drag to slide this ${n}` : `Drag to resize this ${n}` }; }
-    if (k === S.K_FURNITURE) { const end = Place ? Place.FurnitureGrip(t, id, h.x, h.y, 200) : -1; return { ...at, do: end >= 0 ? 'size' : 'piece', end, text: end >= 0 ? `Drag to stretch this ${n}` : `Drag to move this ${n}` }; }
-    if (k === S.K_STAIR) return { ...at, do: 'stair', text: 'Drag to move the stairs' };
+    if (k === S.K_WALL) { const e = freeEnd(t, level, id, h.x, h.y); return e < 0 ? { ...at, do: 'wall', arrow: 'move', text: 'Move wall' } : { ...at, do: 'end', end: e, arrow: 'end' + e, text: 'Stretch wall' }; }
+    if (k === S.K_OPENING) { const o = rec(t, id), wall = t[o + 3], [s] = along(t, wall, h.x, h.y), g = Place ? Place.OpeningGrip(t, id, h.x, h.y) : -1; return { ...at, do: g < 0 ? 'slide' : 'edge', end: g, wall, from: s, arrow: g < 0 ? 'slide' : 'end' + g, text: g < 0 ? `Slide ${n}` : `Resize ${n}` }; }
+    if (k === S.K_FURNITURE) { const end = Place ? Place.FurnitureGrip(t, id, h.x, h.y, 200) : -1; return { ...at, do: end >= 0 ? 'size' : 'piece', end, text: end >= 0 ? `Stretch ${n}` : `Move ${n}` }; }
+    if (k === S.K_STAIR) return { ...at, do: 'stair', text: 'Move stairs' };
     return null;
   };
   if (tool === M.T_HOUSE) { const b = aimed(t, level, M.T_BUILD, 0, p); return { do: 'house', id: b.id, was: b.do, text: M.KindName(tool, kind) }; } // things are outlined as in Build, so X, G and T work
@@ -109,9 +109,10 @@ export function plan(t, level, tool, kind, g, q, moved, c) {
     case 'wall': { if (!moved) return out(R.NOTHING, g.text, { tap: true }); const f = wallFrame(t, g.id), got = new Int32Array(1), d = Math.round((dx * f.nx + dy * f.ny) / STEP) * STEP, code = Room.MoveWallFar(t, ops, g.id, d, STEP, got); return out(ops[0] ? R.OK : code || R.NOTHING, got[0] ? `Move wall ${m1(Math.abs(got[0]))} m` : g.text, { why: code && code !== R.NOTHING ? R.Text(code) : ops[0] && got[0] !== d ? 'Joins the other wall.' : '' }); }
     case 'end': { if (!moved) return out(R.NOTHING, g.text, { tap: true }); const xy = new Int32Array(2), o = rec(t, g.id), e = g.end ? 3 : 5; Room.SnapWallTo(t, level, t[o + e], t[o + e + 1], q.x, q.y, REACH, step(t), xy); return out(Room.MoveWallEnd(t, ops, g.id, g.end, xy[0], xy[1]), `Wall ${m1(Math.hypot(xy[0] - t[o + e], xy[1] - t[o + e + 1]))} m`); }
     case 'open': {
-      const door = tool === M.T_DOOR, high = !door && kind === 1, type = door ? (kind ? S.OP_PASSAGE : -1) : S.OP_WINDOW, z = high ? [1350, 2100] : [0, 0];
-      if (!moved) { let code; const half = (c.size?.[0] ?? 1200) / 2; if (high || c.size) code = Place.OpeningSpan(t, ops, g.wall, Math.round(g.from - half), Math.round(g.from + half), ...z, type); else code = Place.Opening(t, ops, level, Math.round(g.x), Math.round(g.y), type); return out(code, openText(ops, code)); }
-      const [s] = along(t, g.wall, q.x, q.y), a = Math.round(g.from / STEP) * STEP, b = Math.round(s / STEP) * STEP, code = Place.OpeningSpan(t, ops, g.wall, Math.min(a, b), Math.max(a, b), ...z, type); return out(code, openText(ops, code));
+      const door = tool === M.T_DOOR, high = !door && kind === 1, like = c.size, outer = t[rec(t, g.wall) + S.W_ROLE] === S.ROLE_EXTERIOR, z = like ? [like.sill, like.sill + like.height] : high ? [1350, 2100] : [0, 0]; let type = door ? (kind ? S.OP_PASSAGE : -1) : S.OP_WINDOW;
+      if (door && outer && (like?.type === S.OP_ENTRY || like?.type === S.OP_BACKDOOR)) type = like.type; // Same again of a front door is a front door
+      if (!moved) { const code = Place.OpeningSized(t, ops, level, g.x, g.y, type, like?.width ?? 0, like?.height ?? (high ? 750 : 0), like?.sill ?? (high ? 1350 : -1)); return out(code, openText(ops, code)); }
+      const [s] = along(t, g.wall, q.x, q.y), a = Math.round(g.from / STEP) * STEP, b = Math.round(s / STEP) * STEP; if (door && Math.abs(b - a) > 1000) type = S.OP_PASSAGE; const code = Place.OpeningSpan(t, ops, g.wall, Math.min(a, b), Math.max(a, b), ...z, type); return out(code, openText(ops, code));
     }
     case 'slide': { if (!moved) return out(R.NOTHING, g.text, { tap: true }); const o = rec(t, g.id); let x = q.x, y = q.y; if (!q.wall || q.wall === g.wall) { const f = wallFrame(t, g.wall), s = along(t, g.wall, x, y)[0] - g.from + t[o + 4] + t[o + 5] / 2; x = f.x + f.ux * s; y = f.y + f.uy * s; } return out(Place.OpeningMove(t, ops, g.id, Math.round(x), Math.round(y)), `Slide ${nameOf(t, g.id)}`); }
     case 'edge': { if (!moved) return out(R.NOTHING, g.text, { tap: true }); const [s] = along(t, g.wall, q.x, q.y), code = Place.OpeningResize(t, ops, g.id, g.end, Math.round(s)); return out(code, openText(ops, code) || 'Resize'); }
@@ -139,6 +140,6 @@ export function trial(t, ops) { const s = t.slice(), a = ops.slice(), back = bat
 /// G: tool, kind and size of something that stands there.
 export function sameAs(t, id) {
   const o = rec(t, id), k = t[o + 1]; if (k === S.K_WALL || k === S.K_FLOOR) return { tool: M.T_BUILD, kind: 0 }; if (k === S.K_STAIR) return { tool: M.T_STAIRS, kind: 0 };
-  if (k === S.K_OPENING) { const y = t[o + S.O_TYPE], win = y === S.OP_WINDOW; return { tool: win ? M.T_WINDOW : M.T_DOOR, kind: win ? +(t[o + S.O_SILL] > 1100) : +(y === S.OP_PASSAGE), size: [t[o + S.O_WIDTH], 0] }; }
+  if (k === S.K_OPENING) { const y = t[o + S.O_TYPE], win = y === S.OP_WINDOW; return { tool: win ? M.T_WINDOW : M.T_DOOR, kind: win ? +(t[o + S.O_SILL] > 1100) : +(y === S.OP_PASSAGE), size: { width: t[o + S.O_WIDTH], height: t[o + S.O_HEIGHT], sill: t[o + S.O_SILL], type: y } }; }
   if (k === S.K_FURNITURE) for (let i = 0; i < M.Kinds(M.T_FURNITURE); i++) if (M.PieceOf(i) === t[o + S.U_TYPE]) return { tool: M.T_FURNITURE, kind: i, size: [t[o + S.U_W], t[o + S.U_D]] }; return null;
 }

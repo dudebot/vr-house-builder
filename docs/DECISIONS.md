@@ -25,3 +25,12 @@
 | A timber machine | no machine software has opened the BTLx | any free BTLx viewer; the part axes are described at `Btlx()` in `src/hb/Export.cs` |
 | Floors, roofs, sheathing, engineering | outside this version | `HBFrame.cs` frames walls only |
 | Sloped or curved floors, walls of varying height | the layout has no fields for them | `HBSchema.cs` |
+
+**Known gaps of the second round of controls**
+
+- By hand the example house takes 90 presses on desktop and 85 in VR, wiring and pipes included; the target was 60. Room sets reach 57.
+- Not tried: the real VRChat client, a headset, speed on a Quest, two real players.
+- Moving a wall by its lowest 30 cm draws instead of moving; the text does not say so yet.
+- If the referee leaves while wiring is drawn, half of it can stay. Pressing the item again completes it.
+- The ghost of a new door is pale against a light wall.
+- Focus lost is only noticed while the mouse button was down.

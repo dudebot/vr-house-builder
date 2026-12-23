@@ -16,6 +16,7 @@ ul{margin:4px 0;padding-left:0;list-style:none}li{margin:4px 0}#found button{tex
 details{margin-top:6px}summary{cursor:pointer;color:var(--on)}
 #tag{position:absolute;pointer-events:none;background:var(--dark);color:#fff;padding:5px 10px;border-radius:7px;max-width:330px;font-size:15px;line-height:1.3;transform:translate(-50%,26px);text-align:center}
 #tag b{display:block;font-weight:600}#tag span{color:#ffd98a}#tag.bad{background:#7a1d10f2}
+#menu{position:absolute;inset:0;pointer-events:none}#menu svg{position:absolute;inset:0;width:100%;height:100%}#menu line{stroke:#ffd257;stroke-width:2}#menu div{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:#1b262ef2;color:#fff;border:2px solid #6a7b86;border-radius:9px;line-height:1.1;text-align:center}#menu div svg{position:static;width:40%;height:auto}#menu .on{background:var(--on);border-color:#fff;transform:scale(1.06)}
 #cross{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #0008;pointer-events:none}
 #bar{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:grid;gap:5px;justify-items:center;pointer-events:none;width:max-content}
 #bar>div{display:flex;gap:5px;pointer-events:auto;background:#1b262ecc;border-radius:11px;padding:5px}
@@ -36,6 +37,6 @@ details{margin-top:6px}summary{cursor:pointer;color:var(--on)}
 <details><summary>What is tradition, what is our drawing</summary>
 <p><b>Tradition.</b> Feng shui pictures <i>qi</i> (chi) coming in at the front door, winding through the house and gathering in the rooms. The list is what the tradition says; the thing each rule is about is outlined in the house. Rest the mouse on a line for the reason and who teaches it.</p>
 <p><b>Our drawing.</b> The colours and dots show how something coming in at the front door would walk to each room. It is a picture of the idea, not a measurement of anything.</p></details></div>
-<div id="cross" hidden></div><div id="tag" role="status" hidden></div>
+<div id="menu"></div><div id="cross" hidden></div><div id="tag" role="status" hidden></div>
 <div id="bar"><div id="kinds"></div><div id="tools"></div><div id="also"></div></div>
 <script type="module">/*BUNDLE*/</script></body></html>

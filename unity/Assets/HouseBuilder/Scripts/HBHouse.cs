@@ -31,6 +31,13 @@ public class HBHouse : UdonSharpBehaviour
     public TMPro.TMP_InputField codeField;
 
     [UdonSynced] private byte[] _snapshot = new byte[0];
+    [NonSerialized] public bool locked;        // only the referee may change the house. The newest word this player has heard:
+    private int _lockNo;                       // every change of the lock has a higher number than the last
+    [UdonSynced] private bool _lockedSynced;
+    [UdonSynced] private int _lockNoSynced;
+    [UdonSynced] private bool _fresh;          // nobody has changed the sample house yet: the referee's word
+    private bool _touched;                     // ... but this player has seen a change since, and a late snapshot must not say otherwise
+    [NonSerialized] public bool untouched;     // both together: starting empty costs nobody anything
 
     [NonSerialized] public int[] table;
     [NonSerialized] public int level;  // the level this player works on
@@ -61,7 +68,10 @@ public class HBHouse : UdonSharpBehaviour
     private int[] _serviceMemory, _serviceOps;
     private int[] _routeTable;               // the house as it was at the press: others may go on building
     private int _routeGroup, _routeTag = -1;
-    private bool _routeReady;
+    private string _routeSaid = "";         // what the pipes lack, while the wiring is drawn
+    private int _routeChanges;
+    private bool _routeReady, _rolling;      // _rolling: half a wiring is being taken back
+    private int _routeBase;                  // the house this press belongs to
     [NonSerialized] public int routed, outdated; // bits: 1 wiring, 2 pipes: drawn by this player's press, and no longer up to date
     private byte[] _log = new byte[0];
     private int _logLine;
@@ -97,6 +107,7 @@ public class HBHouse : UdonSharpBehaviour
         if (HBPack.Unpack(HBPack.FromText(sampleCode), table) != HBPack.OK) _Blank();
         HBSync.NewBaseline(table, 0);
         _loaded = true;
+        _fresh = !_touched;
         Changed();
         Publish();
     }
@@ -110,6 +121,8 @@ public class HBHouse : UdonSharpBehaviour
     public int SubmitGroup(int[] ops, int group)
     {
         if (!_loaded) { Say("The house is still loading."); return -1; }
+        // an edit in between would split the one step that wiring and pipes are
+        if ((_working != 0 && group != _routeGroup) || (_rolling && _run != 0 && Time.time - _waitingSince < 4f)) { Say("Wiring first, a moment."); return -1; }
         // the referee's own edit was worked out on the very table it is checked against
         int[] expect = Networking.IsOwner(gameObject) ? new int[1] : HBEdit.Expect(table, ops);
         if (group == 0 && routed != 0) outdated |= routed;
@@ -121,10 +134,54 @@ public class HBHouse : UdonSharpBehaviour
     /// What became of an edit: -1 no answer yet, else a HBRules code.
     public int Answer(int tag) { return tag < 0 ? HBRules.BUSY : _answers[(tag >> 2) & (TAGS - 1)]; }
 
+    const int LOCKED = 900; // beside the kernel's codes (HBRules)
+
+    private string OnlyOne() { return "Only " + Networking.GetOwner(gameObject).displayName + " builds here now."; }
+
+    /// Says so and returns true when this player may not change the house. The referee checks again.
+    private bool Shut()
+    {
+        if (!locked || Networking.IsOwner(gameObject)) return false;
+        Say(OnlyOne());
+        return true;
+    }
+
+    /// Who may build: everyone, or only the referee. It outlives the referee: the next one holds it then.
+    public void SetLock(bool on)
+    {
+        if (!Networking.IsOwner(gameObject)) { Say("Only " + Networking.GetOwner(gameObject).displayName + " can change that."); return; }
+        if (_taking || !_loaded) { Say("One moment, try again."); return; }
+        locked = on; _lockNo++;
+        SendCustomNetworkEvent(NetworkEventTarget.Others, nameof(LockNews), locked, _lockNo); // ahead of the snapshot, which may never leave if this player does
+        if (on && _offered.Length > 0) CloseOffer(4);
+        Say(on ? "Only you build here now." : "Everyone may build.");
+        hand.HouseChanged();
+        Publish();
+    }
+
+    /// The lock as the referee set it; or, just after a referee has left, as any of the others remembers it.
+    [NetworkCallable(10)]
+    public void LockNews(bool on, int number)
+    {
+        VRCPlayerApi from = NetworkCalling.CallingPlayer;
+        if (!Utilities.IsValid(from) || (!from.IsOwner(gameObject) && !(_taking && Networking.IsOwner(gameObject)))) return;
+        TakeLock(on, number);
+    }
+
+    private void TakeLock(bool on, int number)
+    {
+        if (number <= _lockNo) return;
+        _lockNo = number;
+        if (locked == on) return;
+        locked = on;
+        hand.HouseChanged();
+    }
+
     // mode: 0 edit, 1 undo, 2 redo
     private int Send(byte[] edit, byte[] expect, int mode, int group)
     {
         if (!_loaded) { Say("The house is still loading."); return -1; }
+        if (!(_rolling && mode == 1) && Shut()) return -1;
         if (edit.Length + expect.Length > MAX_EVENT) { Say("Too much at once. Delete parts first."); return -1; }
         if (mode != 0)
         {
@@ -147,10 +204,11 @@ public class HBHouse : UdonSharpBehaviour
     {
         if (!Networking.IsOwner(gameObject) || !_loaded) return;
         VRCPlayerApi from = NetworkCalling.CallingPlayer;
-        if (!Utilities.IsValid(from)) from = Networking.LocalPlayer;
+        if (!Utilities.IsValid(from)) { if (locked) return; from = Networking.LocalPlayer; } // a sender who has left is nobody
         int[] result = new int[1];
         byte[] final = null;
         if (_taking) result[0] = HBRules.BUSY;
+        else if (locked && !from.isLocal && !TakesBack(from.playerId, edit, tag)) result[0] = LOCKED;
         else if (baseline != table[HBSchema.BASELINE]) result[0] = HBRules.OTHER_HOUSE; // meant for a house that is gone
         else final = HBSync.Accept(table, edit, expect, result, _undoBuffer());
         if (final == null)
@@ -158,10 +216,56 @@ public class HBHouse : UdonSharpBehaviour
             SendCustomNetworkEvent(NetworkEventTarget.All, nameof(Refused), from.playerId, tag, result[0]);
             return;
         }
+        Touch();
+        if (!locked && (tag & 3) == 0 && Drawn(final)) Drew(from.playerId);
         if (from.isLocal) Remember(final, HBEdit.ToBytes(_lastUndo), tag);
         SendCustomNetworkEvent(NetworkEventTarget.Others, nameof(Applied), table[HBSchema.BASELINE], table[HBSchema.REVISION], final, from.playerId, tag);
         Changed();
         PublishSoon();
+    }
+
+    // The lock may fall in the middle of somebody's wiring. The half that was accepted before must be able to go again.
+    const int DRAWERS = 8;
+    private int[] _drawers = new int[DRAWERS];
+    private float[] _drawnAt = new float[DRAWERS];
+
+    private bool TakesBack(int player, byte[] edit, int tag)
+    {
+        if ((tag & 3) != 1) return false;
+        for (int i = 0; i < DRAWERS; i++) if (_drawers[i] == player && Time.time - _drawnAt[i] < 15f) return Drawn(edit);
+        return false;
+    }
+
+    private void Drew(int player)
+    {
+        int at = 0; // the player's own place, else the one unused for longest
+        for (int i = 0; i < DRAWERS; i++) { if (_drawers[i] == player) { at = i; break; } if (_drawnAt[i] < _drawnAt[at]) at = i; }
+        _drawers[at] = player; _drawnAt[at] = Time.time;
+    }
+
+    /// Is every record of this edit one that HBServices drew, before or after it?
+    private bool Drawn(byte[] edit)
+    {
+        int[] ops = HBEdit.FromBytes(edit);
+        if (ops[0] < 1) return false;
+        for (int i = 0; i < ops[0]; i++)
+        {
+            int p = HBEdit.OpAt(i);
+            if (ops[p] == HBEdit.OP_PUT)
+            {
+                int k = ops[p + 1 + HBSchema.KIND];
+                if ((k != HBSchema.K_ELECTRICAL && k != HBSchema.K_PLUMBING && k != HBSchema.K_FURNITURE) || ops[p + 1 + HBSchema.R_AUTO] != 1) return false;
+            }
+            else if (ops[p] == HBEdit.OP_DELETE)
+            {
+                int o = HBStore.Find(table, ops[p + 1]);
+                if (o < 0) continue;
+                int k = table[o + HBSchema.KIND];
+                if ((k != HBSchema.K_ELECTRICAL && k != HBSchema.K_PLUMBING && k != HBSchema.K_FURNITURE) || table[o + HBSchema.R_AUTO] != 1) return false;
+            }
+            else return false;
+        }
+        return true;
     }
 
     private int[] _lastUndo;
@@ -178,6 +282,7 @@ public class HBHouse : UdonSharpBehaviour
         if (!Utilities.IsValid(from) || !from.IsOwner(gameObject) || Networking.IsOwner(gameObject)) return; // only the referee's word counts
         if (!_loaded) return;
         int what = HBSync.Receive(table, baseline, revision, edit, _undoBuffer());
+        Touch();
         if (what == HBSync.APPLIED)
         {
             if (playerId == Networking.LocalPlayer.playerId) Remember(edit, HBEdit.ToBytes(_lastUndo), tag);
@@ -215,12 +320,13 @@ public class HBHouse : UdonSharpBehaviour
             }
             else _run = 0;
         }
-        Say(mode == 0 ? Reason(code) : (mode == 1 ? "Can't undo: " : "Can't redo: ") + (code == HBRules.STALE ? "someone changed it since." : Reason(code)));
+        Say(mode == 0 || code == LOCKED ? Reason(code) : (mode == 1 ? "Can't undo: " : "Can't redo: ") + (code == HBRules.STALE ? "someone changed it since." : Reason(code)));
     }
 
     /// Why something was refused, for a player. Codes no player can cause leave a line in the log: they are bugs.
     public string Reason(int code)
     {
+        if (code == LOCKED) return OnlyOne();
         if (code == HBRules.UNKNOWN_KIND || code == HBRules.NO_LEVEL || code == HBRules.BAD_TYPE || code == HBRules.BAD_SIZE || code == HBRules.BAD_EDIT) Debug.Log("HB bug: refused with code " + code);
         return HBRules.Text(code);
     }
@@ -257,6 +363,7 @@ public class HBHouse : UdonSharpBehaviour
     private void Publish()
     {
         _snapshot = HBPack.Pack(table);
+        _lockedSynced = locked; _lockNoSynced = _lockNo;
         RequestSerialization();
     }
 
@@ -267,11 +374,15 @@ public class HBHouse : UdonSharpBehaviour
 
     public override void OnDeserialization()
     {
+        TakeLock(_lockedSynced, _lockNoSynced);
         if (table == null || _snapshot.Length == 0) return; // before Start; _snapshot is read again later
         int what = HBSync.Snapshot(table, _snapshot, !_loaded);
         if (what == HBSync.APPLIED) { _loaded = true; _lost = false; Changed(); }
         else if (what == HBSync.NEED_SNAPSHOT) AskAgain();
+        if (untouched != (_fresh && !_touched)) { untouched = _fresh && !_touched; hand.HouseChanged(); }
     }
+
+    private void Touch() { _touched = true; _fresh = false; }
 
     /// Nobody may grab the referee's whistle; it only moves when the referee leaves.
     public override bool OnOwnershipRequest(VRCPlayerApi requester, VRCPlayerApi newOwner) { return false; }
@@ -281,6 +392,7 @@ public class HBHouse : UdonSharpBehaviour
     public override void OnOwnershipTransferred(VRCPlayerApi player)
     {
         if (!Utilities.IsValid(player) || table == null) return;
+        hand.HouseChanged(); // another player is the referee now
         if (!player.isLocal) { if (_loaded) SendCustomEventDelayedSeconds(nameof(_PassOn), 0.5f); return; } // let the new one notice first
         if (_snapshot.Length > 0 && HBSync.Snapshot(table, _snapshot, !_loaded) == HBSync.APPLIED) _loaded = true;
         _taking = true;
@@ -289,6 +401,7 @@ public class HBHouse : UdonSharpBehaviour
 
     public void _PassOn()
     {
+        SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(LockNews), locked, _lockNo);
         byte[] b = HBPack.Pack(table);
         if (b.Length <= MAX_EVENT) SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(Reminder), b);
     }
@@ -301,6 +414,7 @@ public class HBHouse : UdonSharpBehaviour
         if (HBSync.Snapshot(table, packed, !_loaded) != HBSync.APPLIED) return; // no further along than this copy
         if (!HBRules.CheckAll(table)) { if (before.Length > 0) HBPack.Unpack(before, table); return; }
         // Another baseline means another house. Nobody here can prove who is right, so keep both.
+        Touch(); // further along than this copy: somebody did something
         if (before.Length > 0 && HBPack.BaselineOf(before) != table[HBSchema.BASELINE]) Keep(before);
         _loaded = true;
     }
@@ -323,6 +437,7 @@ public class HBHouse : UdonSharpBehaviour
     private void SendHouse(byte[] packed)
     {
         if (Networking.IsOwner(gameObject)) { Replace(packed); return; }
+        if (Shut()) return;
         if (packed.Length > MAX_EVENT) { Say("That house is too big to hand over. Load it as the first player in the instance."); return; }
         SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(OfferHouse), packed);
         Say("Asked " + Networking.GetOwner(gameObject).displayName + " to allow it.");
@@ -333,6 +448,7 @@ public class HBHouse : UdonSharpBehaviour
     {
         VRCPlayerApi from = NetworkCalling.CallingPlayer;
         if (!Networking.IsOwner(gameObject) || !Utilities.IsValid(from) || HBPack.Check(packed) != HBPack.OK) return;
+        if (locked) { SendCustomNetworkEvent(NetworkEventTarget.All, nameof(OfferClosed), from.playerId, 4); return; }
         if (_offered.Length > 0 && _offeredBy != from.playerId) { SendCustomNetworkEvent(NetworkEventTarget.All, nameof(OfferClosed), from.playerId, 2); return; }
         _offered = packed; _offeredBy = from.playerId; _offeredAt = Time.time;
         offer = from.displayName + " wants to load another house.";
@@ -350,14 +466,14 @@ public class HBHouse : UdonSharpBehaviour
         return b;
     }
 
-    /// how: 0 allowed, 1 refused or no answer, 2 somebody else is asking already
+    /// how: 0 allowed, 1 refused or no answer, 2 somebody else is asking already, 3 no longer untouched, 4 locked
     [NetworkCallable(10)]
     public void OfferClosed(int playerId, int how)
     {
         VRCPlayerApi from = NetworkCalling.CallingPlayer;
         if (Utilities.IsValid(from) && !from.IsOwner(gameObject)) return;
         if (playerId != Networking.LocalPlayer.playerId) return;
-        Say(how == 0 ? "Allowed. Here it comes." : how == 1 ? "Not allowed this time." : "Someone else is asking. Try again soon.");
+        Say(how == 0 ? "Allowed. Here it comes." : how == 1 ? "Not allowed this time." : how == 4 ? OnlyOne() : how == 2 ? "Someone else is asking. Try again soon." : "Someone has started building already.");
     }
 
     public void _Allow()
@@ -383,6 +499,7 @@ public class HBHouse : UdonSharpBehaviour
             return;
         }
         if (before.Length > 0) Keep(before);
+        Touch();
         table[HBSchema.REVISION] = 1;
         table[HBSchema.BASELINE] = baseline;
         HBSync.NewBaseline(table, baseline);
@@ -412,14 +529,30 @@ public class HBHouse : UdonSharpBehaviour
         _keptCount = left; // do not queue the one we are stepping back from, or this would go in circles
     }
 
-    public void _NewPlot()
+    /// The empty plot for a world nobody has built in yet. It asks nobody, so the referee looks again at the very
+    /// moment it happens: an edit that came first wins.
+    public void StartEmpty() { if (!Shut()) SendCustomNetworkEvent(NetworkEventTarget.Owner, nameof(WantEmpty)); }
+
+    [NetworkCallable(5)]
+    public void WantEmpty()
+    {
+        VRCPlayerApi from = NetworkCalling.CallingPlayer;
+        if (!Utilities.IsValid(from) || !Networking.IsOwner(gameObject)) return;
+        if (locked && !from.isLocal) { SendCustomNetworkEvent(NetworkEventTarget.All, nameof(OfferClosed), from.playerId, 4); return; }
+        if (_taking || !_loaded || !_fresh || _touched) { SendCustomNetworkEvent(NetworkEventTarget.All, nameof(OfferClosed), from.playerId, 3); return; }
+        Replace(Empty());
+    }
+
+    public void _NewPlot() { SendHouse(Empty()); }
+
+    private byte[] Empty()
     {
         int[] keep = table;
         table = HBStore.Create(CAPACITY, HBGrid.SQUARE, 100);
         _Blank();
         byte[] empty = HBPack.Pack(table);
         table = keep;
-        SendHouse(empty);
+        return empty;
     }
 
     /// One level and nothing on it. A slab here would make every outer wall look like an inner one.
@@ -476,7 +609,7 @@ public class HBHouse : UdonSharpBehaviour
     {
         if (_working != 0) { Say("One moment, still drawing."); return; }
         if (_run != 0 && Time.time - _waitingSince < 4f) return;
-        _run = 0;
+        _run = 0; _rolling = false;
         if (_doneCount == 0) { Say("Nothing of yours to undo."); return; }
         Send(_back[_doneCount - 1], _done[_doneCount - 1], 1, _doneGroup[_doneCount - 1]);
     }
@@ -542,31 +675,39 @@ public class HBHouse : UdonSharpBehaviour
         return n == 1 ? s : n + " " + s + "s";
     }
 
-    // ---------------------------------------------------------------- wiring and pipes, one press each
+    // ---------------------------------------------------------------- pipes and wiring, one press for both
 
     const int ROUTE_OPS = 40; // more would freeze everybody for a moment while the rules are checked
 
-    /// Routes the whole house: a bit each frame, then the difference in batches that count as one step.
-    public void Route(int what)
+    /// Routes the pipes and then the wiring of the whole house: a bit each frame, then the differences in batches
+    /// that all count as one step.
+    public void Route()
     {
         if (!_loaded) { Say("The house is still loading."); return; }
+        if (Shut()) return;
         if (_working != 0) { Say("Still drawing the last one."); return; }
         if (_serviceMemory == null) { _serviceMemory = HBServices.New(); _serviceOps = HBEdit.NewBatch(ROUTE_OPS); }
+        _routeGroup = NewGroup("wiring and pipes"); _routeSaid = ""; _routeChanges = 0; _rolling = false; _routeBase = table[HBSchema.BASELINE];
+        Say("Drawing pipes and wiring...");
+        RoutePart(HBServices.PLUMBING);
+    }
+
+    private void RoutePart(int what)
+    {
         _working = what; _routeReady = false; _routeTag = -1;
         if (_routeTable == null || _routeTable.Length != table.Length) _routeTable = new int[table.Length];
         Array.Copy(table, _routeTable, table.Length);
-        _routeGroup = NewGroup(what == HBServices.ELECTRIC ? "wiring" : "pipes");
         HBServices.Begin(_routeTable, _serviceMemory, what, 0);
-        Say(what == HBServices.ELECTRIC ? "Drawing the wiring..." : "Drawing the pipes...");
         SendCustomEventDelayedFrames(nameof(_RouteStep), 1);
     }
 
     public void _RouteStep()
     {
         if (_working == 0) return;
+        if (table[HBSchema.BASELINE] != _routeBase) { _working = 0; Say("The house was just replaced."); return; }
         if (_routeReady) { RouteSend(); return; }
         int r = HBServices.Step(_routeTable, _serviceMemory, 300);
-        if (r < 0) { _working = 0; Say(HBServices.Text(r)); Debug.Log("HB no: " + HBServices.Text(r)); return; }
+        if (r < 0) { RouteDone(HBServices.Text(r), false); return; }
         if (r == 1) _routeReady = true;
         SendCustomEventDelayedFrames(nameof(_RouteStep), 1);
     }
@@ -574,12 +715,12 @@ public class HBHouse : UdonSharpBehaviour
     /// Half a wiring is worse than none: takes back what was already sent.
     private void RouteBack(string why)
     {
-        _working = 0;
+        _working = 0; outdated |= routed;
         Say(why);
         Debug.Log("HB no: " + why);
         if (_doneCount == 0 || _doneGroup[_doneCount - 1] != _routeGroup) return;
         _groupName = "it. " + why; // ends the "Undone" line
-        _run = _routeGroup;
+        _run = _routeGroup; _rolling = true;
         SendCustomEventDelayedFrames(nameof(_UndoMore), 1);
     }
 
@@ -590,21 +731,36 @@ public class HBHouse : UdonSharpBehaviour
         {
             int code = Answer(_routeTag);
             if (code == -1 && Time.time - _openSince < 5f) { SendCustomEventDelayedFrames(nameof(_RouteStep), 2); return; }
-            if (code != HBRules.OK) { RouteBack(code == -1 ? "No answer from the host. Try again." : "The house changed meanwhile. Press again."); return; }
+            if (code != HBRules.OK) { RouteBack(code == LOCKED ? OnlyOne() : code == -1 ? "No answer from the host. Try again." : "The house changed meanwhile. Press again."); return; }
         }
         _serviceOps[0] = 0;
         if (HBServices.NextBatch(_serviceMemory, _serviceOps) == 0)
         {
-            routed |= _working; outdated &= ~_working;
-            _working = 0;
-            Say(HBServices.Summary(_serviceMemory));
-            Debug.Log("HB done " + _groupName + ": " + HBServices.Summary(_serviceMemory));
-            hand.HouseChanged();
+            _routeChanges += HBServices.Changes(_serviceMemory);
+            Debug.Log("HB done " + HBServices.Summary(_serviceMemory));
+            int loose = HBServices.Loose(_serviceMemory);
+            RouteDone(loose == 0 ? "" : loose + (_working == HBServices.PLUMBING ? " could not be reached" : " could not be wired"), true);
             return;
         }
         _routeTag = SubmitGroup(_serviceOps, _routeGroup);
         if (_routeTag < 0) { RouteBack("That did not work. Try again."); return; }
         SendCustomEventDelayedFrames(nameof(_RouteStep), 2);
+    }
+
+    /// One of the two is finished. A house without anything that needs water still gets its wiring, and the other way round.
+    private bool _routeGood;
+    private void RouteDone(string said, bool good)
+    {
+        bool pipes = _working == HBServices.PLUMBING;
+        if (good) { routed |= _working; outdated &= ~_working; } else Debug.Log("HB no: " + (pipes ? "pipes: " : "wiring: ") + said);
+        if (pipes) { _routeSaid = said; _routeGood = good; RoutePart(HBServices.ELECTRIC); return; }
+        _working = 0;
+        string s = !good && !_routeGood ? "" : good && _routeGood ? "Pipes and wiring drawn. " : good ? "Wiring drawn. " : "Pipes drawn. ";
+        if (good && _routeGood && _routeChanges == 0) s = "Pipes and wiring are up to date. ";
+        if (_routeSaid.Length > 0) s += "Pipes: " + _routeSaid + ". ";
+        if (said.Length > 0) s += "Wiring: " + said + ". ";
+        Say(s + "Only a picture for learning.");
+        hand.HouseChanged();
     }
 
     // ---------------------------------------------------------------- saving
@@ -673,9 +829,34 @@ public class HBHouse : UdonSharpBehaviour
     }
 
     public void _LoadCode() { TakeCode(codeField.text); }
-    public void _LoadUrl() { VRCStringDownloader.LoadUrl(urlField.GetUrl(), (IUdonEventReceiver)this); Say("Fetching..."); }
-    public override void OnStringLoadSuccess(IVRCStringDownload result) { TakeCode(result.Result); }
-    public override void OnStringLoadError(IVRCStringDownload result) { Say("Could not fetch it: " + result.Error); }
+    // A download may take long. What was built, or who became the referee, since the press must not be overrun by it.
+    private int _urlBase, _urlRevision;
+    private bool _urlOwner;
+    private bool _fetching;                    // one at a time, or the second would vouch for the first
+    private string _late = "", _urlOf = "";    // what came late, and the address it came from
+    private float _lateAt;
+
+    public void _LoadUrl()
+    {
+        if (_fetching) { Say("Still fetching the last one."); return; }
+        VRCUrl url = urlField.GetUrl();
+        string of = Utilities.IsValid(url) ? url.Get() : "";
+        if (_late.Length > 0 && Time.time - _lateAt < 20f && of == _urlOf) { string code = _late; _late = ""; TakeCode(code); return; }
+        _late = ""; _urlOf = of; _fetching = true;
+        _urlBase = table[HBSchema.BASELINE]; _urlRevision = table[HBSchema.REVISION]; _urlOwner = Networking.IsOwner(gameObject);
+        VRCStringDownloader.LoadUrl(url, (IUdonEventReceiver)this);
+        Say("Fetching...");
+    }
+
+    public override void OnStringLoadSuccess(IVRCStringDownload result)
+    {
+        _fetching = false;
+        if (_urlBase == table[HBSchema.BASELINE] && _urlRevision == table[HBSchema.REVISION] && _urlOwner == Networking.IsOwner(gameObject)) { TakeCode(result.Result); return; }
+        _late = result.Result; _lateAt = Time.time;
+        Say("The house changed meanwhile. Press Load address again to replace it.");
+    }
+
+    public override void OnStringLoadError(IVRCStringDownload result) { _fetching = false; Say("Could not fetch it: " + result.Error); }
 
     private void TakeCode(string code)
     {
@@ -691,12 +872,13 @@ public class HBHouse : UdonSharpBehaviour
 
     private void Changed()
     {
+        untouched = _fresh && !_touched;
         if (table[HBSchema.BASELINE] != _historyOf)
         {
             // another house, or another referee: ids may mean something else now, so old undo steps are off
             _historyOf = table[HBSchema.BASELINE];
             _doneCount = 0; _undoneCount = 0; _waitingFor = -1; _openEdit = -1; _run = 0;
-            routed = 0; outdated = 0;
+            routed = 0; outdated = 0; _working = 0; _routeTag = -1; _rolling = false;
         }
         int o = HBStore.Find(table, level);
         if (o < 0 || table[o + HBSchema.KIND] != HBSchema.K_LEVEL) level = HBGeom.LowestLevel(table);

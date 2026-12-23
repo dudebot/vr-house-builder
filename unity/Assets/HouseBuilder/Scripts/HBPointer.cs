@@ -30,7 +30,7 @@ public class HBPointer : UdonSharpBehaviour
     [NonSerialized] public Quaternion look = Quaternion.identity;
     [NonSerialized] public string source = "";   // what the last input was, for the log
 
-    private bool _down, _gripUsed, _stickReady = true, _follow = true;
+    private bool _down, _mouse, _gripUsed, _stickReady = true, _follow = true;
     private int _pressFrame = -1, _cancelFrame = -1;
     private float _gripAt, _wheel, _wheelAt, _keyAsked = -1, _moveAt = -10, _sideways;
 
@@ -92,6 +92,10 @@ public class HBPointer : UdonSharpBehaviour
             if (!_down || (vr && r != right)) return;
             _down = false;
             Aim();
+#if !UNITY_ANDROID && !UNITY_IOS
+            // VRChat's menu takes the button away although the finger is still on it: that is no release (UX, section 2)
+            if (!vr && _mouse && Input.GetMouseButton(0)) hand.Cancel();
+#endif
             hand.Release();
             return;
         }
@@ -102,6 +106,7 @@ public class HBPointer : UdonSharpBehaviour
         if (_down) hand.Cancel(); // the last release got lost
         if (other) { right = r; _follow = true; gripped = false; }
         _down = true;
+        _mouse = !vr && Input.GetMouseButton(0);
         source = vr ? (r ? "right trigger" : "left trigger") : "mouse";
         hand.Log("uses since last press " + _uses + " down " + _releases + " up"); // section 10, 2: how often a click arrives
         _uses = 0; _releases = 0;
@@ -165,7 +170,7 @@ public class HBPointer : UdonSharpBehaviour
     {
         _keyAsked = -1;
         if (vr || asleep) return;
-        asleep = true; _keysAsleep = 0;
+        asleep = true; _keysAsleep = 0; _held = KeyCode.None;
         hand.Cancel();
         hand.Log("keys sleep: " + why);
         hand.SleepChanged();
@@ -181,12 +186,40 @@ public class HBPointer : UdonSharpBehaviour
 
     // ---------------------------------------------------------------- wheel and keys
 
+    /// The one way out when an input is cut short: nothing is pressed, gripped or repeated any more.
+    public void LetGo(string why)
+    {
+        if (_down || gripped) hand.Log("let go: " + why);
+        _down = false; gripped = false; _gripUsed = false; _held = KeyCode.None; _upSince = -1; _lostSince = -1;
+        hand.Drop();
+    }
+    private float _upSince = -1, _lostSince = -1;
+
+    public override void OnAvatarChanged(VRCPlayerApi player) { if (Utilities.IsValid(player) && player.isLocal) LetGo("another avatar"); }
+
+    // A hand without tracking lies at the origin of things or far from the body.
+    private void WatchHand()
+    {
+        VRCPlayerApi me = Networking.LocalPlayer;
+        bool held = _down || gripped; // else something may still be waiting for the hand: a pinned corner, the menu
+        if ((!held && !hand.stroke && !hand.menuOpen) || !Utilities.IsValid(me)) { _lostSince = -1; return; }
+        Vector3 h = me.GetTrackingData(right ? VRCPlayerApi.TrackingDataType.RightHand : VRCPlayerApi.TrackingDataType.LeftHand).position;
+        if (h != Vector3.zero && (h - eye).magnitude < 2.5f * Mathf.Max(0.2f, me.GetAvatarEyeHeightAsMeters())) { _lostSince = -1; return; }
+        if (_lostSince < 0) _lostSince = Time.time;
+        else if (Time.time - _lostSince > (held ? 0.3f : 1f)) LetGo("the hand is not tracked");
+    }
+
     private void Update()
     {
-        if (vr) return;
+        if (vr) { WatchHand(); return; }
+        // the window lost the focus, and with it the release
+        if (!_down || !_mouse || Input.GetMouseButton(0)) _upSince = -1;
+        else if (_upSince < 0) _upSince = Time.time;
+        else if (Time.time - _upSince > 0.3f) LetGo("the release never came");
         if (_keyAsked >= 0 && Time.time - _keyAsked > 0.25f) Sleep("a walking key and no walking"); // it went into a text
         if (Input.anyKeyDown) Keys();
         if (asleep) return;
+        Repeat();
         float w = Input.GetAxis("Mouse ScrollWheel");
         if (w != 0)
         {
@@ -201,6 +234,22 @@ public class HBPointer : UdonSharpBehaviour
         source = "wheel";
         WatchBody("wheel " + w.ToString("F2"));
         if (Shift()) hand.Do(HBMenu.CMD_KINDSTEP, way); else hand.StepTool(way); // inward is the next one, both ways wrap
+    }
+
+    // Held, Q and E go on through the kinds.
+    private KeyCode _held = KeyCode.None;
+    private float _heldNext;
+
+    private void StepKey(KeyCode key) { _held = key; _heldNext = Time.time + 0.35f; hand.Do(HBMenu.CMD_KINDSTEP, key == KeyCode.E ? 1 : -1); }
+
+    private void Repeat()
+    {
+        if (_held == KeyCode.None) return;
+        if (!Input.GetKey(_held)) { _held = KeyCode.None; return; }
+        if (Time.time < _heldNext) return;
+        _heldNext = Time.time + 0.12f;
+        source = "key";
+        hand.Do(HBMenu.CMD_KINDSTEP, _held == KeyCode.E ? 1 : -1);
     }
 
     private bool Shift() { return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift); }
@@ -222,8 +271,9 @@ public class HBPointer : UdonSharpBehaviour
         source = "key";
         for (int i = 0; i < HBMenu.TOOLS; i++)
             if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1 + i))) { hand.NumberKey(i, Shift()); return; }
-        if (Input.GetKeyDown(KeyCode.Q)) hand.Do(HBMenu.CMD_KINDSTEP, -1);
-        else if (Input.GetKeyDown(KeyCode.E)) hand.Do(HBMenu.CMD_KINDSTEP, 1);
+        if (Input.GetKeyDown(KeyCode.Alpha0)) hand.Do(HBMenu.CMD_EMPTY, 0);
+        else if (Input.GetKeyDown(KeyCode.Q)) StepKey(KeyCode.Q);
+        else if (Input.GetKeyDown(KeyCode.E)) StepKey(KeyCode.E);
         else if (Input.GetKeyDown(KeyCode.X) || Input.GetKeyDown(KeyCode.Delete)) hand.DeleteKey();
         else if (Input.GetKeyDown(KeyCode.T)) hand.TurnKey();
         else if (Input.GetKeyDown(KeyCode.U)) hand.Do(Shift() ? HBMenu.CMD_REDO : HBMenu.CMD_UNDO, 0);

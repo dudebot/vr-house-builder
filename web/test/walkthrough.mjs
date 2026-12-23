@@ -6,7 +6,8 @@ const sets = process.argv.includes('sets'), doc = readFileSync(process.argv.find
 const blocks = [...doc.matchAll(/```steps(-continued)?\n([\s\S]*?)```/g)].map(m => ({ more: !!m[1], lines: m[2].split('\n').filter(l => !/^\s*vr:/.test(l)).map(l => l.replace(/^\s*desktop:\s*/, '')) })), first = blocks.find(b => !b.more).lines, cont = blocks.find(b => b.more)?.lines ?? [];
 let lines = first; if (sets) { const at = first.findIndex(l => l.startsWith('section Furniture')); lines = [...first.slice(0, at), ...cont]; }
 const h = await open({ shots: root + 'out/walkthrough' + (sets ? '-sets' : '') }), mm = v => Math.round(+v * 1000), KEYS = { PageUp: 'PageUp', PageDown: 'PageDown', LeftShift: 'Shift', Backspace: 'Backspace' }, name = k => KEYS[k] ?? (k.startsWith('Alpha') ? k.slice(5) : k.toLowerCase());
-await h.page.evaluate(() => { house.empty(); }); await h.key('v'); await h.page.evaluate(() => { house.actions = 0; }); const t0 = Date.now(); let bad = 0, n = 0, section = '', shot = 0, want = 0; const took = [];
+await h.key('v'); // the list starts in the example house, as a visitor does
+ await h.page.evaluate(() => { house.actions = 0; }); const t0 = Date.now(); let bad = 0, n = 0, section = '', shot = 0, want = 0; const took = [];
 const count = s => h.page.evaluate(() => { const S = house.kernel.HBSchema, t = house.table, r = {}; for (let i = 0; i < t[0]; i++) { const k = S.KindName(t[8 + i * 12 + 1]); r[k] = (r[k] ?? 0) + 1; } return r; });
 for (const raw of lines) {
   const [cmd, note = ''] = raw.split('#').map(s => s.trim()); if (!cmd) continue; const [w, ...a] = cmd.split(/\s+/); let mid = ''; const before = await count();

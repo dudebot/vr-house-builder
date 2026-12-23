@@ -26,11 +26,13 @@ Your hands stay empty; there is nothing to pick up. All controls: [docs/UX.md](.
 | Press Play, close ClientSim's menu | the example house, a tool bar along the bottom |
 | Scroll, or press `1` to `7` | the tool changes: Build, Door, Window, Furniture, Stairs, Delete, House |
 | *Build*, hold the left button on the ground and drag | a room; a straight drag makes one wall |
+| Press `0` before anything is built | an empty plot |
+| Click a wall, door or piece | a small menu at that spot: Door, Window, Delete, or Turn, Same again, Delete |
 | *Build*, drag a wall | the wall moves, with everything attached to it |
 | Look at a wall, door or piece and press `X` | it is gone; `U` brings it back |
 | `Q` / `E` | another kind of the same tool |
 | `F` | a view from above, and back |
-| *House*, then *Wiring* or *Pipes* | one press draws them, and the walls turn to outlines |
+| *House*, then *Wiring and pipes* | one press draws them, and the walls turn to outlines |
 | Build & Test with two clients | both see each other's walls; a client that joins later gets the whole house |
 
 In VR: point at the bar and pull the trigger to choose a tool. The bar then moves to the side of your other hand; a short grip brings it back.

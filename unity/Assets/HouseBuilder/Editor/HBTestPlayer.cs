@@ -31,6 +31,7 @@ public class HBTestPlayer
     public HBHand Tool;
     public bool VR;
     public float Jitter;              // degrees of tremble while aiming and dragging
+    public float Tremor;              // degrees a hand wanders about the spot, slowly, as a real one does; Jitter jumps every frame
     public bool TwicePerClick;        // the client can deliver InputUse twice in one frame
     public float Wobble;              // degrees the aim slips between press and release of a click
     public float Slipped;             // degrees the last such slip really turned the aim
@@ -194,6 +195,14 @@ public class HBTestPlayer
             Vector3 off = new Vector3((float)Dice.NextDouble() - 0.5f, (float)Dice.NextDouble() - 0.5f, (float)Dice.NextDouble() - 0.5f) * 2;
             at += off * Vector3.Distance(p, Eye.transform.position) * Mathf.Tan(Jitter * Mathf.Deg2Rad);
         }
+        if (Tremor > 0)
+        {
+            // a random walk pulled back to the middle, about 0.3 s long, never further out than Tremor
+            float dt = Mathf.Min(Time.deltaTime, 0.05f), keep = Mathf.Exp(-dt / 0.3f), kick = Mathf.Sqrt(1 - keep * keep) * Tremor * 0.5f;
+            _wander = Vector2.ClampMagnitude(_wander * keep + new Vector2(Bell(), Bell()) * kick, Tremor);
+            Vector3 eye = Eye.transform.position, way = p - eye, side = Vector3.Cross(Vector3.up, way).normalized, up = Vector3.Cross(way, side).normalized;
+            at += (side * Mathf.Tan(_wander.x * Mathf.Deg2Rad) + up * Mathf.Tan(_wander.y * Mathf.Deg2Rad)) * way.magnitude;
+        }
         if (!VR) { Turn(_look + (at - p)); return; }
         Vector3 o, d;
         Ray(out o, out d);
@@ -208,6 +217,9 @@ public class HBTestPlayer
         for (int i = 0; i < 6; i++) r = Quaternion.LookRotation(at - (place + r * off2)) * Quaternion.Inverse(beam);
         _hand.SetPositionAndRotation(place, r);
     }
+
+    Vector2 _wander;
+    float Bell() { return Mathf.Sqrt(-2 * Mathf.Log(1 - (float)Dice.NextDouble() * 0.9999f)) * Mathf.Cos(6.2832f * (float)Dice.NextDouble()); }
 
     Vector3 Error(Vector3 p) { Vector3 o, d; Ray(out o, out d); return p - (o + d * Vector3.Dot(p - o, d)); }
     void Correct(Vector3 p) { if (!VR) _look += Error(p); }
@@ -235,7 +247,7 @@ public class HBTestPlayer
     public IEnumerator Aim(Vector3 p)
     {
         _look = p;
-        float j = Jitter; Jitter = 0;
+        float j = Jitter, tr = Tremor; Jitter = 0; Tremor = 0;
         for (int i = 0; i < 12; i++)
         {
             Track(p);
@@ -245,7 +257,7 @@ public class HBTestPlayer
         }
         CheckAim(p); _arrived = Time.frameCount;
         if (Error(p).magnitude > 0.03f) Debug.Log("[PlayTest] note: could not aim exactly at " + p + ", off by " + Error(p).magnitude.ToString("F2") + " m");
-        Jitter = j;
+        Jitter = j; Tremor = tr;
         for (int i = 0; i < 3; i++) { Track(p); yield return null; }
     }
 
@@ -255,11 +267,11 @@ public class HBTestPlayer
 
     void Use(bool down)
     {
+        // Unity knows of the button before VRChat tells anybody
+        if (!VR) { if (down) HBTestInput.On?.Press(KeyCode.Mouse0); else HBTestInput.On?.Release(KeyCode.Mouse0); }
         _input.SendUseEvent(down, HandType.RIGHT);
         if (TwicePerClick) Tell(_useEvent, down);
-        if (VR) return;
-        Tell(_grabEvent, down); // VRChat lists the left mouse button for both Use and Grab
-        if (down) HBTestInput.On?.Press(KeyCode.Mouse0); else HBTestInput.On?.Release(KeyCode.Mouse0);
+        if (!VR) Tell(_grabEvent, down); // VRChat lists the left mouse button for both Use and Grab
     }
     /// For comparing with the browser version: where the ray of each press starts, how steep it is, what it meets. Plan metres.
     public bool Trace;
@@ -313,16 +325,82 @@ public class HBTestPlayer
                 if (Hitch > 0 && i == n / 2) System.Threading.Thread.Sleep(Hitch);
                 yield return null;
             }
-            float j = Jitter; Jitter = 0;
+            float j = Jitter, tr = Tremor; Jitter = 0; Tremor = 0;
             for (int i = 0; i < 8; i++) { Track(path[k]); yield return Frames(2); if (Error(path[k]).magnitude < 0.01f) break; Correct(path[k]); }
             CheckAim(path[k]); _arrived = Time.frameCount;
-            Jitter = j;
+            Jitter = j; Tremor = tr;
             yield return Hold(4);
         }
         if (before != null) before();
         if (letGo) Up();
         yield return Frames(5);
     }
+
+    /// Keeps the beam near the spot last aimed at, for a time instead of a number of frames.
+    public IEnumerator Rest(float seconds) { float end = Time.time + seconds; while (Time.time < end) { Track(_aim); yield return null; } }
+
+    /// A press as a hand gives it: `held` seconds long, `times` times with `gap` seconds between.
+    public IEnumerator Click(Vector3 p, float held, int times = 1, float gap = 0.12f)
+    {
+        yield return Aim(p);
+        for (int i = 0; i < times; i++)
+        {
+            if (i > 0) yield return Rest(gap);
+            Down(); yield return Rest(held); Up(); yield return Frames(1);
+        }
+        yield return Frames(3);
+    }
+
+    /// Press, wait, then move on to the second spot in `time` seconds and let go at once: no settling, no correcting on the way.
+    public IEnumerator Stroke(Vector3 from, Vector3 to, float wait, float time, bool aimed = false)
+    {
+        if (!aimed) yield return Aim(from);
+        Down(); yield return Rest(wait);
+        float start = Time.time, f = 0;
+        while (f < 1) { f = Mathf.Clamp01((Time.time - start) / time); Vector3 p = Vector3.Lerp(from, to, Mathf.SmoothStep(0, 1, f)); _look += p - _aim; Track(p); yield return null; }
+        yield return Rest(0.15f);
+        Up(); yield return Frames(4);
+    }
+
+    /// Turns to a spot in one frame, without settling: for things that move.
+    public void Snap(Vector3 p) { _look = p; for (int i = 0; i < 3; i++) Track(p); }
+
+    /// Straight ahead: nothing is aimed at, only the head and hand turn.
+    public Vector3 Ahead(float metres) { Vector3 o, d; Ray(out o, out d); return o + d * metres; }
+    /// Degrees between the beam and a spot, seen from where the beam starts.
+    public float Off(Vector3 spot) { Vector3 o, d; Ray(out o, out d); return Vector3.Angle(d, spot - o); }
+
+    // ---------------------------------------------------------------- the menu at a thing
+
+    public static readonly string[] Taps = { "TAP_DOOR", "TAP_WINDOW", "TAP_TURN", "TAP_SAME", "TAP_DELETE" };
+    static int Number(string name) { FieldInfo f = typeof(HBSchema).Assembly.GetTypes().Where(t => t.Name == "HBMenu").Select(t => t.GetField(name, Hidden)).FirstOrDefault(x => x != null); return f == null ? -1 : (int)f.GetRawConstantValue(); }
+    UdonSharpBehaviour TapMenu()
+    {
+        Type type = typeof(HBHand).Assembly.GetType("HBTapMenu");
+        return type == null ? null : UnityEngine.Object.FindObjectOfType(type, true) as UdonSharpBehaviour;
+    }
+    public bool HasTapMenu => TapMenu() != null;
+    public bool MenuOpen { get { var m = TapMenu(); return m != null && Var<bool>(UdonSharpEditorUtility.GetBackingUdonBehaviour(m), "open"); } }
+    public int MenuHover { get { var m = TapMenu(); return m == null ? -1 : Var<int>(UdonSharpEditorUtility.GetBackingUdonBehaviour(m), "hover", -1); } }
+    /// Middle of a tile of the menu, or zero when it does not show. name: one of Taps.
+    public Vector3 Tap(string name)
+    {
+        var m = TapMenu(); int n = Number(name);
+        if (m == null || n < 0) return Vector3.zero;
+        UdonSharpEditorUtility.CopyUdonToProxy(m); // public values only; the place needs private ones as well
+        var u = UdonSharpEditorUtility.GetBackingUdonBehaviour(m);
+        foreach (FieldInfo f in m.GetType().GetFields(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            if (f.FieldType.IsPrimitive && u.TryGetProgramVariable(f.Name, out object v) && v != null && v.GetType() == f.FieldType) f.SetValue(m, v);
+        return (Vector3)m.GetType().GetMethod("TilePoint", Hidden).Invoke(m, new object[] { n });
+    }
+    public static int TapNumber(string name) { return Number(name); }
+    /// What stands on the tile, for a player who reads.
+    public static string TapWord(string name)
+    {
+        MethodInfo m = typeof(HBSchema).Assembly.GetTypes().Where(t => t.Name == "HBMenu").Select(t => t.GetMethod("TapName", Hidden)).FirstOrDefault(x => x != null);
+        return m == null ? "" : (string)m.Invoke(null, new object[] { Number(name) });
+    }
+    public List<string> Showing() { return Taps.Where(t => Tap(t) != Vector3.zero).ToList(); }
 
     public IEnumerator Grab(Vector3 p)
     {
@@ -379,6 +457,20 @@ public class HBTestPlayer
         Tell(_dropEvent, down);
     }
     public IEnumerator Cancel() { CancelButton(true); yield return Frames(4); CancelButton(false); yield return Frames(4); }
+
+    /// Esc with the button still down: VRChat's menu opens and a release arrives, though no finger has moved.
+    /// Which of the two the world hears of first is the client's affair.
+    public IEnumerator EscapeWhilePressed(bool releaseFirst)
+    {
+        if (!releaseFirst) HBTestInput.On.Press(KeyCode.Escape);
+        Tell(_useEvent, false); Tell(_grabEvent, false);
+        if (releaseFirst) { yield return Frames(2); HBTestInput.On.Press(KeyCode.Escape); }
+        yield return Frames(3); HBTestInput.On.Release(KeyCode.Escape); }
+    /// A release that never arrives, as when the hand loses tracking. The button is up all the same.
+    public void LoseRelease() { _pressed = false; if (!VR) HBTestInput.On?.Release(KeyCode.Mouse0); }
+    /// Trigger of the other hand, wherever that hand is.
+    public IEnumerator OtherHand() { _useEvent.Invoke(_events, new object[] { true, HandType.LEFT }); yield return Frames(4); _useEvent.Invoke(_events, new object[] { false, HandType.LEFT }); yield return Frames(4); }
+    public void Grip(bool down) { Tell(_grabEvent, down); }
 
     /// Keys struck one after another, as when a chat line is typed.
     public IEnumerator Type(params KeyCode[] keys) { NoDesk(); foreach (KeyCode k in keys) { HBTestInput.On.Press(k); yield return Frames(2); HBTestInput.On.Release(k); yield return Frames(1); } }

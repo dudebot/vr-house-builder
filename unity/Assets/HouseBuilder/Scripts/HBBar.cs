@@ -14,7 +14,7 @@ public class HBBar : UdonSharpBehaviour
 {
     // items, in the order the editor builds them
     public const int I_TOOL = 0, I_KIND = 7, I_SLOT = 66, I_BEFORE = 69, I_UNDO = 70, I_REDO = 71, I_DOWN = 72, I_UP = 73, I_FLOOR = 74, I_ABOVE = 75, I_AWAY = 76, I_WAKE = 77,
-        I_ALLOW = 78, I_REFUSE = 79, I_FLOORNO = 80, FLOORNOS = 9, I_ASK = 89, I_OFFER = 90, I_THIRD = 91, I_ASLEEP = 92, I_PICK = 93, I_LESS = 94, I_MORE = 95, I_PANEL = 96, I_SAME = 97, I_TURN = 98, I_TABD = 99, I_TABV = 102, I_ASKSLOT = 105, I_ASKCOPY = 106, ITEMS = 107, ARRAY = 108;
+        I_ALLOW = 78, I_REFUSE = 79, I_FLOORNO = 80, FLOORNOS = 9, I_ASK = 89, I_OFFER = 90, I_THIRD = 91, I_ASLEEP = 92, I_PICK = 93, I_LESS = 94, I_MORE = 95, I_PANEL = 96, I_SAME = 97, I_TURN = 98, I_TABD = 99, I_TABV = 102, I_ASKSLOT = 105, I_ASKCOPY = 106, I_EMPTY = 107, ITEMS = 108, ARRAY = 108;
     public const int PANEL_LETTERS = 420, OFFER_LETTERS = 70; // of the text mesh
     const float TOOL = 84, TOOL_STEP = 92, KIND_STEP = 96, SIDE = 72, SIDE_STEP = 79, LINE = 88;
     const float LOW = 12, KINDS_Y = 149;                       // desktop: units from the bottom edge
@@ -52,7 +52,7 @@ public class HBBar : UdonSharpBehaviour
     // where it stands, in the player's own moving space
     private Vector3 _at, _atFrom, _atTo, _root, _head, _head3, _look3;
     private float _yaw, _yawFrom, _yawTo, _rootYaw, _headYaw, _glide = 1, _awaySince = -1, _busyUntil, _scale = 1;
-    private bool _placed, _picked;
+    private bool _placed, _picked, _coming;  // _coming: gliding to the front because the player called it
     private int _side;                       // 0 in front, -1 at the left, 1 at the right
     private float _offBarAt, _slope = SLOPE, _slopeFrom, _slopeTo = SLOPE;
     private bool _high;
@@ -92,7 +92,10 @@ public class HBBar : UdonSharpBehaviour
         int was = hover;
         hover = -1; _onBar = false;
         float far = -1;
-        if (_ready && _vr && _placed && !hand.stroke && _glide >= 1)
+        // After a pick the next pull belongs to the world. Until the bar stands at its new place, only a tile drawn under
+        // the beam at this moment takes one; gaps, edges and the places it leaves or goes to let it through.
+        bool parting = _glide < 1 ? !_coming : _picked && _side == 0 && !_high;
+        if (_ready && _vr && _placed && !hand.stroke && (_glide >= 1 || parting))
         {
             Vector3 o = transform.InverseTransformPoint(from), d = transform.InverseTransformVector(dir);
             float s = d.z > 0.0001f && o.z < 0 ? -o.z / d.z : 99;
@@ -101,7 +104,13 @@ public class HBBar : UdonSharpBehaviour
                 float x = o.x + d.x * s, y = o.y + d.y * s;
                 for (int i = 0; i < ITEMS; i++)
                 {
-                    Vector4 p = _placeTo[i];
+                    Vector4 p = parting ? _place[i] : _placeTo[i];
+                    if (parting)
+                    {
+                        if (cmds[i] == HBMenu.CMD_NONE || p.w < 0.3f || Mathf.Abs(x - p.x) > halfW[i] * p.z || Mathf.Abs(y - p.y) > halfH[i] * p.z) continue;
+                        _onBar = true; hover = i;
+                        continue;
+                    }
                     float h = halfH[i], py = p.y;
                     if (i == I_PANEL) { h = _panelHigh * 0.5f; py -= h; }
                     if (p.w < 0.05f || Mathf.Abs(x - p.x) > halfW[i] + 5 || Mathf.Abs(y - py) > h + 6) continue;
@@ -114,9 +123,34 @@ public class HBBar : UdonSharpBehaviour
                 if (_onBar) { far = s; _busyUntil = Time.time + 1f; _offBarAt = Time.time; }
             }
         }
+        // While it comes to the front the player wants the bar: a pull at the place it leaves or the one it goes to was
+        // perhaps meant for a tile, so the bar takes it and does nothing.
+        if (_ready && _vr && _placed && !hand.stroke && _glide < 1 && _coming)
+        {
+            far = Meets(from, dir, _atFrom, _yawFrom, _slopeFrom);
+            if (far < 0) far = Meets(from, dir, _atTo, _yawTo, _slopeTo);
+            if (far >= 0) { _onBar = true; if (hover != was && was >= 0) { _lookTo[was].y = 0; _moving = true; } return far; }
+        }
         if (_onBar) { _leftBar = Time.time + 1.2f; if (!_wide) { _wide = true; Arrange(); } }
         if (hover != was && _ready) { if (was >= 0) _lookTo[was].y = 0; if (hover >= 0) _lookTo[hover].y = 1; _moving = true; }
         return far;
+    }
+
+    /// Metres to the bar as it would stand at another place, or -1.
+    private float Meets(Vector3 from, Vector3 dir, Vector3 at, float yaw, float slope)
+    {
+        Quaternion back = Quaternion.Inverse(Quaternion.Euler(slope, _rootYaw + yaw, 0));
+        float unit = 1 / (UNIT * _scale);
+        Vector3 o = back * (from - _root - Quaternion.Euler(0, _rootYaw, 0) * at) * unit, d = back * dir * unit;
+        if (d.z < 0.0001f || o.z >= 0) return -1;
+        float s = -o.z / d.z, x = o.x + d.x * s, y = o.y + d.y * s;
+        if (s > 3f || Vector3.Angle(_look3, from + dir * s - _head3) > 42) return -1;
+        for (int i = 0; i < ITEMS; i++)
+        {
+            Vector4 p = _placeTo[i];
+            if (i != I_PANEL && p.w > 0.05f && Mathf.Abs(x - p.x) < halfW[i] + 5 && Mathf.Abs(y - p.y) < halfH[i] + 6) return s;
+        }
+        return -1;
     }
 
     /// Trigger down. True: the press was for the bar.
@@ -134,7 +168,7 @@ public class HBBar : UdonSharpBehaviour
     }
 
     /// VR: stand in front of the player now.
-    public void Come() { if (_vr && _placed) { _side = 0; _picked = false; Ideal(); Glide(); Arrange(); } }
+    public void Come() { if (_vr && _placed) { _side = 0; _picked = false; Ideal(); Glide(); _coming = true; Arrange(); } }
 
     /// For tests: where an item stands in the room.
     public Vector3 TilePoint(int cmd, int arg)
@@ -202,8 +236,12 @@ public class HBBar : UdonSharpBehaviour
         float side = 3 * TOOL_STEP + TOOL * 0.5f + 26 + SIDE * 0.5f, low = LOW + SIDE * 0.5f;
         Put(I_FLOOR, -side - 2 * SIDE_STEP - 24, low, 1, 1, false, 0, false);
         FloorNo(-side - 2 * SIDE_STEP - 24, low);
-        Put(I_UNDO, -side - SIDE_STEP, low, 1, 1, false, 0, false);
-        Put(I_TURN, -side, low, 1, 1, false, 0, false);
+        if (hand.untouched) Put(I_EMPTY, -side - SIDE_STEP * 0.5f, low, 1, 1, false, 0, false); // nothing to undo yet
+        else
+        {
+            Put(I_UNDO, -side - SIDE_STEP, low, 1, 1, false, 0, false);
+            Put(I_TURN, -side, low, 1, 1, false, 0, false);
+        }
         Put(I_SAME, side, low, 1, 1, false, 0, false);
         Put(I_ABOVE, side + SIDE_STEP, low, 1, 1, hand.above, 0, false);
         Put(I_AWAY, side + 2 * SIDE_STEP, low, 1, 1, false, 0, false);
@@ -236,7 +274,8 @@ public class HBBar : UdonSharpBehaviour
         bool state = false;
         if (_tool == HBMenu.T_HOUSE)
         {
-            int bit = k == HBMenu.H_FLOW ? 1 : k == HBMenu.H_INSIDE ? 2 : k == HBMenu.H_STUDS ? 4 : k == HBMenu.H_WIRING ? 8 : k == HBMenu.H_PIPES ? 16 : 0;
+            int bit = k == HBMenu.H_FLOW ? 1 : k == HBMenu.H_INSIDE ? 2 : k == HBMenu.H_STUDS ? 4 : k == HBMenu.H_SERVICES ? 24 : k == HBMenu.H_WHO ? 32 : 0;
+            if (k == HBMenu.H_WHO && !hand.host) alpha *= 0.4f; // not theirs to say
             state = (hand.lit & bit) != 0;
         }
         Put(item, x, chosen && !_vr ? y + 2 : y, chosen ? 1.1f : 1, alpha, chosen, 0, state);
@@ -289,8 +328,12 @@ public class HBBar : UdonSharpBehaviour
         bool on = hand.building;
         float y = -86;
         Tools(0, on);
-        Put(I_UNDO, -315, y, 1, 1, false, 0, false);
-        Put(I_REDO, -236, y, 1, 1, false, 0, false);
+        if (hand.untouched) Put(I_EMPTY, -315 + SIDE_STEP * 0.5f, y, 1, 1, false, 0, false);
+        else
+        {
+            Put(I_UNDO, -315, y, 1, 1, false, 0, false);
+            Put(I_REDO, -236, y, 1, 1, false, 0, false);
+        }
         Put(I_DOWN, -137, y, 1, hand.floorNo > 1 ? 1 : 0.35f, false, 0, false);
         FloorNo(-39, y);
         Put(I_UP, 59, y, 1, 1, false, 0, false); // on the top floor it offers to copy that floor up
@@ -355,7 +398,7 @@ public class HBBar : UdonSharpBehaviour
             int side = right ? -1 : 1;
             if (hand.above != _high && !hand.stroke)
                 High(hand.above, hand.building ? side : 0);
-            bool make = _high ? false : _side == 0 ? (_picked && Time.time - _offBarAt > 0.3f) || hand.stroke : _side != side;
+            bool make = _high ? false : _side == 0 ? (_picked && Time.time - _offBarAt > 0.15f) || hand.stroke : _side != side;
             if (make && hand.building && !hand.stroke && _glide >= 1) Aside(side);
             if (_side == 0 && hand.stroke) _picked = true;
             if (_wide && (Time.time > _leftBar || hand.stroke)) { _wide = false; Arrange(); }
@@ -457,12 +500,12 @@ public class HBBar : UdonSharpBehaviour
 
     public void Aside(int side) { _side = side; _picked = false; Ideal(); Glide(); Arrange(); }
 
-    private void Glide() { _atFrom = _at; _yawFrom = _yaw; _slopeFrom = _slope; _glide = 0; _awaySince = -1; }
+    private void Glide() { _atFrom = _at; _yawFrom = _yaw; _slopeFrom = _slope; _glide = 0; _awaySince = -1; _coming = false; }
 
     // ---------------------------------------------------------------- text that is not known beforehand
 
     /// The short feng shui list beside the bar, shown while Chi flow is on. Each line is a name, a line break and what
-    /// to do about it. "! " in front gives it a red dot, "+ " a green one. All empty: no panel. The plate fits the text.
+    /// to do about it. "! " in front gives it a red dot, "- " a yellow one (minor), "+ " a green one. All empty: no panel. The plate fits the text.
     public void Panel(string title, string a, string b, string c, string more)
     {
         Ready();
@@ -476,8 +519,8 @@ public class HBBar : UdonSharpBehaviour
         {
             string s = i == 0 ? a : i == 1 ? b : c;
             if (s.Length == 0) continue;
-            bool bad = s.StartsWith("! "), good = s.StartsWith("+ ");
-            if (bad || good) { Dot(n, -147, y + 5, bad ? new Color(1, 0.15f, 0.08f, 1) : new Color(0.1f, 0.75f, 0.2f, 1)); n++; s = s.Substring(2); }
+            bool bad = s.StartsWith("! "), good = s.StartsWith("+ "), minor = s.StartsWith("- ");
+            if (bad || good || minor) { Dot(n, -147, y + 5, minor ? new Color(1, 0.65f, 0.03f, 1) : bad ? new Color(1, 0.15f, 0.08f, 1) : new Color(0.1f, 0.75f, 0.2f, 1)); n++; s = s.Substring(2); }
             int cut = s.IndexOf("\n");
             string fix = cut < 0 ? "" : s.Substring(cut + 1);
             if (cut >= 0) s = s.Substring(0, cut);

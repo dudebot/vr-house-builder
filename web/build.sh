@@ -4,6 +4,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); export PATH="$HOME/.dotnet:$PATH" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 dotnet run --project "$here/../tools/kernel2js" -c Release -- "$here/kernel.js" "$here"/../unity/Assets/HouseBuilder/Core/HB*.cs
 node --check "$here/kernel.js" && echo "web/kernel.js written"
+# a comment put in the middle of a long line silently takes the rest of the line with it: a comment never ends in code
+if grep -nE "(^|[^:'\"\`])//[^'\"\`]*[;{}]\s*$" "$here"/src/*.js "$here"/test/*.mjs; then echo 'ERROR: code after a // comment (see above)'; exit 1; fi
 cd "$here"; [ -d node_modules ] || npm ci --silent
 node --input-type=module -e '
 import { readFileSync, writeFileSync } from "node:fs"; const { readLayout } = await import("./layout.js"), { HBPack } = await import("./kernel.js"); let s = "";

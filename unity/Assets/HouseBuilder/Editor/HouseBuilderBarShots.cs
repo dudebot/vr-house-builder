@@ -34,7 +34,7 @@ public static class HouseBuilderBarShots
         HouseBuilderBar.Fill(_bar, _hand, null);
         File.Copy("Assets/HouseBuilder/Generated/BarPictures.png", _dir + "/pictures.png", true);
         Head(new Vector3(0, 1.6f, -5), 0, 8);
-        Desk(); Vr();
+        Desk(); Vr(); Tap();
     }
 
     static void Backdrop()
@@ -52,7 +52,7 @@ public static class HouseBuilderBarShots
     static void Reset(bool vr)
     {
         _hand.vr = vr; _hand.building = true; _hand.stroke = _hand.ask = _hand.allow = _hand.above = _hand.asleep = _hand.thirdPerson = false; _hand.offer = "";
-        _hand.tool = 0; _hand.kind = 0; _hand.slots = 0; _hand.slot = 0; _hand.slotsFull = 5; _hand.floorNo = 1; _hand.floors = 2; _hand.lit = 0;
+        _hand.tool = 0; _hand.kind = 0; _hand.slots = 0; _hand.slot = 0; _hand.slotsFull = 5; _hand.floorNo = 1; _hand.floors = 2; _hand.lit = 0; _hand.untouched = false; _hand.host = true;
     }
 
     static void Run(float seconds) { for (float t = 0; t < seconds; t += 0.03f) _bar.Step(0.03f); }
@@ -64,8 +64,8 @@ public static class HouseBuilderBarShots
         Reset(false); _hand.tool = HBMenu.T_FURNITURE; _hand.kind = 18; Settle(); Shot("desk-pieces", 1920, 1080, true);
         _hand.kind = 31; Settle(); Shot("desk-pieces-end", 1920, 1080, true);
         _hand.kind = 34; Settle(); Shot("desk-sets", 1920, 1080, true);
-        Reset(false); _hand.tool = HBMenu.T_HOUSE; _hand.lit = 1 | 8; _hand.kind = HBMenu.H_WIRING;
-        _bar.Panel("Feng shui: 7 things to look at", "! Bed in line with the door x2\nMove the bed along the wall, or put something solid at its foot.", "! 12 m2 with no way in\nGive that room a door.", "+ Nothing else against the rules", "and 4 more"); Settle();
+        Reset(false); _hand.tool = HBMenu.T_HOUSE; _hand.lit = 1 | 8; _hand.kind = HBMenu.H_SERVICES;
+        _bar.Panel("Feng shui: 7 things to look at", "! Bed in line with the door x2\nMove the bed along the wall, or put something solid at its foot.", "- 12 m2 with no way in\nGive that room a door.", "+ Nothing else against the rules", "and 4 more"); Settle();
         Shot("desk-flow", 1920, 1080, false); Shot("desk-flow-43", 1440, 1080, false); Shot("desk-flow-ultra", 3440, 1440, false);
         _bar.Panel("Feng shui on this floor", "+ Nothing against the rules here", "+ Qi reaches every room", "", ""); Settle(); Shot("desk-flow-good", 1920, 1080, true);
         _bar.Panel("Feng shui: 1 minor", "! Mirror\nTurn it.", "", "", ""); Settle(); Shot("desk-flow-one", 1920, 1080, true);
@@ -78,9 +78,83 @@ public static class HouseBuilderBarShots
         _hand.slots = 1; Settle(); Shot("desk-save-ask", 1920, 1080, true);
         Reset(false); _hand.ask = true; Settle(); Shot("desk-copy-ask", 1920, 1080, true);
         Reset(false); _hand.offer = "Annabel wants to load another house."; _hand.allow = true; Settle(); Shot("desk-offer", 1920, 1080, true);
+        Reset(false); _hand.untouched = true; Settle(); Shot("desk-untouched", 1920, 1080, true);
+        Reset(false); _hand.tool = HBMenu.T_HOUSE; _hand.kind = HBMenu.H_WHO; _hand.lit = 32; Settle(); Shot("desk-who-me", 1920, 1080, true);
+        _hand.lit = 0; _hand.host = false; _hand.kind = 0; Settle(); Shot("desk-who-all", 1920, 1080, true);
         Reset(false); _hand.asleep = true; Settle(); Shot("desk-asleep", 1920, 1080, true);
         Reset(false); _hand.building = false; Settle(); Shot("desk-away", 1920, 1080, true);
         Reset(false); _hand.thirdPerson = true; Settle(); Shot("desk-third", 1920, 1080, true); Shot("desk-third-small", 1280, 720, true);
+    }
+
+    // ---------------------------------------------------------------- the menu at a tapped thing
+
+    static HBTapMenu _tap; static int _bad, _tried; static bool _vrTap;
+
+    static void Tap()
+    {
+        _bar.gameObject.SetActive(false); _cam.fieldOfView = 60;
+        _tap = new GameObject("Tap menu").AddComponent<HBTapMenu>(); HouseBuilderBar.FillTapMenu(_tap);
+        void Thing(int[] s, Vector3 at, float turn)
+        {
+            var b = new int[HBProps.MAX_PARTS * HBGeom.BSTRIDE]; int n = HBProps.Parts(s, b);
+            for (int i = 0; i < n; i++)
+            {
+                int p = i * HBGeom.BSTRIDE; int c = HBProps.Colour(b[p + HBGeom.B_MAT]);
+                Vector3 a = new Vector3(b[p + 3], b[p + 5], b[p + 4]) * 0.001f, e = new Vector3(b[p + 6], b[p + 8], b[p + 7]) * 0.001f, along = new Vector3(e.x - a.x, 0, e.z - a.z);
+                var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Quaternion q = Quaternion.Euler(0, turn, 0);
+                g.transform.position = at + q * ((a + e) / 2); g.transform.rotation = q * (along.magnitude > 0.001f ? Quaternion.LookRotation(along) : Quaternion.identity);
+                g.transform.localScale = new Vector3(Mathf.Max(0.02f, b[p + 9] * 0.001f), Mathf.Max(0.02f, e.y - a.y), Mathf.Max(0.02f, along.magnitude));
+                g.GetComponent<Renderer>().sharedMaterial = new Material(Shader.Find("House Builder/Solid")) { color = new Color((c >> 16) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f) };
+            }
+        }
+        Thing(new[] { HBSchema.K_OPENING, HBSchema.OP_ENTRY, 900, 170, 2030, 3 }, new Vector3(-1, 0, 5.9f), 90);
+        Thing(new[] { HBSchema.K_FURNITURE, HBSchema.FU_SOFA, 2100, 900, 800, 0 }, new Vector3(1.5f, 0, 5.3f), 90);
+        int wall = 1 << HBMenu.TAP_DOOR | 1 << HBMenu.TAP_WINDOW | 1 << HBMenu.TAP_DELETE, thing = 1 << HBMenu.TAP_TURN | 1 << HBMenu.TAP_SAME | 1 << HBMenu.TAP_DELETE, fixedThing = 1 << HBMenu.TAP_SAME | 1 << HBMenu.TAP_DELETE;
+        foreach (float d in new[] { 2f, 3f, 8f }) Look("tap-wall-" + d + "m", new Vector3(3, 1.6f, 5.9f - d), new Vector3(3, 1.3f, 5.9f), wall, -1);
+        Look("tap-wall-hover", new Vector3(3, 1.6f, 2.9f), new Vector3(3, 1.3f, 5.9f), wall, HBMenu.TAP_WINDOW);
+        Look("tap-door", new Vector3(-1, 1.6f, 2.9f), new Vector3(-0.9f, 1.1f, 5.9f), thing, -1);
+        Look("tap-sofa-delete", new Vector3(1.5f, 1.6f, 2.5f), new Vector3(1.5f, 0.5f, 5), thing, HBMenu.TAP_DELETE);
+        Look("tap-window", new Vector3(3, 1.6f, 2.9f), new Vector3(3, 1.3f, 5.9f), fixedThing, -1);
+        Look("tap-steep-up", new Vector3(3, 0.6f, 5.2f), new Vector3(3, 2.65f, 5.9f), wall, -1);
+        Look("tap-from-above", new Vector3(3, 7.6f, 3), new Vector3(1.5f, 0.6f, 5), thing, -1);
+        _cam.fieldOfView = 95; _vrTap = true;
+        Look("tap-vr-wall", new Vector3(3, 1.6f, 2.9f), new Vector3(3, 1.3f, 5.9f), wall, -1);
+        Look("tap-vr-sofa", new Vector3(1.5f, 1.6f, 2.5f), new Vector3(1.5f, 0.5f, 5), thing, HBMenu.TAP_TURN);
+        // no tile under the beam at opening, wherever the player looks and holds the hand
+        foreach (bool vr in new[] { false, true }) for (int pitch = -85; pitch <= 85; pitch += 5) foreach (float d in new[] { 0.6f, 1.5f, 3f, 8f, 20f }) for (float low = -0.4f; low <= 0.7f; low += 0.1f) foreach (float side in new[] { -0.25f, 0.25f })
+        {
+            Vector3 eye = new Vector3(0, 1.6f, 0); Quaternion look = Quaternion.Euler(pitch, 30, 0); Vector3 target = eye + look * Vector3.forward * d;
+            Vector3 from = vr ? eye + Quaternion.Euler(0, 30, 0) * new Vector3(side, -low, 0.3f) : eye, dir = (target - from).normalized;
+            _tap.Open(target, eye, look, from, dir, vr, wall); _tried++;
+            if (_tap.Aim(from, dir) >= 0) { _bad++; if (_bad < 12) Debug.Log("[PlayTest] FAIL tap menu under the beam: " + (vr ? "VR" : "desktop") + " pitch " + pitch + ", " + d + " m, hand " + low.ToString("0.0") + " low, side " + side); }
+            _tap.Close();
+        }
+        Debug.Log("[PlayTest] " + (_bad == 0 ? "ok   " : "FAIL ") + "no tile under the beam at opening: " + (_tried - _bad) + " of " + _tried);
+    }
+
+    static void Look(string name, Vector3 eye, Vector3 target, int tiles, int hover)
+    {
+        Quaternion look = Quaternion.LookRotation(target - eye); _cam.transform.SetPositionAndRotation(eye, look);
+        Vector3 from = _vrTap ? eye + Quaternion.Euler(0, look.eulerAngles.y, 0) * new Vector3(0.22f, -0.4f, 0.3f) : eye;
+        _tap.Open(target, eye, look, from, (target - from).normalized, _vrTap, tiles);
+        if (name == "tap-wall-3m" || name == "tap-vr-wall")
+        {
+            Vector3 a = _tap.TilePoint(0), b = _tap.TilePoint(1);
+            Debug.Log("[PlayTest] " + name + ": pitch of tiles " + ((a - b).magnitude * 1000).ToString("F0") + " mm, tile " + (_tap.transform.lossyScale.x * HBTapMenu.WIDE * 1000).ToString("F0") + " x " + (_tap.transform.lossyScale.y * HBTapMenu.HIGH * 1000).ToString("F0")
+                + " mm, " + Vector3.Angle(target - eye, _tap.transform.position - eye).ToString("F1") + " degrees from the crosshair, " + (_tap.transform.position - eye).magnitude.ToString("F2") + " m off");
+        }
+        if (hover >= 0)
+        {
+            _cam.transform.rotation = Quaternion.LookRotation(_tap.TilePoint(hover) - eye);
+            _tap.Aim(from, (_tap.TilePoint(hover) - from).normalized);
+            if (_tap.hover != hover) Debug.Log("[PlayTest] FAIL " + name + ": tile " + _tap.hover + " instead of " + hover);
+        }
+        _tap.Grown();
+        var cross = GameObject.CreatePrimitive(PrimitiveType.Sphere); cross.transform.position = _cam.transform.position + _cam.transform.forward * 0.5f; cross.transform.localScale = Vector3.one * 0.004f;
+        cross.GetComponent<Renderer>().sharedMaterial = new Material(Shader.Find("House Builder/Solid")) { color = Color.black };
+        Shot(name, 1280, 720, false);
+        UnityEngine.Object.DestroyImmediate(cross); _tap.Close();
     }
 
     static void Head(Vector3 at, float yaw, float down) { _head = at; _yaw = yaw; _cam.transform.SetPositionAndRotation(at, Quaternion.Euler(down, yaw, 0)); }
@@ -100,6 +174,7 @@ public static class HouseBuilderBarShots
     {
         _cam.fieldOfView = 95;
         Reset(true); _hand.building = false; Settle(); Head(_head, 0, 10); Stand(1); Shot("vr-start", 1600, 1600, false);
+        _hand.untouched = true; Settle(); Shot("vr-untouched", 1600, 1600, false);
         Reset(true); Settle(); Shot("vr-build", 1600, 1600, false);
         Head(_head, 0, 38); Stand(0.1f);
         for (int t = 0; t < HBMenu.TOOLS; t++) Point(HBMenu.CMD_TOOL, t);
@@ -128,6 +203,23 @@ public static class HouseBuilderBarShots
             Head(_head, 0, 15); Stand(2);
         }
         Debug.Log("[PlayTest] " + (bad == 0 ? "ok   " : "FAIL ") + "beams to the floor past the bar: " + (tried - bad) + " of " + tried);
+        // after a pick only a tile drawn under the beam takes a pull; coming to the front the bar takes those at its old and new place
+        var picked = typeof(HBBar).GetField("_picked", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        Vector3 Hold() { return _head + new Vector3(0.25f, -0.35f, 0.15f); }
+        bool Takes(Vector3 at) { return _bar.Aim(Hold(), (at - Hold()).normalized) >= 0; }
+        Head(_head, 0, 38); _bar.Come(); Stand(1); Settle();
+        Vector3 t3 = _bar.TilePoint(HBMenu.CMD_TOOL, 3), t4 = _bar.TilePoint(HBMenu.CMD_TOOL, 4), t6 = _bar.TilePoint(HBMenu.CMD_TOOL, 6), gap = (t3 + t4) / 2;
+        bool before = Takes(gap); // a resting bar keeps its gaps
+        picked.SetValue(_bar, true);
+        bool gapFree = !Takes(gap), tileTakes = Takes(t4) && _bar.hover == HBBar.I_TOOL + 4;
+        _bar.Aside(-1); Vector3 goal; Stand(0.16f);
+        bool oldFree = !Takes(t6), drawn = Takes(_bar.TilePoint(HBMenu.CMD_TOOL, 5)) && _bar.hover == HBBar.I_TOOL + 5;
+        Stand(1); goal = _bar.TilePoint(HBMenu.CMD_TOOL, 5);
+        _bar.Come(); Stand(1); _bar.Aside(-1); Head(_head, -45, 35); Stand(0.04f); bool newFree = !Takes(goal);
+        Head(_head, 0, 38); Stand(3); _bar.Aside(-1); Stand(1); _bar.Come(); Stand(0.04f); bool frontTaken = Takes(t3) && _bar.hover < 0;
+        Debug.Log("[PlayTest] " + (before && gapFree && tileTakes && oldFree && drawn && newFree && frontTaken ? "ok   " : "FAIL ") + "after a pick: resting gap taken " + before + "; then gap free " + gapFree + ", tile takes " + tileTakes
+            + "; gliding: old place free " + oldFree + ", new place free " + newFree + ", drawn tile takes " + drawn + "; coming to the front: place taken, does nothing " + frontTaken);
+        Head(_head, 0, 38); Stand(3);
         // the view from above: wherever the player turns, the beam down to the plot must be free
         Vector3 ground = _head; bad = tried = 0;
         _hand.above = true; Head(new Vector3(0, 7.6f, 2), 0, 45); _bar.High(true, 0); Stand(1); Settle();

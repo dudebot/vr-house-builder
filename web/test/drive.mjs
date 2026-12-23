@@ -6,7 +6,7 @@ export const root = fileURLToPath(new URL('../../', import.meta.url)), { chromiu
 export async function open({ shots = root + 'out/web', width = 1360, height = 820, motion = 'reduce' } = {}) {
   mkdirSync(shots, { recursive: true }); const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   const browser = await chromium.launch({ args }).catch(() => chromium.launch({ channel: 'chrome', args })).catch(() => chromium.launch({ channel: 'msedge', args }));
-  const page = await browser.newPage({ viewport: { width, height }, reducedMotion: motion, acceptDownloads: true }), errors = [];
+  const page = await browser.newPage({ viewport: { width, height }, reducedMotion: motion, acceptDownloads: true }), errors = []; if (process.env.SLOW) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: +process.env.SLOW });
   page.on('pageerror', e => errors.push(e.message + ' ' + (e.stack ?? '').split('\n')[1])); page.on('console', m => m.type() === 'error' && errors.push(m.text())); page.on('request', r => /^https?:/.test(r.url()) && errors.push('network: ' + r.url()));
   await page.goto(pathToFileURL(root + 'web/preview.html').href); await page.waitForFunction(() => window.house?.table, null, { timeout: 20000 }).catch(() => { throw new Error('page did not start: ' + errors.slice(0, 4).join(' | ')); }); await page.evaluate(() => { house.noLock = true; });
   const h = {
