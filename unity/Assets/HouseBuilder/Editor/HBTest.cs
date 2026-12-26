@@ -24,6 +24,7 @@ using VRC.Udon;
 ///   typing  chat or a menu is open: what is typed must not touch the house (desktop); trigger under a menu (VR)
 ///   tough   dead zone, one-frame clicks, a stalled frame, odd wheels, outside walls, the stairs on foot
 ///   stairs  up the example's stairs and down again with ClientSim's own walking, in the middle and near both edges
+///   change  the first tool: walls taken anywhere move and nothing is made, the menus of a thing and of the floor, Move by two presses
 ///   menu    every tile of the menu at a thing, on every kind of target, and every way to close it
 ///   start   a world nobody has touched: Start empty; started: the same after a first edit
 ///   lock    Who builds, at the player who may decide (what others are told is tools/netsim's part)
@@ -242,6 +243,7 @@ public static partial class HBTest
             case "stairs": yield return Stairs(); break;
             case "speed": yield return Speed(); break;
             case "menu": yield return Menu(); break;
+            case "change": yield return Change(); break;
             case "start": yield return StartEmpty(false); break;
             case "started": yield return StartEmpty(true); break;
             case "lock": yield return Lock(); break;
@@ -279,11 +281,11 @@ public static partial class HBTest
         if (P.VR) Check("the bar says to point at a tool and pull", P.BarShows("I_PICK")); // building is off until then, so is the text at the beam
         else Check("something is written under the crosshair from the start", P.Tag.Trim().Length > 0, P.Tag.Replace("\n", " / "));
         // the wall is only the stage for this: where it comes from does not matter here
-        if (P.VR) yield return Tile(0);
+        if (P.VR) yield return Tile(HBMenu.T_BUILD); // on an empty plot a desktop player has it already
         yield return P.Drag(new[] { P.Plan(4, 2), P.Plan(8, 2) }); yield return Wait(0.4f);
         Need("press, drag and let go makes a wall without choosing anything", Only(), Walls());
-        yield return Discover("door", new Vector3(6, 2, 1.2f), 1, () => P.Count(HBSchema.K_OPENING) == 1);
-        yield return Discover("delete", new Vector3(7.4f, 2, 1.2f), 5, () => P.Count(HBSchema.K_WALL) == 0);
+        yield return Discover("door", new Vector3(6, 2, 1.2f), HBMenu.T_DOOR, () => P.Count(HBSchema.K_OPENING) == 1);
+        yield return Discover("delete", new Vector3(7.4f, 2, 1.2f), HBMenu.T_DELETE, () => P.Count(HBSchema.K_WALL) == 0);
     }
 
     /// Turns the wheel one notch at a time (VR: pulls the tile with the word) until the text under the crosshair says the word, then clicks.
@@ -779,7 +781,7 @@ public static partial class HBTest
         yield return Use("wall", "2 2 > 4 2"); yield return Use("wall", "5 2 > 7 2"); yield return Use("wall", "8 2 > 10 2");
         Need("three walls stand", P.Count(HBSchema.K_WALL) == 3, Walls());
         string stroke = "3 2 1.2 > 9 2 1.2";
-        yield return Script().Play(P.VR ? new[] { "tile CMD_TOOL 5", "drag " + stroke } : new[] { "key Alpha6", "drag " + stroke });
+        yield return Choose(HBMenu.T_DELETE); yield return Script().Play(new[] { "drag " + stroke });
         yield return Wait(0.4f);
         Check("a delete stroke across three walls takes only the one pressed", P.Count(HBSchema.K_WALL) == 2 && !HasWall(2000, 2000, 4000, 2000), Walls());
 
@@ -801,7 +803,7 @@ public static partial class HBTest
         yield return Use("above"); yield return P.Stand(P.Plan(8.4f, 5));
         Need("the player is above the plot", P.View.transform.InverseTransformPoint(P.Eye.transform.position).y > 6, "eye at " + N(P.View.transform.InverseTransformPoint(P.Eye.transform.position).y) + " m");
         var top = Script(); P.Trace = true;
-        yield return top.Play(new[] { "desktop: key Alpha3", "vr: tile CMD_TOOL 2", "drag 1.3 2 2.4 > 3.1 2 2.4" }); yield return Wait(0.4f);
+        yield return Choose(HBMenu.T_WINDOW); yield return top.Play(new[] { "drag 1.3 2 2.4 > 3.1 2 2.4" }); yield return Wait(0.4f);
         int[] h = P.Table; var cut = HBTestPlayer.Records(h, HBSchema.K_OPENING).ToList();
         Check("from above, a window dragged 1.8 m along the top of a wall is 1.8 m wide", top.Problem.Length == 0 && cut.Count == 1 && h[cut[0] + HBSchema.O_WIDTH] == 1800, cut.Count + " windows" + (cut.Count > 0 ? ", " + h[cut[0] + HBSchema.O_WIDTH] + " wide" : "") + top.Problem);
         yield return P.Stand(P.Plan(6, -3));
@@ -814,7 +816,7 @@ public static partial class HBTest
         yield return Use("wall", "2 3 > 10 3");
         yield return Use("furniture", "4 2.5"); yield return Wait(0.3f);
         Need("a piece is placed", P.Count(HBSchema.K_FURNITURE) == 1);
-        yield return Script().Play(new[] { "key Alpha1" });
+        yield return Choose(HBMenu.T_BUILD);
         int[] t = P.Table; int a = HBTestPlayer.Records(t, HBSchema.K_FURNITURE).FirstOrDefault();
         if (a > 0)
         {

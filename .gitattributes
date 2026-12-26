@@ -7,3 +7,13 @@
 *.shader text eol=lf
 *.png binary
 *.jpg binary
+
+# Generated, or compared byte for byte: the same on every system.
+samples/*.json text eol=lf
+web/kernel.js text eol=lf
+web/preview.html text eol=lf -diff
+web/index.html text eol=lf -diff
+*.cs text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.txt text eol=lf

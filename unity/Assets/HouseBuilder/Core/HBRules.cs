@@ -72,6 +72,8 @@ namespace HouseBuilder
                 return OK;
             }
             if (t[o + HBSchema.R_AUTO] != 0 && (t[o + HBSchema.R_AUTO] != 1 || kind < HBSchema.K_FURNITURE)) return BAD_TYPE;
+            if (kind == HBSchema.K_OPENING && !In(t[o + HBSchema.O_STYLE], 0, HBSchema.MAX_STYLES - 1)) return BAD_TYPE;
+            if (kind == HBSchema.K_FURNITURE && !In(t[o + HBSchema.U_STYLE], 0, HBSchema.MAX_STYLES - 1)) return BAD_TYPE;
             int lv = HBStore.Find(t, t[o + HBSchema.LEVEL]);
             if (lv < 0 || t[lv + HBSchema.KIND] != HBSchema.K_LEVEL) return NO_LEVEL;
             if (kind == HBSchema.K_WALL) return CheckWall(t, o);
@@ -92,9 +94,9 @@ namespace HouseBuilder
             else if (kind == HBSchema.K_FURNITURE)
             {
                 if (t[o + HBSchema.U_ROT] % 15 != 0 || !In(t[o + HBSchema.U_ROT], 0, 345)) return BAD_SIZE;
-                if (!In(t[o + HBSchema.U_W], 100, 6000) || !In(t[o + HBSchema.U_D], 100, 6000) || !In(t[o + HBSchema.U_H], 10, 4000)) return BAD_SIZE;
+                if (!In(t[o + HBSchema.U_W], 100, 6000) || !In(t[o + HBSchema.U_D], 20, 6000) || !In(t[o + HBSchema.U_H], 10, 4000)) return BAD_SIZE;
             }
-            else
+            else if (kind != HBSchema.K_ROOM)
             {
                 if (!Spot(t, o + HBSchema.R_X1)) return OUT_OF_RANGE;
                 if (!In(t[o + HBSchema.R_Z0], -2000, 8000) || !In(t[o + HBSchema.R_Z1], -2000, 8000)) return OUT_OF_RANGE;

@@ -21,18 +21,41 @@ public static class FengShui
     public static int Print(string path, int level, string dir)
     {
         var t = LayoutJson.Read(File.ReadAllText(path), out var name);
+        var h = HouseRun.Of(t);
         foreach (int lv in Levels(t))
         {
             if (level != 0 && lv != level) continue;
-            var r = Run(t, lv); double cell = r.M[HBFlow.SIZE] / 1000.0; cell *= cell;
+            var r = h.On[lv]; double cell = r.M[HBFlow.SIZE] / 1000.0; cell *= cell;
             Console.WriteLine($"level {lv}: {r.M[HBFlow.ROOMS]} rooms, {r.M[HBFlow.SOURCES]} way(s) in, {r.M[HBFlow.REACHED] * cell:F0} m2 reached, {r.M[HBFlow.DEAD] * cell:F1} m2 shut off by furniture, {r.M[HBFlow.SEALED] * cell:F1} m2 with no way in; {r.M[HBFlow.REACHED]} cells, {r.M[HBFlow.VISITS]} visits");
             for (int y = r.M[HBFlow.NY] - 1; y >= 0; y--) { var s = new StringBuilder("  "); for (int x = 0; x < r.M[HBFlow.NX]; x++) s.Append(" x!.+#"[r.Cls[y * r.M[HBFlow.NX] + x]]); if (s.ToString().Trim() != "") Console.WriteLine(s); }
             foreach (var (rule, sev, id, other) in Found(r)) Console.WriteLine($"  {HBAdvice.Severity(sev)}: {HBAdvice.Name(rule)} ({Label(t, id)}{(other != 0 ? " / " + Label(t, other) : "")}). {HBAdvice.Fix(rule)}");
             if (r.M[HBFlow.NX] == 0) Console.WriteLine("  no floor, so nothing was judged");
             else if (r.M[HBFlow.SOURCES] == 0) Console.WriteLine("  qi cannot get in, so only the furniture was judged");
             else if (HBAdvice.Count(r.Job) == 0) Console.WriteLine("  nothing against the rules");
-            if (dir != null) { Directory.CreateDirectory(dir); Draw(t, r, Path.Combine(dir, $"{name}-{lv}.png")); }
+            if (dir != null) { Directory.CreateDirectory(dir); Draw(t, r, Path.Combine(dir, $"{name}-{lv}.png"), h); }
         }
+        return 0;
+    }
+
+    // ---------- the net of rooms ----------
+
+    static readonly string[] Kinds = { "", "front door", "door", "stair", "way out", "window", "drain", "fireplace" };
+
+    /// hb topo: rooms, edges and what streams where, for the whole house.
+    public static int Topo(string path)
+    {
+        var t = LayoutJson.Read(File.ReadAllText(path), out var name); var h = HouseRun.Of(t); var g = h.G; var q = h.Q;
+        string Room(int n) => n == 0 ? "outside" : $"{HBTopo.Node(g, n, HBTopo.N_LEVEL)}.{HBTopo.Node(g, n, HBTopo.N_ROOM)}{((HBTopo.Node(g, n, HBTopo.N_USES) & 7) switch { 1 => " bath", 2 => " bed", 4 => " kitchen", _ => "" })}";
+        Console.WriteLine($"{name}: {g[HBTopo.G_NODES]} rooms, {g[HBTopo.G_EDGES]} edges, {g[HBTopo.G_MOUTHS]} front door(s){(g[HBTopo.G_FULL] == 1 ? ", TOO BIG, some left out" : "")}");
+        for (int n = 1; n <= g[HBTopo.G_NODES]; n++)
+            Console.WriteLine($"  room {Room(n),-14} {HBTopo.Value(q, n, HBTopo.N_AREA),6:F1} m2  strength {HBTopo.Value(q, n, HBTopo.N_P):F2}  in {HBTopo.Value(q, n, HBTopo.N_IN),6:P1}  stays {HBTopo.Value(q, n, HBTopo.N_STAY),6:P1}  leaks {HBTopo.Value(q, n, HBTopo.N_LEAK),6:P1}  lingers {HBTopo.Value(q, n, HBTopo.N_LINGER),5:F2}  {HBTopo.RoleName(HBTopo.Node(g, n, HBTopo.N_ROLE))}{((HBTopo.Node(g, n, HBTopo.N_FLAGS) & HBTopo.NF_ENTRANCE) != 0 ? ", entrance" : "")}");
+        for (int e = 0; e < g[HBTopo.G_EDGES]; e++)
+        {
+            double v = HBTopo.Flow(q, e); int a = HBTopo.Edge(g, e, HBTopo.E_A), b = HBTopo.Edge(g, e, HBTopo.E_B), fl = HBTopo.Edge(g, e, HBTopo.E_FLAGS); if (v < 0) (a, b, v) = (b, a, -v);
+            Console.WriteLine($"  {Kinds[HBTopo.Edge(g, e, HBTopo.E_KIND)],-10} {Label(t, HBTopo.Edge(g, e, HBTopo.E_ID)),-16} {Room(a),-14} -> {Room(b),-14} {v,6:P1}{((fl & HBTopo.EF_RUN) != 0 ? "  straight run" : "")}{((fl & HBTopo.EF_LOOP) != 0 ? "  loop" : "")}{((fl & HBTopo.EF_BLOCKED) != 0 ? "  blocked" : "")}");
+        }
+        Console.WriteLine($"  of what comes in: {q[HBTopo.Q_KEPT]:P1} stays, {q[HBTopo.Q_RUN]:P1} runs straight out, {q[HBTopo.Q_DOORS]:P1} by other doors, {q[HBTopo.Q_WINDOWS]:P1} by windows, {q[HBTopo.Q_DRAINS]:P1} by drains and fireplaces");
+        Console.WriteLine($"  score {h.Score}: {string.Join(", ", Enumerable.Range(0, HBTopo.PARTS).Select(i => $"{HBTopo.PartName(i)} {HBTopo.PartPoints(q, i, h.Bad[3], h.Bad[2], h.Bad[1])}/{HBTopo.PartMost(i)}"))}");
         return 0;
     }
 
@@ -42,7 +65,7 @@ public static class FengShui
     static readonly int[][] Colours = { new[] { 141, 141, 148 }, new[] { 90, 74, 140 }, new[] { 70, 146, 196 }, new[] { 92, 184, 130 }, new[] { 240, 106, 53 } };
 
     /// 1 pixel is 20 mm. Walls black, windows light blue, doors white, furniture outlined with its front edge thick.
-    static void Draw(int[] t, FlowRun r, string file)
+    static void Draw(int[] t, FlowRun r, string file, HouseRun net = null)
     {
         const int S = 20; var m = r.M; if (m[HBFlow.NX] == 0) return;
         int w = m[HBFlow.NX] * m[HBFlow.SIZE] / S, h = m[HBFlow.NY] * m[HBFlow.SIZE] / S; var px = new byte[w * h * 3]; Array.Fill(px, (byte)250);
@@ -78,6 +101,7 @@ public static class FengShui
             Line(t[wl + 3] + dx * a, t[wl + 4] + dy * a, t[wl + 3] + dx * b, t[wl + 4] + dy * b, type == HBSchema.OP_WINDOW ? 0x66ccff : type == HBSchema.OP_ENTRY ? 0xffd000 : type == HBSchema.OP_BACKDOOR ? 0xff8800 : 0xffffff, 3);
         }
         var path = new int[400];
+        if (net != null) for (int e = 0; e < net.G[HBTopo.G_EDGES]; e++) { int n = HBTopo.Way(net.G, net.Q, m, r.Pull, r.Phi, e, path); for (int i = 0; i + 1 < n; i++) Line(path[i * 2], path[i * 2 + 1], path[i * 2 + 2], path[i * 2 + 3], 0xffa040, 1); }
         for (int q = 0; q <= m[HBFlow.ROOMS]; q++) { int n = HBFlow.Route(m, r.F, r.Pull, r.Phi, q, path); for (int i = 0; i + 1 < n; i++) Line(path[i * 2], path[i * 2 + 1], path[i * 2 + 2], path[i * 2 + 3], 0xffffff, 0); }
         for (int k = 0; k < HBAdvice.Count(r.Job); k++) { int p = k * HBAdvice.FSTRIDE; Line(r.Found[p + 4], r.Found[p + 5], r.Found[p + 6], r.Found[p + 7], r.Found[p + 1] == 3 ? 0xd00000 : r.Found[p + 1] == 2 ? 0xd06000 : 0xc0a000, 1); }
         Png(file, w, h, px);
@@ -129,7 +153,7 @@ public static class FengShui
     public static int Test(string dir)
     {
         pics = dir; Directory.CreateDirectory(dir);
-        Rules(); Pictures(); Edges(); Textbook();
+        Rules(); Pictures(); Edges(); Textbook(); Net(); NetRules();
         for (int k = 0; k < HBAdvice.RULES; k++) Check($"rule {k} {HBAdvice.Name(k)} tried both ways", tried[k] == 3);
         for (int k = 0; k < HBAdvice.RULES; k++) { Check($"words of rule {k}", HBAdvice.Name(k).Length is > 0 and <= 34 && HBAdvice.Fix(k).Length is > 0 and <= 40 && HBAdvice.Says(k) != "" && HBAdvice.Who(k) != ""); }
         Console.WriteLine($"{(bad == 0 ? "ok   " : "WRONG")} feng shui: {good} checks right, {bad} wrong");
@@ -234,6 +258,124 @@ public static class FengShui
         foreach (int room in Enumerable.Range(1, r.M[HBFlow.ROOMS])) { var p = new int[400]; int n = HBFlow.Route(r.M, r.F, r.Pull, r.Phi, room, p); Check($"way into room {room}", n > 30); Check("starts at the front door", Math.Abs(p[0] - 1457) < 400 && p[1] < 500); for (int i = 0; i + 1 < n; i++) if (Math.Abs(p[i * 2] - p[i * 2 + 2]) + Math.Abs(p[i * 2 + 1] - p[i * 2 + 3]) > 900) Check($"no jumps in it ({i} of {n})", false); }
     }
 
+    // ---------- the net of rooms, against cases worked out by hand ----------
+
+    static bool Near(double a, double b, double by = 1e-9) => Math.Abs(a - b) <= by;
+
+    // In every room what streams in is what streams out and what settles; the same for the whole house.
+    static double Leftover(HouseRun h)
+    {
+        var g = h.G; var q = h.Q; double worst = 0; if (q[HBTopo.Q_TOTAL] == 0) return 0;
+        for (int n = 1; n <= g[HBTopo.G_NODES]; n++)
+        {
+            double sum = -HBTopo.Value(q, n, HBTopo.N_STAY);
+            for (int e = 0; e < g[HBTopo.G_EDGES]; e++) { if (HBTopo.Edge(g, e, HBTopo.E_B) == n) sum += HBTopo.Flow(q, e); if (HBTopo.Edge(g, e, HBTopo.E_A) == n) sum -= HBTopo.Flow(q, e); }
+            worst = Math.Max(worst, Math.Abs(sum));
+        }
+        return Math.Max(worst, Math.Abs(1 - q[HBTopo.Q_KEPT] - q[HBTopo.Q_RUN] - q[HBTopo.Q_DOORS] - q[HBTopo.Q_WINDOWS] - q[HBTopo.Q_DRAINS]));
+    }
+
+    static int At(HouseRun h, int level, double x, double y) { var r = h.On[level]; return HBTopo.NodeOf(h.G, level, HBFlow.RoomAt(r.M, r.F, r.Pull, x, y)); }
+    static double Strength(HouseRun h, int n) => HBTopo.Value(h.Q, n, HBTopo.N_P);
+    static int Role(HouseRun h, int n) => HBTopo.Node(h.G, n, HBTopo.N_ROLE);
+    static double FlowOf(HouseRun h, int id) => Enumerable.Range(0, h.G[HBTopo.G_EDGES]).Where(e => HBTopo.Edge(h.G, e, HBTopo.E_ID) == id).Select(e => HBTopo.Flow(h.Q, e)).DefaultIfEmpty(double.NaN).First();
+    static HouseRun Whole(string what, Box b) { var h = HouseRun.Of(b.H.T); Check($"{what}: in = out + stays in every room ({Leftover(h):E1})", Leftover(h) < 1e-12); return h; }
+
+    static void Net()
+    {
+        // One room, one door 915 wide in the middle of a 4 x 4 m room's south wall, 2 m from the middle. By hand:
+        // G = 1 / (1 / (0.915 * 3) + 0.05 * 2) and the room takes in 1, so its strength is G / (G + 1).
+        var b = new Box(4000, 4000); b.H.Open(b.S, 1550, 915, EN, 2032, 0); var h = Whole("one room", b); double k = 1 / (1 / (0.915 * 3) + 0.05 * 2); int a = At(h, b.G, 2000, 2000);
+        Check($"one room by hand: {k / (k + 1):F4}, got {Strength(h, a):F4}", Near(Strength(h, a), k / (k + 1), 0.002) && Near(h.Q[HBTopo.Q_KEPT], 1) && Role(h, a) == HBTopo.GATHERING);
+        // Three equal rooms in a row, doors in the middle, no way out. Each takes in 1/3. From the far end:
+        // through the last door goes s3 / 3, so s2 = s3 (1 + 1 / (3 g)); through the one before (s2 + s3) / 3, and so on.
+        Box Corridor() { var c = new Box(4000, 12000); c.H.Open(c.S, 1550, 900, EN, 2032, 0); foreach (int y in new[] { 4000, 8000 }) c.H.Open(c.Wall(0, y, 4000, y), 1550, 900, D, 2032, 0); return c; }
+        b = Corridor(); h = Whole("corridor", b); double g = 1 / (1 / 0.9 + 0.2), s3 = 1, s2 = s3 + s3 / 3 / g, s1 = s2 + (s2 + s3) / 3 / g; int r1 = At(h, b.G, 2000, 2000), r2 = At(h, b.G, 2000, 6000), r3 = At(h, b.G, 2000, 10000);
+        Check($"corridor by hand: {s2 / s1:F3} and {s3 / s1:F3}, got {Strength(h, r2) / Strength(h, r1):F3} and {Strength(h, r3) / Strength(h, r1):F3}", Near(Strength(h, r2) / Strength(h, r1), s2 / s1, 0.02) && Near(Strength(h, r3) / Strength(h, r1), s3 / s1, 0.02));
+        Check("corridor: weaker the further from the front door", Strength(h, r1) > Strength(h, r2) && Strength(h, r2) > Strength(h, r3) && Strength(h, r3) > 0);
+        Check("corridor: two rooms to pass through, the last gathers", Role(h, r1) == HBTopo.PASS_THROUGH && Role(h, r2) == HBTopo.PASS_THROUGH && Role(h, r3) is HBTopo.GATHERING or HBTopo.STAGNANT);
+        Check("corridor: what goes into the last room is what settles there", Near(HBTopo.Value(h.Q, r3, HBTopo.N_IN), HBTopo.Value(h.Q, r3, HBTopo.N_STAY), 1e-12));
+        // the same with a back door at the far end, straight ahead
+        var c2 = Corridor(); int back = c2.H.Open(c2.N, 1550, 900, BA, 2032, 0); var h2 = Whole("corridor with a back door in line", c2);
+        Check($"a back door in line takes much ({FlowOf(h2, back):P0})", FlowOf(h2, back) > 0.4 && Near(FlowOf(h2, back), h2.Q[HBTopo.Q_RUN], 1e-12));
+        Check("and the rooms get less than without it", Strength(h2, At(h2, c2.G, 2000, 6000)) < Strength(h, r2));
+        Check("the last room leaks", Role(h2, At(h2, c2.G, 2000, 10000)) == HBTopo.LEAKING);
+        c2 = Corridor(); back = c2.H.Open(c2.E, 9500, 900, BA, 2032, 0); h2 = Whole("back door round the corner", c2); Check($"out of line it takes little ({FlowOf(h2, back):P0})", FlowOf(h2, back) is > 0.01 and < 0.2 && h2.Q[HBTopo.Q_RUN] == 0);
+        c2 = Corridor(); foreach (int y in new[] { 1000, 5000, 9000 }) c2.H.Open(c2.E, y, 1500, W, 1200, 900); h2 = Whole("windows aside", c2); Check($"three windows aside take next to nothing ({h2.Q[HBTopo.Q_WINDOWS]:P1})", h2.Q[HBTopo.Q_WINDOWS] is > 0 and < 0.03);
+        c2 = Corridor(); int pane = c2.H.Open(c2.N, 1250, 1500, W, 1200, 900); h2 = Whole("window ahead", c2); Check($"a window ahead takes a part, less than a back door ({FlowOf(h2, pane):P0})", FlowOf(h2, pane) is > 0.1 and < 0.4);
+        // four rooms round a cross of walls, a door in each: a ring. The two beside the entrance room are alike, but for the door's place.
+        Box Ring(bool closed) { var c = new Box(8000, 8000); c.H.Open(c.S, 1550, 900, EN, 2032, 0); int[] w = { c.Wall(4000, 0, 4000, 4000), c.Wall(4000, 4000, 4000, 8000), c.Wall(0, 4000, 4000, 4000), c.Wall(4000, 4000, 8000, 4000) }; for (int i = 0; i < (closed ? 4 : 3); i++) c.H.Open(w[i], 1550, 900, D, 2032, 0); return c; }
+        b = Ring(true); h = Whole("ring", b); int p1 = At(h, b.G, 2000, 2000), p2 = At(h, b.G, 6000, 2000), p3 = At(h, b.G, 2000, 6000), p4 = At(h, b.G, 6000, 6000);
+        Check("ring: all four on a loop, both ways round alike", new[] { p1, p2, p3, p4 }.All(n => Role(h, n) == HBTopo.LOOP) && Near(Strength(h, p2), Strength(h, p3), 0.01));
+        b = Ring(false); var open = Whole("ring cut open", b); Check("cut open: no loop, and the last room gets less", Enumerable.Range(1, 4).All(n => Role(open, n) != HBTopo.LOOP) && Strength(open, At(open, b.G, 6000, 2000)) > Strength(open, At(open, b.G, 6000, 6000)) && Strength(open, At(open, b.G, 6000, 6000)) < Strength(h, p4));
+        // two loops with a corridor between them: the corridor is on none
+        b = new Box(12000, 4000); b.H.Open(b.S, 500, 900, EN, 2032, 0); foreach (int x in new[] { 3000, 6000, 9000 }) { int w = b.Wall(x, 0, x, 4000); b.H.Open(w, 300, 900, D, 2032, 0); if (x != 6000) b.H.Open(w, 2500, 900, D, 2032, 0); } h = Whole("two loops", b);
+        int link = Enumerable.Range(0, h.G[HBTopo.G_EDGES]).Single(e => HBTopo.Edge(h.G, e, HBTopo.E_X) == 6000); Check("the door between two loops is on none", (HBTopo.Edge(h.G, link, HBTopo.E_FLAGS) & HBTopo.EF_LOOP) == 0 && Enumerable.Range(1, 4).All(n => Role(h, n) == HBTopo.LOOP));
+        // two storeys
+        b = new Box().Entry(); int st = b.H.Stair(b.G, 8000, 2000, 90, 1000, 3600, 15), low = b.G; b.G = b.H.Level(2740, 2440, 300); b.Shell(10000, 8000); b.H.Floor(b.G, 7500, 2000, 8500, 5600, true); h = Whole("two storeys", b); int u = At(h, b.G, 2000, 2000), d = At(h, low, 2000, 2000);
+        Check($"upstairs lives off the stair ({FlowOf(h, st):P0})", Near(FlowOf(h, st), HBTopo.Value(h.Q, u, HBTopo.N_STAY), 1e-12) && Strength(h, u) < Strength(h, d) && Strength(h, u) > 0.2);
+        // a cellar under it: the front door is on the middle level
+        var cellar = new Box(); cellar.H.Stair(cellar.G, 8000, 2000, 90, 1000, 3600, 15); int deep = cellar.G; cellar.G = cellar.H.Level(2740, 2440, 300); cellar.Shell(10000, 8000); cellar.H.Floor(cellar.G, 7500, 2000, 8500, 5600, true); cellar.Entry(); h = Whole("cellar", cellar);
+        Check("qi goes down into a cellar", h.On[deep].M[HBFlow.SOURCES] == 1 && h.On[deep].M[HBFlow.SEALED] == 0 && Strength(h, At(h, deep, 2000, 2000)) > 0.2 && Enumerable.Range(0, h.G[HBTopo.G_EDGES]).Any(e => HBTopo.Edge(h.G, e, HBTopo.E_KIND) == HBTopo.STAIR && HBTopo.Flow(h.Q, e) < -0.2));
+        // no way in, two ways in, a room without a door
+        b = new Box(); h = Whole("no front door", b); Check("no front door: nothing moves, no points", h.Q[HBTopo.Q_TOTAL] == 0 && Role(h, 1) == HBTopo.CUT_OFF && h.Score == 0);
+        b = new Box(); b.H.OpenAt(b.S, 2000, 915, EN); int side = b.H.OpenAt(b.E, 3000, 800, EN); h = Whole("two front doors", b); Check($"two front doors: the wide one is the main one ({1 - FlowOf(h, side):P0})", h.G[HBTopo.G_MOUTHS] == 2 && FlowOf(h, side) is > 0.1 and < 0.35 && HBTopo.Edge(h.G, h.G[HBTopo.G_MAIN], HBTopo.E_ID) != side);
+        b = new Box(); b.H.OpenAt(b.S, 2000, 1000, EN); int far = b.H.OpenAt(b.N, 2000, 900, EN); h = Whole("two front doors in line", b); Check("the second one in line with the first is a way out", h.G[HBTopo.G_MOUTHS] == 1 && FlowOf(h, far) > 0.4);
+        b = new Box().Entry(); b.Wall(5000, 4000, 10000, 4000); b.Wall(5000, 4000, 5000, 8000); h = Whole("sealed room", b); int shut = At(h, b.G, 7500, 6000); Check("a room without a door is cut off and takes nothing", Role(h, shut) == HBTopo.CUT_OFF && Strength(h, shut) == 0 && Near(h.Q[HBTopo.Q_KEPT], 1));
+        Check("and its cells are grey", h.On[b.G].Cls[HBFlow.CellAt(h.On[b.G].M, 7500, 6000)] == HBFlow.C_SEALED);
+        b = Bedroom(); double clear = Strength(HouseRun.Of(b.H.T), 2); b.Put(TABLE, 5900, 4550, 90, 2200, 900); h = Whole("table in the doorway", b); Check("furniture in a doorway holds qi back", Strength(h, 2) < 0.9 * clear);
+        b = Bedroom(); int loo = b.Put(TOILET, 9500, 7500, 270); h = Whole("toilet", b); Check($"a toilet takes a little ({FlowOf(h, loo):P1})", FlowOf(h, loo) is > 0.005 and < 0.05);
+        // bits and pieces: random plans must stay in balance, and must not be solved wrongly when the net is large
+        var rnd = new Random(7); double worst = 0; int most = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            int nx = 2 + rnd.Next(5), ny = 2 + rnd.Next(5); b = new Box(nx * 2500, ny * 2500); if (rnd.Next(10) > 0) b.H.OpenAt(b.S, 800, 900, EN); if (rnd.Next(2) == 0) b.H.OpenAt(b.N, 800, 900, BA); if (rnd.Next(3) == 0) b.H.OpenAt(b.E, 700, 1100, EN);
+            for (int x = 1; x < nx; x++) for (int y = 0; y < ny; y++) { int w = b.Wall(x * 2500, y * 2500, x * 2500, y * 2500 + 2500); if (rnd.Next(5) < 3) b.H.Open(w, 800, 800, D, 2032, 0); }
+            for (int y = 1; y < ny; y++) for (int x = 0; x < nx; x++) { int w = b.Wall(x * 2500, y * 2500, x * 2500 + 2500, y * 2500); if (rnd.Next(5) < 3) b.H.Open(w, 800, 800, P, 2032, 0); }
+            h = HouseRun.Of(b.H.T); worst = Math.Max(worst, Leftover(h)); most = Math.Max(most, h.G[HBTopo.G_NODES]);
+            // which rooms can be reached, found the plain way
+            var seen = new HashSet<int>(); bool more = true; var edges = Enumerable.Range(0, h.G[HBTopo.G_EDGES]).Select(e => (k: HBTopo.Edge(h.G, e, 0), a: HBTopo.Edge(h.G, e, 2), b: HBTopo.Edge(h.G, e, 3))).ToList(); foreach (var e in edges) if (e.k == HBTopo.MOUTH) seen.Add(e.b);
+            while (more) { more = false; foreach (var e in edges) if (e.k == HBTopo.INNER && seen.Contains(e.a) != seen.Contains(e.b)) { seen.Add(e.a); seen.Add(e.b); more = true; } }
+            for (int n = 1; n <= h.G[HBTopo.G_NODES]; n++) { if (seen.Contains(n) != (Role(h, n) != HBTopo.CUT_OFF) || seen.Contains(n) != Strength(h, n) > 0 || Strength(h, n) > 1) Check($"random plan {i}, room {n}", false); }
+            // a door is on a loop when its two rooms still hang together without it
+            for (int k0 = 0; k0 < edges.Count; k0++)
+            {
+                if (edges[k0].k != HBTopo.INNER || !seen.Contains(edges[k0].a)) continue; var got = new HashSet<int> { edges[k0].a }; more = true;
+                while (more) { more = false; for (int j = 0; j < edges.Count; j++) if (j != k0 && edges[j].k == HBTopo.INNER && got.Contains(edges[j].a) != got.Contains(edges[j].b)) { got.Add(edges[j].a); got.Add(edges[j].b); more = true; } }
+                if (got.Contains(edges[k0].b) != ((HBTopo.Edge(h.G, k0, HBTopo.E_FLAGS) & HBTopo.EF_LOOP) != 0)) Check($"random plan {i}, door {k0} on a loop", false);
+            }
+        }
+        Check($"60 random plans of up to {most} rooms in balance ({worst:E1})", worst < 1e-11 && most > 25);
+        // the ways end outside, a metre beyond the door
+        c2 = Corridor(); back = c2.H.Open(c2.N, 1550, 900, BA, 2032, 0); h = HouseRun.Of(c2.H.T); var run = h.On[c2.G]; var path = new int[400]; int edge = Enumerable.Range(0, h.G[HBTopo.G_EDGES]).Single(e => HBTopo.Edge(h.G, e, HBTopo.E_ID) == back), len = HBTopo.Way(h.G, h.Q, run.M, run.Pull, run.Phi, edge, path);
+        Check($"the way out starts at the front door and ends outside", len > 20 && path[1] < 500 && path[len * 2 - 1] == 13000);
+    }
+
+    // The findings that come out of the net, each once where it must and once where it must not appear.
+    static void NetRules()
+    {
+        void Case(string what, Box b, int rule, bool fires, int level = 0)
+        {
+            var h = HouseRun.Of(b.H.T); var f = Found(h.On[level == 0 ? b.G : level]); bool ok = f.Any(x => x.rule == rule) == fires; tried[rule] |= fires ? 1 : 2;
+            Check($"{what}: {HBAdvice.Name(rule)} {(fires ? "should fire" : "should not fire")}; found {string.Join("; ", f.Select(x => HBAdvice.Name(x.rule)))}; strengths {string.Join(" ", Enumerable.Range(1, h.G[HBTopo.G_NODES]).Select(n => Strength(h, n).ToString("F2")))}", ok);
+        }
+        int R = HBAdvice.LEAKS_AWAY;
+        Box Gap(int width, int kind) => With(new Box(6000, 5000).Entry(1000), b => b.H.OpenAt(b.E, 1500, width, kind));
+        Case("a wide hole in the side wall", Gap(2000, P), R, true); Case("a back door in the side wall", Gap(900, BA), R, false);
+        Case("a back door ahead has its own rule", With(new Box().Entry(), b => b.H.OpenAt(b.N, 2000, 915, BA)), R, false);
+        // a hall from front to back door with rooms on both sides
+        Box Hall(int at) => With(new Box(12000, 9000), b => { b.H.OpenAt(b.S, 5550, 915, EN); b.H.OpenAt(b.N, at, 915, BA); int w = b.Wall(5000, 0, 5000, 9000), e = b.Wall(7000, 0, 7000, 9000); b.H.OpenAt(w, 3000, 813, D); b.H.OpenAt(e, 5000, 813, D); });
+        R = HBAdvice.PASSED_BY; Case("rooms beside a straight run", Hall(5550), R, true); Case("back door elsewhere", With(Hall(5550), b => b.Put(WARDROBE, 6000, 4500, 90, 1500)), R, false);
+        // bedroom that is only reached through the bathroom, and one with a door of its own
+        Box Behind(bool own) => With(new Box().Entry(1000), b => { int w = b.Wall(5000, 0, 5000, 8000), v = b.Wall(5000, 3000, 10000, 3000); b.H.OpenAt(w, 1000, 762, D); b.H.OpenAt(v, 8000, 762, D); b.Put(TOILET, 9500, 1000, 180); if (own) b.H.OpenAt(w, 5000, 813, D); });
+        R = HBAdvice.BEHIND_BATH; Case("bedroom behind the bathroom", Behind(false), R, true); Case("bedroom with its own door", Behind(true), R, false);
+        Box Up(int width, int doorAt) => With(new Box().Entry(1000), b => { if (doorAt > 0) { int w = b.Wall(6500, 0, 6500, 8000); b.H.Open(w, doorAt, width, D, 2032, 0); } b.H.Stair(b.G, 8000, 2000, 90, width, 3600, 15); b.H.OpenAt(b.E, 500, 2000, P); b.G = b.H.Level(2740, 2440, 300); b.Shell(10000, 8000); b.H.Floor(b.G, 7500, 2000, 8500, 5600, true); });
+        R = HBAdvice.UPSTAIRS_STARVED; Case("a narrow stair behind a narrow door, beside a hole in the wall", Up(600, 5000), R, true); Case("a wide stair in the open", With(new Box().Entry(1000), b => { b.H.Stair(b.G, 8000, 2000, 90, 1200, 3600, 15); b.G = b.H.Level(2740, 2440, 300); b.Shell(10000, 8000); b.H.Floor(b.G, 7400, 2000, 8600, 5600, true); }), R, false);
+        Box Row(int rooms) => With(new Box(3000, rooms * 3000), b => { b.H.OpenAt(b.S, 300, 900, EN); for (int i = 1; i < rooms; i++) b.H.OpenAt(b.Wall(0, i * 3000, 3000, i * 3000), i % 2 == 0 ? 300 : 1800, 650, D); });
+        R = HBAdvice.ROOM_STALE; Case("the last of six rooms one behind the other", Row(6), R, true); Case("the last of two", Row(2), R, false);
+        R = HBAdvice.NO_WAY_IN; Case("a room without a door", With(new Box().Entry(), b => { b.Wall(5000, 4000, 10000, 4000); b.Wall(5000, 4000, 5000, 8000); }), R, true); Case("all rooms have doors", Bedroom(), R, false);
+    }
+
     static void Edges()
     {
         var h = new HouseMaker(HBGrid.SQUARE, 50); int g = h.Level(0, 2440, 300); var r = Run(h.T, g); Check("empty plot", r.M[HBFlow.NX] == 0 && HBAdvice.Count(r.Job) == 0 && r.M[HBFlow.SETTLED_YET] == 1);
@@ -273,5 +415,24 @@ public static class FengShui
         int north = s.Wall(7000, 5000, 12000, 5000); s.Wall(7000, 5000, 7000, 9000); s.H.OpenAt(north, 7300, 813, D); s.Put(BED, 10300, 7850, 270); s.Put(SOFA, 550, 6500, 0); s.H.OpenAt(s.We, 2000, 1500, W); s.H.OpenAt(s.E, 6000, 1500, W); s.Put(DESK, 11000, 1500, 180); Book("good-foyer", s, null);
         // good: stair along the outside wall, out of sight of the door
         s = new Box(11000, 9000); s.H.OpenAt(s.S, 1500, 915, EN); int k1 = s.Wall(6000, 0, 6000, 9000); s.H.OpenAt(k1, 6500, 1500, P); s.H.Stair(s.G, 10400, 1500, 90, 1000, 3600, 15); s.Put(STOVE, 8500, 450, 90); s.Put(SINK, 6500, 2500, 0); s.Put(SOFA, 3500, 8400, 270); s.H.OpenAt(s.We, 4000, 1500, W); Book("good-stair-aside", s, null);
+    }
+}
+
+/// The whole house: every level's picture and rules, the net of rooms over all of them, and what follows from it.
+public class HouseRun
+{
+    public int[] G = HBTopo.NewGraph(); public double[] Q = HBTopo.NewValues(); public Dictionary<int, FlowRun> On = new(); public int[] Bad = new int[4];
+    public int Score => HBTopo.Score(Q, Bad[3], Bad[2], Bad[1]);
+    public static HouseRun Of(int[] t)
+    {
+        var h = new HouseRun(); var tmp = HBAdvice.NewTmp(); HBTopo.Begin(t, h.G);
+        for (int i = 0; i < HBTopo.Levels(h.G); i++) { var r = FlowRun.Settle(t, HBTopo.LevelId(h.G, i)); r.Advise(t); h.On[HBTopo.LevelId(h.G, i)] = r; while (!HBTopo.Gather(t, r.M, r.F, r.Pull, r.Fix, r.Job, tmp, h.G, h.Q)) { } }
+        while (!HBTopo.Step(h.G, h.Q, 500)) { }
+        foreach (var r in h.On.Values)
+        {
+            HBAdvice.Net(h.G, h.Q, r.Job, r.Found); h.G[HBTopo.G_PAINT] = 0; while (!HBTopo.Paint(h.G, h.Q, r.M, r.Cls, r.Right, r.Up, r.Pull, r.Phi, r.Speed, 500)) { }
+            for (int k = 0; k < HBAdvice.Count(r.Job); k++) h.Bad[r.Found[k * HBAdvice.FSTRIDE + HBAdvice.F_SEV]]++;
+        }
+        return h;
     }
 }

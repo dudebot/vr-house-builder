@@ -14,7 +14,7 @@ Shader "House Builder/Bar"
         _Danger ("Chosen, deletes", Color) = (0.78, 0.17, 0.13, 0.97)
         _Warn ("Asks", Color) = (0.86, 0.5, 0.05, 0.98)
         _Hud ("Fixed to the view", Float) = 1
-        _Fit ("Widest row, units", Float) = 1190
+        _Fit ("Widest row, units", Float) = 1280
         _Fade ("Fade", Range(0, 1)) = 1
         _Tip ("Line: far end, and the near end's height", Vector) = (0, 0, 0, 0)
     }
@@ -33,13 +33,25 @@ Shader "House Builder/Bar"
             #pragma target 3.0
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
-            #define ITEMS 108
+            #define ITEMS 136 // HBBar.ARRAY
             sampler2D _Pics, _Font;
             float4 _Font_TexelSize;
             float _FontSpread, _Hud, _Fit, _Fade;
             float4 _Plate, _Accent, _Danger, _Warn, _Tip;
             float4 _Place[ITEMS]; // x, y, scale, alpha
-            float4 _Look[ITEMS];  // chosen 0..1, pointed at 0..1, tone (0 accent, 1 danger, 2 asks, 3 stands at the right edge of the view), state 0 or 1
+            // Four items to a vector, for the 256 vectors of an older Quest. Each number holds tone (0 accent, 1 danger, 2 asks,
+            // 3 stands at the right edge of the view) + 4 x state + 8 x chosen (0..255) + 2048 x pointed at (0..255).
+            float4 _Look[ITEMS / 4];
+            float4 Look (int i)
+            {
+                float4 four = _Look[i / 4];
+                int part = i % 4;
+                float n = part == 0 ? four.x : part == 1 ? four.y : part == 2 ? four.z : four.w;
+                float hover = floor(n / 2048.0 + 0.0001); n -= hover * 2048.0;
+                float chosen = floor(n / 8.0 + 0.0001); n -= chosen * 8.0;
+                float state = floor(n / 4.0 + 0.0001);
+                return float4(chosen / 255.0, hover / 255.0, floor(n - state * 4.0 + 0.5), state); // chosen, pointed at, tone, state
+            }
             float _VRChatMirrorMode, _VRChatCameraMode;
 
             struct appdata
@@ -69,7 +81,7 @@ Shader "House Builder/Bar"
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 int i = (int)(v.item.x + 0.5);
                 float4 p = _Place[i];
-                o.look = _Look[i];
+                o.look = Look(i);
                 float when = v.item.y;
                 bool show = p.w > 0.004 && _VRChatMirrorMode < 0.5 && (_VRChatCameraMode < 0.5 || _VRChatCameraMode > 2.5);
                 if (when > 0.5) show = show && (when < 1.5 ? _Hud > 0.5 : when < 2.5 ? _Hud < 0.5 : when < 3.5 ? o.look.w > 0.5 : o.look.w < 0.5);

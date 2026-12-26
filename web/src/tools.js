@@ -33,10 +33,10 @@ function nearJoint(t, level, h) {
   const o = rec(t, h.id), s = new Float64Array(1), reach = Math.min(300, HBStore.WallLength(t, o) / 4) + t[o + S.W_THICK] / 2;
   return records(t, S.K_WALL, level).some(w => w !== o && [[o, w], [w, o]].some(([a, b]) => [3, 5].some(e => R.WallDistance(t, b, t[a + e], t[a + e + 1], s) < 2 && Math.hypot(t[a + e] - h.x, t[a + e + 1] - h.y) < reach)));
 }
-/// An empty doorway (kind opening) or hole under the plan point. In Build only within 250 of a doorway's sides.
+/// An empty doorway (kind opening) or hole under the plan point. In Change and Build only within 250 of a doorway's sides.
 function emptyAt(t, level, p, tool) {
-  if (!p) return 0; const id = T.EmptyAt(t, level, p.x, p.y); if (!id) return 0; if (kindOf(t, id) === S.K_FLOOR) return tool === M.T_DELETE ? id : 0;
-  if (tool !== M.T_BUILD) return id; const o = rec(t, id), [s] = along(t, t[o + 3], p.x, p.y); return Math.min(s - t[o + 4], t[o + 4] + t[o + 5] - s) < 250 ? id : 0;
+  if (!p) return 0; const id = T.EmptyAt(t, level, p.x, p.y); if (!id) return 0; if (kindOf(t, id) === S.K_FLOOR) return tool === M.T_DELETE || tool === M.T_CHANGE ? id : 0;
+  if (tool !== M.T_BUILD && tool !== M.T_CHANGE) return id; const o = rec(t, id), [s] = along(t, t[o + 3], p.x, p.y); return Math.min(s - t[o + 4], t[o + 4] + t[o + 5] - s) < 250 ? id : 0;
 }
 
 /// p: { hit, floor, list } from the pointer. Returns what a press would do: { do, id, x, y, z, text, no }.
@@ -48,36 +48,47 @@ function doomed(t, level, tool, p) {
   if (e && (kindOf(t, e) === S.K_OPENING || (floors && !solid))) return e; return solid?.id || (floors ? bareFloor(t, level, p) : 0);
 }
 function aimed(t, level, tool, kind, p) {
-  const flat = h => h.kind === S.K_FURNITURE && t[rec(t, h.id) + S.U_TYPE] === S.FU_RUG;
-  const hit = p.list.find(h => h.kind !== S.K_FLOOR && !(flat(h) && tool === M.T_FURNITURE)), floor = p.floor, near = hit && !(floor && floor.dist < hit.dist - 0.02) ? hit : null;
+  const flat = h => h.kind === S.K_FURNITURE && t[rec(t, h.id) + S.U_TYPE] === S.FU_RUG, draws = tool === M.T_BUILD, change = tool === M.T_CHANGE;
+  const hit = p.list.find(h => h.kind !== S.K_FLOOR && !(flat(h) && tool === M.T_FURNITURE) && !(run(t, h) && tool !== M.T_DELETE)), floor = p.floor, near = hit && !(floor && floor.dist < hit.dist - 0.02) ? hit : null;
   const empty = !near || near.kind === S.K_WALL ? emptyAt(t, level, floor && (!near || floor.dist < near.dist + 0.3) ? floor : null, tool) : 0;
-  const foot = near && near.kind === S.K_WALL && tool === M.T_BUILD && ((near.z < 300 && !near.top) || nearJoint(t, level, near)), spot = foot ? near : floor;
+  // A wall is a wall from its foot to its top. Only with Build, and only where walls meet, its foot and top are where the
+  // next room begins: from above a corner is nothing but wall. A tap there still opens the wall's menu.
+  const foot = near && near.kind === S.K_WALL && draws && (near.top || near.z < 300) && nearJoint(t, level, near), spot = foot ? near : floor;
   const grab = (id, h) => {
     const k = kindOf(t, id), at = { id, x: h.x, y: h.y, z: h.z ?? 0, dist: h.dist, top: h.top }, n = nameOf(t, id);
     if (k === S.K_WALL) { const e = freeEnd(t, level, id, h.x, h.y); return e < 0 ? { ...at, do: 'wall', arrow: 'move', text: 'Move wall' } : { ...at, do: 'end', end: e, arrow: 'end' + e, text: 'Stretch wall' }; }
     if (k === S.K_OPENING) { const o = rec(t, id), wall = t[o + 3], [s] = along(t, wall, h.x, h.y), g = Place ? Place.OpeningGrip(t, id, h.x, h.y) : -1; return { ...at, do: g < 0 ? 'slide' : 'edge', end: g, wall, from: s, arrow: g < 0 ? 'slide' : 'end' + g, text: g < 0 ? `Slide ${n}` : `Resize ${n}` }; }
     if (k === S.K_FURNITURE) { const end = Place ? Place.FurnitureGrip(t, id, h.x, h.y, 200) : -1; return { ...at, do: end >= 0 ? 'size' : 'piece', end, text: end >= 0 ? `Stretch ${n}` : `Move ${n}` }; }
     if (k === S.K_STAIR) return { ...at, do: 'stair', text: 'Move stairs' };
+    if (k === S.K_ELECTRICAL) return { ...at, do: 'device', text: `Move ${n}` };
     return null;
   };
-  if (tool === M.T_HOUSE) { const b = aimed(t, level, M.T_BUILD, 0, p); return { do: 'house', id: b.id, was: b.do, text: M.KindName(tool, kind) }; } // things are outlined as in Build, so X, G and T work
+  if (tool === M.T_HOUSE) { const b = aimed(t, level, M.T_CHANGE, 0, p); return { do: 'house', id: b.id, was: b.do, text: M.KindName(tool, kind) }; } // things are outlined as in Change, so X, G and T work
   if (tool === M.T_DELETE) { const id = empty || near?.id || bareFloor(t, level, p); return id ? { do: 'delete', id, x: spot?.x, y: spot?.y, text: deleteText(t, [id]) } : { no: 'Nothing here to delete.' }; }
-  if (near && [S.K_ELECTRICAL, S.K_PLUMBING].includes(near.kind)) return { no: 'Press Wiring or Pipes again to route it. X deletes this.', id: near.id };
+  if (near?.kind === S.K_ELECTRICAL) return grab(near.id, near);
+  if (change) {
+    const hole = empty && kindOf(t, empty) === S.K_FLOOR; if (empty && !hole) return grab(empty, floor); if (near) return grab(near.id, near); if (!floor) return { no: 'Point at the floor or a wall.' };
+    return { do: 'spot', spot: hole ? empty : bareFloor(t, level, p), hole, x: floor.x, y: floor.y, z: 0, dist: floor.dist, text: hole ? 'Hole in the floor' : 'Floor' };
+  }
   if (tool === M.T_DOOR || tool === M.T_WINDOW) {
     if (empty) return grab(empty, floor); if (!near) return { no: 'Point at a wall.' };
     if (near.kind !== S.K_WALL) return grab(near.id, near);
     const [s] = along(t, near.id, near.x, near.y); return { do: 'open', wall: near.id, x: near.x, y: near.y, z: near.z, from: s, top: near.top, dist: near.dist, text: '' };
   }
   if (tool === M.T_FURNITURE) {
-    if (near && near.kind === S.K_FURNITURE) return M.SetOf(kind) >= 0 ? { do: 'set', x: near.x, y: near.y } : grab(near.id, near); if (near && near.kind === S.K_STAIR) return grab(near.id, near);
+    if (near && near.kind !== S.K_WALL) return grab(near.id, near);
     const q = near ?? floor; if (!q) return { no: 'Point at the floor or a wall.' }; return { do: M.SetOf(kind) >= 0 ? 'set' : 'place', x: q.x, y: q.y, z: 0, wall: near?.kind === S.K_WALL ? near.id : 0, text: '' };
   }
-  if (tool === M.T_STAIRS) { if (near && near.kind !== S.K_WALL && near.kind !== S.K_OPENING) return grab(near.id, near); const q = near ?? floor; return q ? { do: 'steps', x: q.x, y: q.y, z: 0, text: '' } : { no: 'Point at the floor or a wall.' }; }
+  if (tool === M.T_STAIRS) { if (near && near.kind !== S.K_WALL) return grab(near.id, near); const q = near ?? floor; return q ? { do: 'steps', x: q.x, y: q.y, z: 0, text: '' } : { no: 'Point at the floor or a wall.' }; }
   if (empty) return grab(empty, floor);
   if (near && !foot) return grab(near.id, near);
   if (!spot) return { no: 'Point at the floor or a wall.' };
-  const c = corner(t, level, kind, spot.x, spot.y); return { do: 'draw', x: c.x, y: c.y, z: 0, snap: c.snap, raw: [spot.x, spot.y], text: ['Room or wall from here', 'Slanted wall from here', 'Floor from here', 'Hole from here'][kind] };
+  const c = corner(t, level, kind, spot.x, spot.y); return { do: 'draw', x: c.x, y: c.y, z: 0, snap: c.snap, raw: [spot.x, spot.y], corner: foot ? { ...near, id: near.id } : null, text: ['Room or wall from here', 'Slanted wall from here', 'Floor from here', 'Hole from here'][kind] };
 }
+/// Cables and pipes: they come and go with a press on Wiring and pipes, so the beam goes through them.
+const run = (t, h) => h.kind === S.K_PLUMBING || (h.kind === S.K_ELECTRICAL && t[rec(t, h.id) + S.R_TYPE] === S.EL_CABLE);
+/// The first corner of a room or wall that begins at (x, y).
+export const cornerAt = (t, level, x, y) => corner(t, level, M.B_ROOM, x, y);
 function bareFloor(t, level, p) { const f = p.list.find(h => h.kind === S.K_FLOOR); if (!f) return 0; const r = new Int32Array(4); return Room.RoomAt(t, level, f.x, f.y, r) === 0 ? f.id : 0; }
 function corner(t, level, kind, x, y) { const xy = new Int32Array(2), hex = t[S.GRID_KIND]; hex ? Room.SnapWall(t, level, x, y, REACH, 0, xy) : Room.SnapCorner(t, level, x, y, REACH, step(t), xy); return { x: xy[0], y: xy[1], snap: onWall(t, level, xy[0], xy[1]) }; }
 const onWall = (t, level, x, y) => { const s = new Float64Array(1); return records(t, S.K_WALL, level).some(w => R.WallDistance(t, w, x, y, s) < 2); };
@@ -101,10 +112,11 @@ export function plan(t, level, tool, kind, g, q, moved, c) {
       if (kind === M.B_ROOM && !hex || kind === M.B_FLOOR || kind === M.B_HOLE) Room.SnapCorner(t, level, q.x, q.y, REACH, step(t), xy);
       else if (kind === M.B_ROOM) Room.SnapWallTo(t, level, g.x, g.y, q.x, q.y, REACH, 0, xy);
       else T.SnapPoint(t, level, q.x, q.y, REACH, xy), t[S.GRID_KIND] || onWall(t, level, xy[0], xy[1]) || (xy[0] = Math.round(q.x / SNAP) * SNAP, xy[1] = Math.round(q.y / SNAP) * SNAP);
-      const [x, y] = xy, w = Math.abs(x - g.x), h = Math.abs(y - g.y), more = { point: [x, y], snap: onWall(t, level, x, y), box: w && h && kind !== M.B_SLANTED ? [g.x, g.y, x, y] : null }; if (!w && !h) return { ...out(R.NOTHING, g.text), ...more, same: true };
-      if (kind === M.B_FLOOR || kind === M.B_HOLE) { if (!w || !h) return { ...out(R.NOTHING, 'Drag to the opposite corner'), ...more }; return { ...out(Room.Floor(t, ops, level, g.x, g.y, x, y, kind === M.B_HOLE ? S.FLOOR_VOID : S.FLOOR_SOLID), `${kind === M.B_HOLE ? 'Hole' : 'Floor'} ${m1(w)} x ${m1(h)} m`), ...more }; }
-      if (kind === M.B_ROOM && !hex && w && h) return { ...out(Room.Room(t, ops, level, g.x, g.y, x, y), `Room ${m1(w)} x ${m1(h)} m`, { already: 'That room is already there.' }), ...more };
-      return { ...out(Room.Wall(t, ops, level, g.x, g.y, x, y, -1), `Wall ${m1(Math.hypot(w, h))} m`), ...more };
+      if (g.only === 'wall' && !hex) { if (Math.abs(xy[0] - g.x) < Math.abs(xy[1] - g.y)) xy[0] = g.x; else xy[1] = g.y; } // "Wall from here" stays a wall
+      const [x, y] = xy, w = Math.abs(x - g.x), h = Math.abs(y - g.y), more = { point: [x, y], snap: onWall(t, level, x, y), box: w && h && kind !== M.B_SLANTED ? [g.x, g.y, x, y] : null }; if (!w && !h) return { ...out(R.NOTHING, g.text), ...more, same: true }; if (g.only === 'room' && !(w && h)) return { ...out(R.BAD_SIZE, 'Room here', { why: 'Go further in both directions.' }), ...more };
+      if (kind === M.B_FLOOR || kind === M.B_HOLE) { if (!w || !h) return { ...out(R.NOTHING, 'Drag to the opposite corner'), ...more }; return { ...out(Room.Floor(t, ops, level, g.x, g.y, x, y, kind === M.B_HOLE ? S.FLOOR_VOID : S.FLOOR_SOLID), `New ${kind === M.B_HOLE ? 'hole' : 'floor'} ${m1(w)} x ${m1(h)} m`), ...more }; }
+      if (kind === M.B_ROOM && !hex && w && h) return { ...out(Room.Room(t, ops, level, g.x, g.y, x, y), `New room ${m1(w)} x ${m1(h)} m`, { already: 'That room is already there.' }), ...more };
+      return { ...out(Room.Wall(t, ops, level, g.x, g.y, x, y, -1), `New wall ${m1(Math.hypot(w, h))} m`), ...more };
     }
     case 'wall': { if (!moved) return out(R.NOTHING, g.text, { tap: true }); const f = wallFrame(t, g.id), got = new Int32Array(1), d = Math.round((dx * f.nx + dy * f.ny) / STEP) * STEP, code = Room.MoveWallFar(t, ops, g.id, d, STEP, got); return out(ops[0] ? R.OK : code || R.NOTHING, got[0] ? `Move wall ${m1(Math.abs(got[0]))} m` : g.text, { why: code && code !== R.NOTHING ? R.Text(code) : ops[0] && got[0] !== d ? 'Joins the other wall.' : '' }); }
     case 'end': { if (!moved) return out(R.NOTHING, g.text, { tap: true }); const xy = new Int32Array(2), o = rec(t, g.id), e = g.end ? 3 : 5; Room.SnapWallTo(t, level, t[o + e], t[o + e + 1], q.x, q.y, REACH, step(t), xy); return out(Room.MoveWallEnd(t, ops, g.id, g.end, xy[0], xy[1]), `Wall ${m1(Math.hypot(xy[0] - t[o + e], xy[1] - t[o + e + 1]))} m`); }
@@ -126,12 +138,20 @@ export function plan(t, level, tool, kind, g, q, moved, c) {
     case 'size': { if (!moved) return out(R.NOTHING, g.text, { tap: true }); const code = Place.FurnitureStretch(t, ops, g.id, g.end, q.x, q.y); return out(code, `${M.PieceName(t[rec(t, g.id) + S.U_TYPE])}${ops[0] ? ` ${m1(ops[HBEdit.OpAt(0) + 1 + S.U_W])} m` : ''}`); }
     case 'steps': { const dir = moved && Math.hypot(dx, dy) > 300 ? facing(t, dx, dy) : c.turn ? (c.dir + c.turn) % 360 : -1; return out(Place.Stair(t, ops, level, Math.round(g.x), Math.round(g.y), dir), 'Stairs'); }
     case 'stair': { if (!moved) return out(R.NOTHING, g.text, { tap: true }); const o = rec(t, g.id); return out(Place.StairMove(t, ops, g.id, Math.round((t[o + 3] + dx) / 100) * 100, Math.round((t[o + 4] + dy) / 100) * 100, t[o + S.S_DIR]), 'Move stairs'); }
+    case 'device': { if (!moved) return out(R.NOTHING, g.text, { tap: true }); const o = rec(t, g.id); return out(Place.DeviceMove(t, ops, g.id, Math.round(t[o + 3] + dx), Math.round(t[o + 4] + dy), t[o + S.R_Z0]), g.text); }
+    case 'spot': return moved ? out(R.NOTHING, 'Nothing here to move', { bad: true, why: 'To draw a room or a wall, choose Build.' }) : out(R.NOTHING, g.text, { tap: true });
     case 'set': { const code = Sets.Furnish(t, ops, level, M.SetOf(kind), q.x, q.y); return out(code, M.KindName(tool, kind), { already: 'Nothing is missing here.', why: code === R.LOOSE ? 'Close the room with walls first.' : '' }); }
   }
   return out(R.NOTHING, '');
   function openText(ops, code) { const i = [...Array(ops[0]).keys()].find(i => ops[HBEdit.OpAt(i)] === HBEdit.OP_PUT && ops[HBEdit.OpAt(i) + 2] === S.K_OPENING), n = M.KindName(tool, kind); if (i === undefined) return n; const r = HBEdit.OpAt(i) + 1; return ['Door', 'Front door', 'Back door', kind && tool === M.T_WINDOW ? 'High window' : 'Window', 'Doorway'][ops[r + S.O_TYPE]] + ` ${m1(ops[r + S.O_WIDTH])} m`; }
 }
 export const facing = (t, dx, dy) => { const s = t[S.GRID_KIND] ? 30 : 90; return ((Math.round(Math.atan2(dy, dx) * 180 / Math.PI / s) * s) % 360 + 360) % 360; };
+/// What Move in the menu takes hold of: the thing itself, by its middle; a wall by its line.
+export function carried(t, id) {
+  const o = rec(t, id), k = t[o + 1], at = { id, x: t[o + 3], y: t[o + 4], z: 0, carry: true, text: 'Move ' + nameOf(t, id) };
+  if (k === S.K_OPENING) { const f = wallFrame(t, t[o + 3]), from = t[o + 4] + t[o + 5] / 2; return { ...at, do: 'slide', wall: t[o + 3], from, x: f.x + f.ux * from, y: f.y + f.uy * from }; }
+  return { ...at, do: { [S.K_WALL]: 'wall', [S.K_FURNITURE]: 'piece', [S.K_STAIR]: 'stair' }[k] ?? 'device' };
+}
 /// T on something that stands there: next swing of a door, next direction of a piece.
 export function turn(t, id) { if (!Place) return { code: R.NOTHING }; const ops = batch(), k = kindOf(t, id); if (k === S.K_OPENING) return { ops, code: Place.Hinge(t, ops, id) }; if (k === S.K_FURNITURE) return { ops, code: Place.FurnitureTurn(t, ops, id, t[S.GRID_KIND] ? 30 : 90) }; if (k === S.K_STAIR) { const o = rec(t, id); return { ops, code: Place.StairMove(t, ops, id, t[o + 3], t[o + 4], (t[o + S.S_DIR] + 90) % 360) }; } return null; }
 export function remove(t, ids) { const ops = batch(); return { ops, code: Room.DeleteMany(t, ops, Int32Array.from(ids), ids.length) }; }

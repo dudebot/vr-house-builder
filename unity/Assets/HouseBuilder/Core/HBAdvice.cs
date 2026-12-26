@@ -13,17 +13,18 @@ namespace HouseBuilder
         public const int THROUGH_DOOR = 0, THROUGH_WINDOW = 1, STAIR_FACES = 2, BATH_FACES = 3, STOVE_SEEN = 4, NO_ARRIVAL = 5, DOOR_BLOCKED = 6, THREE_DOORS = 7, CENTRE_TAKEN = 8, CORNER_MISSING = 9, DOORS_FACE = 10,
             BED_IN_LINE = 11, BED_BATH_DOOR = 12, BED_NO_SIGHT = 13, BED_NO_WALL = 14, BED_WINDOW = 15, BED_TOILET_WALL = 16, BED_CORNER = 17,
             DESK_BACK = 18, DESK_IN_LINE = 19, DESK_NO_WALL = 20, SOFA_BACK = 21, SOFA_NO_WALL = 22,
-            STOVE_BACK = 23, STOVE_IN_LINE = 24, STOVE_NO_WALL = 25, STOVE_WATER = 26, STOVE_FRIDGE = 27, BATH_ABOVE = 28;
-        public const int RULES = 29;
+            STOVE_BACK = 23, STOVE_IN_LINE = 24, STOVE_NO_WALL = 25, STOVE_WATER = 26, STOVE_FRIDGE = 27, BATH_ABOVE = 28,
+            LEAKS_AWAY = 29, PASSED_BY = 30, BEHIND_BATH = 31, UPSTAIRS_STARVED = 32, ROOM_STALE = 33, NO_WAY_IN = 34; // from the net of rooms, see HBTopo and Net below
+        public const int RULES = 35;
 
         public const int FSTRIDE = 8, F_RULE = 0, F_SEV = 1, F_ID = 2, F_OTHER = 3, F_X0 = 4, F_Y0 = 5, F_X1 = 6, F_Y1 = 7;
         public const int MAX_FOUND = 40;
 
         // job[]: progress, then the level's walls, openings and things, packed so that looking along a line is quick
         const int J_LEVEL = 0, J_PHASE = 1, J_AT = 2, J_FOUND = 3, J_WALLS = 4, J_OPENINGS = 5, J_THINGS = 6, J_FULL = 7, J_SUB = 9, J_OUTLINE = 10;
-        const int WALLS_AT = 24, WS = 8, MAX_WALLS = 110, W_Y = 1, W_DX = 2, W_DY = 3, W_HALF = 4, W_LEN = 5, W_ID = 6, W_FIRST = 7;
-        const int OPEN_AT = 904, OS = 12, MAX_OPENINGS = 160, O_Y = 1, O_WALL = 2, O_FROM = 3, O_TO = 4, O_TYPE = 5, O_ID = 6, O_NEXT = 7, O_LEFT = 8, O_RIGHT = 9, O_SILL = 10;
-        const int THING_AT = 2824, TS = 8, MAX_THINGS = 140, T_TYPE = 1, T_X = 2, T_Y = 3, T_ROT = 4, T_HALFW = 5, T_HALFD = 6, T_TALL = 7; // type -1: a stair, middle of its run
+        public const int WALLS_AT = 24, WS = 8, MAX_WALLS = 110, W_Y = 1, W_DX = 2, W_DY = 3, W_HALF = 4, W_LEN = 5, W_ID = 6, W_FIRST = 7;
+        public const int OPEN_AT = 904, OS = 12, MAX_OPENINGS = 160, O_Y = 1, O_WALL = 2, O_FROM = 3, O_TO = 4, O_TYPE = 5, O_ID = 6, O_NEXT = 7, O_LEFT = 8, O_RIGHT = 9, O_SILL = 10;
+        public const int THING_AT = 2824, TS = 8, MAX_THINGS = 140, T_TYPE = 1, T_X = 2, T_Y = 3, T_ROT = 4, T_HALFW = 5, T_HALFD = 6, T_TALL = 7; // type -1: a stair, middle of its run
         const int USES_AT = 3944; // per room: 1 bathroom, 2 bedroom, 4 kitchen
         const int NINTHS_AT = 4008; // floor cells in each ninth of the outline
         public const int JOB = 4020;
@@ -32,6 +33,14 @@ namespace HouseBuilder
         public static int[] NewJob() { return new int[JOB]; }
         public static double[] NewTmp() { return new double[TMP]; }
         public static int[] NewFound() { return new int[MAX_FOUND * FSTRIDE]; }
+        /// What HBTopo needs of a level is known: walls, openings, things and what the rooms are used for.
+        public static bool Ready(int[] job) { return job[J_PHASE] > 2; }
+        public static int Openings(int[] job) { return job[J_OPENINGS]; }
+        public static int Things(int[] job) { return job[J_THINGS]; }
+        public static int Uses(int[] job, int room) { return job[USES_AT + room]; } // 1 bathroom, 2 bedroom, 4 kitchen
+        /// Does a front door look straight at an opening? Both as places in job. tmp gets the line 0..3 and its length 4.
+        public static bool InLine(int[] job, int entry, int o, double[] tmp) { int side = Indoors(job, entry); return side != 0 && Ahead(job, entry, o, side, true, tmp); }
+
         public static int Count(int[] job) { return job[J_FOUND]; }
         /// True when the level has more walls or furniture than fit; the rest was not looked at.
         public static bool TooBig(int[] job) { return job[J_FULL] == 1; }
@@ -707,6 +716,54 @@ namespace HouseBuilder
             if (o >= end) Next(job, 0);
         }
 
+        // ---------- the net of rooms ----------
+
+        const double BIG = 4; // m2: smaller rooms are closets, where qi may rest
+
+        /// Adds what the net of the whole house says about the level of job. Call once, after the last Step here and when HBTopo is done.
+        /// That qi leaks, starves or goes stale is the tradition's idea; how much is too much comes from our own numbers.
+        public static void Net(int[] g, double[] q, int[] job, int[] found)
+        {
+            int level = job[J_LEVEL], li = HBTopo.LevelIndex(g, level), edges = g[HBTopo.G_EDGES], nodes = g[HBTopo.G_NODES], stair = -1, passed = 0, cut = 0;
+            if (li < 0 || q[HBTopo.Q_TOTAL] == 0) return;
+            for (int e = 0; e < edges; e++)
+            {
+                int kind = HBTopo.Edge(g, e, HBTopo.E_KIND);
+                double v = HBTopo.Flow(q, e);
+                // a way out that is not in line with the front door, or it would have a finding of its own
+                if (kind == HBTopo.EXIT && HBTopo.Edge(g, e, HBTopo.E_LEVEL) == level && v >= 0.2 && (HBTopo.Edge(g, e, HBTopo.E_FLAGS) & HBTopo.EF_RUN) == 0) ByEdge(g, q, job, found, LEAKS_AWAY, 2, e, HBTopo.Edge(g, e, HBTopo.E_A));
+                if (kind == HBTopo.STAIR && v > 0 && HBTopo.Node(g, HBTopo.Edge(g, e, HBTopo.E_B), HBTopo.N_LEVEL) == level && (stair < 0 || v > HBTopo.Flow(q, stair))) stair = e;
+            }
+            bool starved = stair >= 0 && li > 0 && q[HBTopo.LEVELAREA_AT + li] > BIG && q[HBTopo.LEVELMEAN_AT + li] < 0.4 * q[HBTopo.LEVELMEAN_AT + li - 1];
+            if (starved) ByEdge(g, q, job, found, UPSTAIRS_STARVED, 2, stair, HBTopo.Edge(g, stair, HBTopo.E_B));
+            bool any = false;
+            for (int n = 1; n <= nodes; n++)
+            {
+                if (HBTopo.Node(g, n, HBTopo.N_LEVEL) != level) continue;
+                double area = HBTopo.Value(q, n, HBTopo.N_AREA), s = HBTopo.Value(q, n, HBTopo.N_P);
+                int role = HBTopo.Node(g, n, HBTopo.N_ROLE), via = HBTopo.Node(g, n, HBTopo.N_VIA), flags = HBTopo.Node(g, n, HBTopo.N_FLAGS);
+                if (role == HBTopo.CUT_OFF) { if (area >= 1 && (cut == 0 || area > HBTopo.Value(q, cut, HBTopo.N_AREA))) cut = n; continue; }
+                any = true;
+                if (g[HBTopo.G_MOUTHS] == 1 && (HBTopo.Node(g, n, HBTopo.N_USES) & 1) != 0 && HBTopo.Value(q, n, HBTopo.N_BEHIND) >= BIG && via >= 0) ByEdge(g, q, job, found, BEHIND_BATH, 2, via, n);
+                if (area < BIG || starved) continue;
+                if (role == HBTopo.STAGNANT) { if ((HBTopo.Node(g, n, HBTopo.N_USES) & 1) == 0) ByEdge(g, q, job, found, ROOM_STALE, 1, via, n); continue; } // a bathroom may lie out of the way
+                // beside the straight run, which takes the qi away: one finding for the largest such room
+                if (q[HBTopo.Q_RUN] < 0.3 || s >= 0.5 || (flags & HBTopo.NF_RUN) != 0 || via < 0 || HBTopo.Edge(g, via, HBTopo.E_KIND) != HBTopo.INNER) continue;
+                int from = HBTopo.Edge(g, via, HBTopo.E_A) == n ? HBTopo.Edge(g, via, HBTopo.E_B) : HBTopo.Edge(g, via, HBTopo.E_A);
+                if ((HBTopo.Node(g, from, HBTopo.N_FLAGS) & HBTopo.NF_RUN) != 0 && (passed == 0 || area > HBTopo.Value(q, passed, HBTopo.N_AREA))) passed = n;
+            }
+            if (passed > 0) ByEdge(g, q, job, found, PASSED_BY, 1, HBTopo.Node(g, passed, HBTopo.N_VIA), passed);
+            // one finding for the largest room; a whole floor without a stair is another matter, and said elsewhere
+            if (cut > 0 && any) { double x = HBTopo.Value(q, cut, HBTopo.N_X), y = HBTopo.Value(q, cut, HBTopo.N_Y); Add(job, found, NO_WAY_IN, 2, 0, 0, x, y, x, y); }
+        }
+
+        // A finding about the edge a room hangs on, with a line from there to the middle of the room.
+        static void ByEdge(int[] g, double[] q, int[] job, int[] found, int rule, int sev, int e, int room)
+        {
+            bool top = HBTopo.Edge(g, e, HBTopo.E_KIND) == HBTopo.STAIR && HBTopo.Edge(g, e, HBTopo.E_B) == room;
+            Add(job, found, rule, sev, HBTopo.Edge(g, e, HBTopo.E_ID), 0, HBTopo.Edge(g, e, top ? HBTopo.E_X1 : HBTopo.E_X), HBTopo.Edge(g, e, top ? HBTopo.E_Y1 : HBTopo.E_Y), HBTopo.Value(q, room, HBTopo.N_X), HBTopo.Value(q, room, HBTopo.N_Y));
+        }
+
         // ---------- words ----------
 
         /// Findings where qi is said to race along a line.
@@ -755,6 +812,12 @@ namespace HouseBuilder
                 case STOVE_WATER: return "Stove and sink too close";
                 case STOVE_FRIDGE: return "Stove and fridge too close";
                 case BATH_ABOVE: return "Bathroom above door, stove or bed";
+                case LEAKS_AWAY: return "Much qi leaves by another door";
+                case PASSED_BY: return "Qi passes this room by";
+                case BEHIND_BATH: return "A bathroom is the way through";
+                case UPSTAIRS_STARVED: return "Little qi gets upstairs";
+                case ROOM_STALE: return "Qi hardly gets this far";
+                case NO_WAY_IN: return "A room with no way in";
                 default: return "";
             }
         }
@@ -793,6 +856,12 @@ namespace HouseBuilder
                 case STOVE_WATER: return "Water and fire clash.";
                 case STOVE_FRIDGE: return "The fridge counts as cold and water, and clashes with fire.";
                 case BATH_ABOVE: return "Water drains down onto the entrance, the fire or the sleeper.";
+                case LEAKS_AWAY: return "Qi should go round the rooms before it leaves; here a large share is out again early.";
+                case PASSED_BY: return "It runs straight on to the way out, and little turns aside into this room.";
+                case BEHIND_BATH: return "Drains carry qi off, and here it must cross them to reach the rooms behind.";
+                case UPSTAIRS_STARVED: return "The stairs carry qi to the floor above. Little arrives, so the rooms there go stale.";
+                case ROOM_STALE: return "Qi that does not move goes stale, and this room lies at the far end of a single way.";
+                case NO_WAY_IN: return "Qi comes in the way people do. No door, no qi.";
                 default: return "";
             }
         }
@@ -831,6 +900,12 @@ namespace HouseBuilder
                 case STOVE_WATER: return "Leave 60 cm of worktop between.";
                 case STOVE_FRIDGE: return "Put a cupboard between them.";
                 case BATH_ABOVE: return "Swap it with another room upstairs.";
+                case LEAKS_AWAY: return "Move that door further from the front.";
+                case PASSED_BY: return "Break the straight line to the way out.";
+                case BEHIND_BATH: return "Give the rooms behind another way in.";
+                case UPSTAIRS_STARVED: return "Widen the stairs, or open the way there.";
+                case ROOM_STALE: return "Add a door, or clear and widen the way.";
+                case NO_WAY_IN: return "Give the room a door.";
                 default: return "";
             }
         }
@@ -869,6 +944,12 @@ namespace HouseBuilder
                 case STOVE_WATER: return "Common; they disagree on the distance.";
                 case STOVE_FRIDGE: return "Some; others do not count a fridge as water.";
                 case BATH_ABOVE: return "Popular practice.";
+                case LEAKS_AWAY: return "Close to the back door rule; the measure is ours.";
+                case PASSED_BY: return "Follows from the back door rule; the measure is ours.";
+                case BEHIND_BATH: return "Drains: popular practice. Applied to a way through: ours.";
+                case UPSTAIRS_STARVED: return "Popular practice for the stairs; the measure is ours.";
+                case ROOM_STALE: return "Stale qi: most schools. The measure is ours.";
+                case NO_WAY_IN: return "Follows from the idea of a front door; the check is ours.";
                 default: return "";
             }
         }

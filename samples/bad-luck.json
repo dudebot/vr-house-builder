@@ -81,5 +81,6 @@
     { "id": 64, "level": 2, "x": 9670, "y": 2500, "facing": 180, "type": "sink", "width": 600, "depth": 480, "height": 860 }
   ],
   "electrical": [],
-  "plumbing": []
+  "plumbing": [],
+  "rooms": []
 }

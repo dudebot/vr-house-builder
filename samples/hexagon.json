@@ -36,5 +36,6 @@
     { "id": 20, "level": 1, "x": -3000, "y": 300, "facing": 330, "type": "stove", "width": 762, "depth": 650, "height": 914 }
   ],
   "electrical": [],
-  "plumbing": []
+  "plumbing": [],
+  "rooms": []
 }

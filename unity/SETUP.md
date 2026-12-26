@@ -35,11 +35,11 @@ Your hands stay empty; there is nothing to pick up. All controls: [docs/UX.md](.
 | Do (desktop) | Expect |
 |---|---|
 | Press Play, close ClientSim's menu | the example house, a tool bar along the bottom |
-| Scroll, or press `1` to `7` | the tool changes: Build, Door, Window, Furniture, Stairs, Delete, House |
+| Scroll, or press `1` to `8` | the tool changes: Change, Build, Door, Window, Furniture, Stairs, Delete, House |
 | *Build*, hold the left button on the ground and drag | a room; a straight drag makes one wall |
 | Press `0` before anything is built | an empty plot |
 | Click a wall, door or piece | a small menu at that spot: Door, Window, Delete, or Turn, Same again, Delete |
-| *Build*, drag a wall | the wall moves, with everything attached to it |
+| *Change*, drag a wall | the wall moves, with everything attached to it |
 | Look at a wall, door or piece and press `X` | it is gone; `U` brings it back |
 | `Q` / `E` | another kind of the same tool |
 | `F` | a view from above, and back |

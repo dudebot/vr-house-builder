@@ -2,7 +2,7 @@ using HouseBuilder;
 using UdonSharp;
 using UnityEngine;
 
-/// The small menu that opens in the world at a tapped wall, opening, piece or stair. One mesh, one draw call, no
+/// The small menu that opens in the world at a tapped thing or spot of the floor. One mesh, one draw call, no
 /// colliders, same look as the bar. It only shows itself and says which tile a beam meets: HBHand decides when it
 /// opens and closes and what a tile does. Once open it does not move. Made by Editor/HouseBuilderBar.cs.
 [UdonBehaviourSyncMode(BehaviourSyncMode.None)]
@@ -10,7 +10,7 @@ public class HBTapMenu : UdonSharpBehaviour
 {
     public const int LINE = HBMenu.TAPS;          // the item after the tiles: the line to the target
     public const float WIDE = 105, HIGH = 260f / 3;  // a tile, in units
-    const int ARRAY = 108;                        // as in HBBar.shader
+    const int ARRAY = HBBar.ARRAY;                // the arrays of HBBar.shader
     const float ASIDE = 6, STEEP = 60;            // degrees from the crosshair; from this pitch on it opens below it
 
     public MeshRenderer skin;
@@ -18,7 +18,7 @@ public class HBTapMenu : UdonSharpBehaviour
     [HideInInspector] public bool open;
     [HideInInspector] public int hover = -1;      // tile under the beam, HBMenu.TAP_*
 
-    private Vector4[] _place, _look;
+    private Vector4[] _place, _packed;
     private MaterialPropertyBlock _block;
     private int _tiles, _count;
     private float _step, _grown;
@@ -27,7 +27,7 @@ public class HBTapMenu : UdonSharpBehaviour
     private void Ready()
     {
         if (_place != null) return;
-        _place = new Vector4[ARRAY]; _look = new Vector4[ARRAY]; _block = new MaterialPropertyBlock();
+        _place = new Vector4[ARRAY]; _packed = new Vector4[ARRAY / 4]; _block = new MaterialPropertyBlock();
         _block.SetFloat("_Hud", 0);
     }
 
@@ -113,10 +113,13 @@ public class HBTapMenu : UdonSharpBehaviour
         {
             bool on = (_tiles >> i & 1) != 0, h = i == hover;
             _place[i] = new Vector4(Middle(i), 0, h ? 1.06f : scale, on ? Mathf.Max(0.05f, _grown) : 0);
-            _look[i] = new Vector4(h ? 1 : 0, h ? 1 : 0, i == HBMenu.TAP_DELETE ? 1 : 0, _vr ? 1 : 0); // the last: larger words
         }
+        for (int i = 0; i < HBMenu.TAPS; i += 4) _packed[i / 4] = new Vector4(Pack(i), Pack(i + 1), Pack(i + 2), Pack(i + 3));
         _place[LINE] = new Vector4(0, 0, 1, 0.9f * _grown);
-        _block.SetVectorArray("_Place", _place); _block.SetVectorArray("_Look", _look);
+        _block.SetVectorArray("_Place", _place); _block.SetVectorArray("_Look", _packed);
         skin.SetPropertyBlock(_block);
     }
+
+    /// As HBBar.Pack. The state stands for VR here: larger words.
+    private float Pack(int i) { return (i == HBMenu.TAP_DELETE ? 1 : 0) + (_vr ? 4 : 0) + (i == hover ? 255 * (8 + 2048) : 0); }
 }

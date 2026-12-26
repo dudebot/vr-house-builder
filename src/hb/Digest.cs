@@ -16,8 +16,12 @@ public static class Digest
         Console.WriteLine("json " + (LayoutJson.Write(t, name).Replace("\r", "") == File.ReadAllText(path).Replace("\r", "") ? "same" : "differs"));
         var b = HBPack.Pack(t); P("pack", b);
         var text = HBPack.ToText(b, 0, b.Length); P("text", System.Text.Encoding.ASCII.GetBytes(text)); P("untext", HBPack.FromText(text));
+        foreach (int exact in new[] { 0, 1 }) { var code = HBCode.Write(t, exact); var u = HBStore.Create(LayoutJson.Capacity, 0, 100); Console.WriteLine($"code{exact} {code} {HBCode.Read(code, u)}"); P("house" + exact, u, u.Length); Console.WriteLine($"cut {HBCode.Read(code[..^3], u)} {HBCode.Read(code.Replace(code[9], 'Q'), u)} {HBCode.Read(text, u)}"); }
         var list = new int[4000]; int n = HBRules.Audit(t, list); P("audit", list, n * 2);
         var boxes = new int[HBGeom.BSTRIDE * 6000]; n = HBGeom.LevelBoxes(t, 0, boxes); P("boxes", boxes, n * HBGeom.BSTRIDE);
+        // both services drawn afresh, and measured: a house code leaves the lines out and every side draws them again
+        var wired = (int[])t.Clone(); foreach (int what in new[] { HBServices.PLUMBING, HBServices.ELECTRIC }) { Services.Run(wired, what, true); var p = Services.Run(wired, what, false, true, 300); Console.WriteLine($"service{what} {p.Say}"); P($"service{what}", HBPack.Pack(wired)); }
+        var (sw, sm) = Services.Look(wired); P("measured", sm, 3100); for (int k = 0; k < 100; k++) if (HBWiring.Circuit(sm, k, HBWiring.C_LINES) > 0) Console.WriteLine($"circuit {k} {HBWiring.CircuitText(wired, sw, sm, k)}"); for (int k = 0; k < sm[HBWiring.WARNINGS]; k++) Console.WriteLine("warning " + HBWiring.WarningText(sm, k));
         var members = new int[HBFrame.MSTRIDE * 600]; var info = new int[HBFrame.INFO]; int c = 0;
         for (int i = 0; i < HBStore.Count(t); i++)
         {
@@ -31,6 +35,12 @@ public static class Digest
             P($"phi{t[o]}", r.Phi); P($"rooms{t[o]}", r.Pull); P($"links{t[o]}", r.Right); P($"meta{t[o]}", r.M, r.M.Length); P($"roomlist{t[o]}", r.F);
             r.Advise(t); P($"advice{t[o]}", r.Found, HBAdvice.Count(r.Job) * HBAdvice.FSTRIDE); P($"speed{t[o]}", r.Speed); P($"class{t[o]}", r.Cls, r.Cls.Length);
             var path2 = new int[400]; for (int q = 0; q <= r.M[HBFlow.ROOMS]; q++) { n = HBFlow.Route(r.M, r.F, r.Pull, r.Phi, q, path2); P($"route{t[o]}.{q}", path2, n * 2); }
+        }
+        var net = HouseRun.Of(t); P("net", net.G, net.G.Length); P("streams", net.Q); foreach (var (lv, run) in net.On) { P($"netadvice{lv}", run.Found, HBAdvice.Count(run.Job) * HBAdvice.FSTRIDE); P($"netspeed{lv}", run.Speed); } Console.WriteLine($"score {net.Score}");
+        for (int k = 0; k < 2; k++) // a winter day with everything running, a summer night
+        {
+            var r = new DraftRun(); if (k == 1) HBDraft.SummerNight(r.S); else { r.S[HBDraft.S_FANS] = 1; r.S[HBDraft.S_FIRE] = 1; r.S[HBDraft.S_HOUR] = 10; }
+            r.Run(t, 700); P($"draft{k}", r.D); P($"draftair{k}", r.F); P($"draftjob{k}", r.M, r.M.Length); P($"draftcells{k}", r.C, r.C.Length); P($"draftadvice{k}", r.Found, r.M[HBDraft.M_FOUND] * HBDraftAir.FSTRIDE);
         }
         // a run of edits, good and bad, from a fixed pseudo-random sequence
         uint seed = 12345; int Rnd(int m) { seed = seed * 1103515245 + 12345; return (int)((seed >> 16) % (uint)m); }
@@ -55,6 +65,7 @@ public static class Digest
         var xy = new int[2]; var g = new int[2 * 2 * 500];
         for (int k = 0; k < 500; k++) { int q = k * 4; HBGrid.Snap(k & 1, 100 + Rnd(500), Rnd(20000) - 10000, Rnd(20000) - 10000, xy); g[q] = xy[0]; g[q + 1] = xy[1]; HBGrid.SnapEnd(k & 1, 500, 0, 0, Rnd(9000) - 4500, Rnd(9000) - 4500, xy); g[q + 2] = xy[0]; g[q + 3] = xy[1]; }
         P("grid", g, g.Length);
+        var (parts, symbols, sizes) = Looks.All(); P("shapes", parts, parts.Length); P("symbols", symbols, symbols.Length); P("catalogue", sizes, sizes.Length); P("names", System.Text.Encoding.ASCII.GetBytes(Looks.Names()));
         return 0;
     }
 }

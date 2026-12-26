@@ -95,3 +95,6 @@ crashlytics-build.properties
 /ProjectSettings/SceneTemplateSettings.json
 /ProjectSettings/XRPackageSettings.asset
 .vsconfig
+
+# which world an upload updates: yours, not everybody's
+/Upload/world-id.txt

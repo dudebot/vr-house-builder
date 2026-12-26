@@ -67,8 +67,16 @@ namespace HouseBuilder
                 int p = 1 + i * OPSTRIDE;
                 if (ops[p] == OP_PUT) HBStore.Put(t, ops, p + 1);
                 else if (ops[p] == OP_DELETE) HBStore.Delete(t, ops[p + 1]);
-                else { t[HBSchema.GRID_KIND] = ops[p + 1 + HBSchema.F]; t[HBSchema.GRID_SIZE] = ops[p + 2 + HBSchema.F]; }
+                else { t[HBSchema.GRID_KIND] = ops[p + 1 + HBSchema.F]; t[HBSchema.GRID_SIZE] = ops[p + 2 + HBSchema.F]; t[HBSchema.NORTH] = ops[p + 3 + HBSchema.F]; t[HBSchema.WANTS] = ops[p + 4 + HBSchema.F]; }
             }
+        }
+
+        /// Changes what belongs to the house as a whole: grid, north, and which services HBServices drew.
+        public static void AddHeader(int[] ops, int grid, int size, int north, int wants)
+        {
+            int r = Add(ops, OP_GRID, 0, 0, 0);
+            if (r < 0) return;
+            ops[r + HBSchema.F] = grid; ops[r + HBSchema.F + 1] = size; ops[r + HBSchema.F + 2] = north; ops[r + HBSchema.F + 3] = wants;
         }
 
         static int Named(int[] named, int names, int id)
@@ -163,11 +171,11 @@ namespace HouseBuilder
                 for (int k = 0; k < OPSTRIDE; k++) undo[u + k] = 0;
                 if (ops[p] == OP_GRID)
                 {
-                    int gk = ops[p + 1 + HBSchema.F], gs = ops[p + 2 + HBSchema.F];
-                    if (gk < 0 || gk > 1 || gs < 10 || gs > 2000) { code = HBRules.BAD_SIZE; break; }
+                    int gk = ops[p + 1 + HBSchema.F], gs = ops[p + 2 + HBSchema.F], gn = ops[p + 3 + HBSchema.F], gw = ops[p + 4 + HBSchema.F];
+                    if (gk < 0 || gk > 1 || gs < 10 || gs > 2000 || gn < 0 || gn > 359 || gw < 0 || gw > 3) { code = HBRules.BAD_SIZE; break; }
                     undo[u] = OP_GRID;
-                    undo[u + 1 + HBSchema.F] = t[HBSchema.GRID_KIND]; undo[u + 2 + HBSchema.F] = t[HBSchema.GRID_SIZE];
-                    t[HBSchema.GRID_KIND] = gk; t[HBSchema.GRID_SIZE] = gs;
+                    undo[u + 1 + HBSchema.F] = t[HBSchema.GRID_KIND]; undo[u + 2 + HBSchema.F] = t[HBSchema.GRID_SIZE]; undo[u + 3 + HBSchema.F] = t[HBSchema.NORTH]; undo[u + 4 + HBSchema.F] = t[HBSchema.WANTS];
+                    t[HBSchema.GRID_KIND] = gk; t[HBSchema.GRID_SIZE] = gs; t[HBSchema.NORTH] = gn; t[HBSchema.WANTS] = gw;
                     done++;
                     continue;
                 }
@@ -212,7 +220,7 @@ namespace HouseBuilder
                     int u = 1 + i * OPSTRIDE;
                     if (undo[u] == OP_PUT) HBStore.Put(t, undo, u + 1);
                     else if (undo[u] == OP_DELETE) HBStore.Delete(t, undo[u + 1]);
-                    else { t[HBSchema.GRID_KIND] = undo[u + 1 + HBSchema.F]; t[HBSchema.GRID_SIZE] = undo[u + 2 + HBSchema.F]; }
+                    else { t[HBSchema.GRID_KIND] = undo[u + 1 + HBSchema.F]; t[HBSchema.GRID_SIZE] = undo[u + 2 + HBSchema.F]; t[HBSchema.NORTH] = undo[u + 3 + HBSchema.F]; t[HBSchema.WANTS] = undo[u + 4 + HBSchema.F]; }
                 }
                 t[HBSchema.NEXT_ID] = next;
                 return code;
@@ -243,7 +251,7 @@ namespace HouseBuilder
                 bool last = true; // only the last operation on an id says how it ended
                 for (int j = i + 1; j < ops[0]; j++) if (ops[1 + j * OPSTRIDE + 1] == ops[p + 1] && (ops[1 + j * OPSTRIDE] == OP_GRID) == (ops[p] == OP_GRID)) last = false;
                 if (!last) continue;
-                if (ops[p] == OP_GRID) { if (t[HBSchema.GRID_KIND] != ops[p + 1 + HBSchema.F] || t[HBSchema.GRID_SIZE] != ops[p + 2 + HBSchema.F]) return false; continue; }
+                if (ops[p] == OP_GRID) { if (t[HBSchema.GRID_KIND] != ops[p + 1 + HBSchema.F] || t[HBSchema.GRID_SIZE] != ops[p + 2 + HBSchema.F] || t[HBSchema.NORTH] != ops[p + 3 + HBSchema.F] || t[HBSchema.WANTS] != ops[p + 4 + HBSchema.F]) return false; continue; }
                 int o = HBStore.Find(t, ops[p + 1]);
                 if (ops[p] == OP_DELETE) { if (o >= 0) return false; }
                 else if (o < 0 || !HBStore.Same(t, o, ops, p + 1)) return false;
@@ -264,7 +272,7 @@ namespace HouseBuilder
                 b[pos] = (byte)ops[p]; pos++;
                 if (ops[p] == OP_PUT) pos = HBPack.WriteRecord(b, pos, ops, p + 1, 0);
                 else if (ops[p] == OP_DELETE) pos = HBPack.WriteInt(b, pos, ops[p + 1]);
-                else { pos = HBPack.WriteInt(b, pos, ops[p + 1 + HBSchema.F]); pos = HBPack.WriteInt(b, pos, ops[p + 2 + HBSchema.F]); }
+                else for (int f = 1; f <= 4; f++) pos = HBPack.WriteInt(b, pos, ops[p + f + HBSchema.F]);
             }
             byte[] exact = new byte[pos];
             System.Array.Copy(b, 0, exact, 0, pos);
@@ -289,8 +297,7 @@ namespace HouseBuilder
                 else if (ops[p] == OP_DELETE) { pos = HBPack.ReadInt(b, pos, r); if (pos < 0) return none; ops[p + 1] = r[0]; }
                 else if (ops[p] == OP_GRID)
                 {
-                    pos = HBPack.ReadInt(b, pos, r); if (pos < 0) return none; ops[p + 1 + HBSchema.F] = r[0];
-                    pos = HBPack.ReadInt(b, pos, r); if (pos < 0) return none; ops[p + 2 + HBSchema.F] = r[0];
+                    for (int f = 1; f <= 4; f++) { pos = HBPack.ReadInt(b, pos, r); if (pos < 0) return none; ops[p + f + HBSchema.F] = r[0]; }
                 }
                 else return none;
             }

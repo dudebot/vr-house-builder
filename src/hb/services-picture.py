@@ -7,7 +7,7 @@ d = json.load(open(sys.argv[1])); lv = int(sys.argv[3]) if len(sys.argv) > 3 els
 levels = sorted(d["levels"], key=lambda l: l["elevation"]); Z = {l["id"]: l["elevation"] for l in levels}; H = {l["id"]: l["height"] for l in levels}
 show = {levels[lv]["id"]} if lv >= 0 else set(Z)
 PIPE = {"cold": "#1f6fd6", "hot": "#d6302a", "drain": "#4d5a45", "vent": "#9aa7ad"}
-wire = lambda c: "#e08a1e" if c < 10 else "#c9b400" if c < 20 else "#555555"
+HUES = ["#1f6fd6", "#d1491b", "#168a4d", "#9a3cc4", "#b97409", "#0f8498", "#c0287a", "#4f861f"]; wire = lambda c: HUES[(c * 5 + c // 10) % len(HUES)]
 fig = plt.figure(figsize=(22, 10)); a = fig.add_subplot(1, 2, 1); b = fig.add_subplot(1, 2, 2)
 def iso(x, y, z, t=math.radians(28)): return (x * math.cos(t) - y * math.sin(t), (x * math.sin(t) + y * math.cos(t)) * .5 + z * .87)
 def line3(p, q, **k): (x0, y0), (x1, y1) = iso(*p), iso(*q); b.plot([x0, x1], [y0, y1], **k)
@@ -44,6 +44,7 @@ for kind in ("electrical", "plumbing"):
             if p[:2] == q[:2]: a.plot(p[0] + off, p[1] + off, ".", color=col, ms=3 + w, zorder=3)
         else:
             m, col = {"outlet": ("s", "#222222"), "switch": ("^", "#0b8a5a"), "light": ("o", "#c9b400"), "panel": ("D", "#b0208a")}[e["type"]]
+            if e["type"] == "switch" and e["z1"] - e["z0"] == 40: a.text(p[0], p[1], " 3", fontsize=8, color=col, zorder=6) # one of two switches of a light
             a.plot(p[0], p[1], m, color=col, ms=6, zorder=5); x, y = iso(*p); b.plot(x, y, m, color=col, ms=4, zorder=5)
 for ax in (a, b): ax.set_aspect("equal"); ax.axis("off")
 plt.tight_layout(); plt.savefig(sys.argv[2], dpi=75)

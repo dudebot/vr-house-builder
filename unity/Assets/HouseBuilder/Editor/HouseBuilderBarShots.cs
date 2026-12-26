@@ -62,8 +62,8 @@ public static class HouseBuilderBarShots
     {
         for (int t = 0; t < HBMenu.TOOLS; t++) { Reset(false); _hand.tool = t; Settle(); Shot("desk-tool" + (t + 1), 1920, 1080, t > 0); }
         Reset(false); _hand.tool = HBMenu.T_FURNITURE; _hand.kind = 18; Settle(); Shot("desk-pieces", 1920, 1080, true);
-        _hand.kind = 31; Settle(); Shot("desk-pieces-end", 1920, 1080, true);
-        _hand.kind = 34; Settle(); Shot("desk-sets", 1920, 1080, true);
+        _hand.kind = HBMenu.RowFirst(2) - 1; Settle(); Shot("desk-pieces-end", 1920, 1080, true);
+        _hand.kind = HBMenu.KindIn(2, 2); Settle(); Shot("desk-sets", 1920, 1080, true);
         Reset(false); _hand.tool = HBMenu.T_HOUSE; _hand.lit = 1 | 8; _hand.kind = HBMenu.H_SERVICES;
         _bar.Panel("Feng shui: 7 things to look at", "! Bed in line with the door x2\nMove the bed along the wall, or put something solid at its foot.", "- 12 m2 with no way in\nGive that room a door.", "+ Nothing else against the rules", "and 4 more"); Settle();
         Shot("desk-flow", 1920, 1080, false); Shot("desk-flow-43", 1440, 1080, false); Shot("desk-flow-ultra", 3440, 1440, false);
@@ -110,16 +110,19 @@ public static class HouseBuilderBarShots
         }
         Thing(new[] { HBSchema.K_OPENING, HBSchema.OP_ENTRY, 900, 170, 2030, 3 }, new Vector3(-1, 0, 5.9f), 90);
         Thing(new[] { HBSchema.K_FURNITURE, HBSchema.FU_SOFA, 2100, 900, 800, 0 }, new Vector3(1.5f, 0, 5.3f), 90);
-        int wall = 1 << HBMenu.TAP_DOOR | 1 << HBMenu.TAP_WINDOW | 1 << HBMenu.TAP_DELETE, thing = 1 << HBMenu.TAP_TURN | 1 << HBMenu.TAP_SAME | 1 << HBMenu.TAP_DELETE, fixedThing = 1 << HBMenu.TAP_SAME | 1 << HBMenu.TAP_DELETE;
+        int always = 1 << HBMenu.TAP_MOVE | 1 << HBMenu.TAP_DELETE, wall = always | 1 << HBMenu.TAP_DOOR | 1 << HBMenu.TAP_WINDOW | 1 << HBMenu.TAP_DRAW, thing = always | 1 << HBMenu.TAP_TURN | 1 << HBMenu.TAP_LOOK | 1 << HBMenu.TAP_SAME, fixedThing = always | 1 << HBMenu.TAP_SAME,
+            floor = 1 << HBMenu.TAP_FURNISH | 1 << HBMenu.TAP_WALL | 1 << HBMenu.TAP_ROOM | 1 << HBMenu.TAP_DELETE;
         foreach (float d in new[] { 2f, 3f, 8f }) Look("tap-wall-" + d + "m", new Vector3(3, 1.6f, 5.9f - d), new Vector3(3, 1.3f, 5.9f), wall, -1);
         Look("tap-wall-hover", new Vector3(3, 1.6f, 2.9f), new Vector3(3, 1.3f, 5.9f), wall, HBMenu.TAP_WINDOW);
         Look("tap-door", new Vector3(-1, 1.6f, 2.9f), new Vector3(-0.9f, 1.1f, 5.9f), thing, -1);
         Look("tap-sofa-delete", new Vector3(1.5f, 1.6f, 2.5f), new Vector3(1.5f, 0.5f, 5), thing, HBMenu.TAP_DELETE);
         Look("tap-window", new Vector3(3, 1.6f, 2.9f), new Vector3(3, 1.3f, 5.9f), fixedThing, -1);
+        Look("tap-floor", new Vector3(3, 1.6f, 1), new Vector3(3, 0, 4), floor, -1);
         Look("tap-steep-up", new Vector3(3, 0.6f, 5.2f), new Vector3(3, 2.65f, 5.9f), wall, -1);
         Look("tap-from-above", new Vector3(3, 7.6f, 3), new Vector3(1.5f, 0.6f, 5), thing, -1);
         _cam.fieldOfView = 95; _vrTap = true;
         Look("tap-vr-wall", new Vector3(3, 1.6f, 2.9f), new Vector3(3, 1.3f, 5.9f), wall, -1);
+        Look("tap-vr-floor", new Vector3(3, 1.6f, 1), new Vector3(3, 0, 4), floor, HBMenu.TAP_ROOM);
         Look("tap-vr-sofa", new Vector3(1.5f, 1.6f, 2.5f), new Vector3(1.5f, 0.5f, 5), thing, HBMenu.TAP_TURN);
         // no tile under the beam at opening, wherever the player looks and holds the hand
         foreach (bool vr in new[] { false, true }) for (int pitch = -85; pitch <= 85; pitch += 5) foreach (float d in new[] { 0.6f, 1.5f, 3f, 8f, 20f }) for (float low = -0.4f; low <= 0.7f; low += 0.1f) foreach (float side in new[] { -0.25f, 0.25f })
@@ -199,7 +202,7 @@ public static class HouseBuilderBarShots
                 Shot("vr-floor-" + (hand > 0 ? "right-" : "left-") + far, 1600, 1600, false);
                 UnityEngine.Object.DestroyImmediate(beam);
             }
-            Head(_head, -hand * 45, 35); Stand(2); Point(HBMenu.CMD_TOOL, 0); Point(HBMenu.CMD_TOOL, 6); Shot("vr-side-" + (hand > 0 ? "right" : "left"), 1600, 1600, false);
+            Head(_head, -hand * 45, 35); Stand(2); Point(HBMenu.CMD_TOOL, 0); Point(HBMenu.CMD_TOOL, HBMenu.TOOLS - 1); Shot("vr-side-" + (hand > 0 ? "right" : "left"), 1600, 1600, false);
             Head(_head, 0, 15); Stand(2);
         }
         Debug.Log("[PlayTest] " + (bad == 0 ? "ok   " : "FAIL ") + "beams to the floor past the bar: " + (tried - bad) + " of " + tried);
@@ -208,7 +211,7 @@ public static class HouseBuilderBarShots
         Vector3 Hold() { return _head + new Vector3(0.25f, -0.35f, 0.15f); }
         bool Takes(Vector3 at) { return _bar.Aim(Hold(), (at - Hold()).normalized) >= 0; }
         Head(_head, 0, 38); _bar.Come(); Stand(1); Settle();
-        Vector3 t3 = _bar.TilePoint(HBMenu.CMD_TOOL, 3), t4 = _bar.TilePoint(HBMenu.CMD_TOOL, 4), t6 = _bar.TilePoint(HBMenu.CMD_TOOL, 6), gap = (t3 + t4) / 2;
+        Vector3 t3 = _bar.TilePoint(HBMenu.CMD_TOOL, 3), t4 = _bar.TilePoint(HBMenu.CMD_TOOL, 4), t6 = _bar.TilePoint(HBMenu.CMD_TOOL, HBMenu.TOOLS - 1), gap = (t3 + t4) / 2;
         bool before = Takes(gap); // a resting bar keeps its gaps
         picked.SetValue(_bar, true);
         bool gapFree = !Takes(gap), tileTakes = Takes(t4) && _bar.hover == HBBar.I_TOOL + 4;
@@ -231,12 +234,12 @@ public static class HouseBuilderBarShots
             if (_bar.Aim(from, (spot - from).normalized) >= 0) { bad++; Debug.Log("[PlayTest] FAIL from above, the bar is in the way: " + turn + " degrees, " + far + " m"); }
         }
         Debug.Log("[PlayTest] " + (bad == 0 ? "ok   " : "FAIL ") + "beams from above to the plot: " + (tried - bad) + " of " + tried);
-        Head(_head, 0, 45); Stand(3); Shot("vr-above-work", 1600, 1600, false); Head(_head, 0, 0); Stand(1); Point(HBMenu.CMD_TOOL, 0); Point(HBMenu.CMD_TOOL, 6); Shot("vr-above-bar", 1600, 1600, false);
+        Head(_head, 0, 45); Stand(3); Shot("vr-above-work", 1600, 1600, false); Head(_head, 0, 0); Stand(1); Point(HBMenu.CMD_TOOL, 0); Point(HBMenu.CMD_TOOL, HBMenu.TOOLS - 1); Shot("vr-above-bar", 1600, 1600, false);
         _hand.above = false; Head(ground, 0, 15); _bar.High(false, -1); Stand(1);
         _now += 2; Head(_head, 0, 38); _bar.Come(); Stand(1);
         Point(HBMenu.CMD_TOOL, 2); Shot("vr-point", 1600, 1600, false);
         Reset(true); _hand.tool = HBMenu.T_FURNITURE; _hand.kind = 2; Settle(); Shot("vr-rooms", 1600, 1600, false);
-        _hand.kind = 20; Settle(); Point(HBMenu.CMD_KIND, 20); Shot("vr-pieces-open", 1600, 1600, false); Point(HBMenu.CMD_KIND, 9); Point(HBMenu.CMD_ROW, 2);
+        _hand.kind = 20; Settle(); Point(HBMenu.CMD_KIND, 20); Shot("vr-pieces-open", 1600, 1600, false); Point(HBMenu.CMD_KIND, 9 + HBMenu.LISTS); Point(HBMenu.CMD_KIND, 35 + HBMenu.LISTS); Point(HBMenu.CMD_KINDSTEP, 1); Point(HBMenu.CMD_ROW, 2);
         Reset(true); _hand.tool = HBMenu.T_HOUSE; _hand.lit = 1 | 4 | 16; _hand.floorNo = 2; Settle(); Shot("vr-house-panel", 1600, 1600, false);
         Reset(true); _hand.tool = HBMenu.T_HOUSE; _hand.kind = HBMenu.H_REMOVE; _hand.ask = true; Settle(); Shot("vr-ask", 1600, 1600, false); Point(HBMenu.CMD_KIND, HBMenu.H_REMOVE);
         Reset(true); _hand.ask = true; Settle(); Shot("vr-ask-copy", 1600, 1600, false); Point(HBMenu.CMD_FLOOR, 1);

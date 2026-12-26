@@ -1,11 +1,12 @@
 namespace HouseBuilder
 {
     /// The picture of qi on one floor, drawn the way feng shui describes it: it comes in at the front door
-    /// (upstairs: at the top of the stair), goes through every open door, gathers in the rooms, and goes
+    /// (upstairs: at the top of the stair, in a cellar: at its foot), goes through every open door, gathers in the rooms, and goes
     /// stale where furniture shuts a place off. A drawing of a tradition, not a simulation of air.
     ///
-    /// Windows and back doors do not pull anything. The tradition minds them only when they lie straight
-    /// ahead of the front door; HBAdvice finds those lines and paints them with Rush.
+    /// Windows and back doors do not pull anything here. HBTopo works out for the whole house how much goes where
+    /// and what leaves by which way, and then shades the rooms and paints the ways out into this picture; straight
+    /// lines from the front door to a way out are found by HBAdvice and painted with Rush.
     ///
     /// How: the floor is cut into square cells and walls cut the links between them, so a wall thinner than
     /// a cell still blocks and an angled wall does not leak. Rooms are the pieces left with all doors shut.
@@ -282,7 +283,12 @@ namespace HouseBuilder
             int end = HBStore.At(t[HBSchema.COUNT]);
             int o = m[CURSOR], nx = m[NX], size = m[SIZE];
             while (o < end && t[o + HBSchema.KIND] != HBSchema.K_FURNITURE && t[o + HBSchema.KIND] != HBSchema.K_STAIR) o += HBSchema.STRIDE;
-            if (o >= end) { Next(m, CLEAR); return 10; }
+            if (o >= end)
+            {
+                // a cellar: no front door and no stair up to it, so qi comes down the stair that begins here
+                if (m[SOURCES] == 0 && m[STAIR_CELL] >= 0 && cls[m[STAIR_CELL]] != C_OUT) { fix[m[STAIR_CELL]] = 1; m[SOURCES] = 1; }
+                Next(m, CLEAR); return 10;
+            }
             m[CURSOR] = o + HBSchema.STRIDE;
             bool here = t[o + HBSchema.LEVEL] == m[LEVEL];
             double x = t[o + HBSchema.X0], y = t[o + HBSchema.Y0], halfW, halfD, mark = -1, c, s;
@@ -310,7 +316,7 @@ namespace HouseBuilder
             }
             else
             {
-                if (!here || t[o + HBSchema.U_H] < FLAT) return 5;
+                if (!here || t[o + HBSchema.U_H] < FLAT || HBProps.MountAt(t, o) > 0) return 5; // what hangs is walked under
                 c = HBStore.Cos(t[o + HBSchema.U_ROT]); s = HBStore.Sin(t[o + HBSchema.U_ROT]);
                 halfW = t[o + HBSchema.U_W] * 0.5; halfD = t[o + HBSchema.U_D] * 0.5;
                 if (t[o + HBSchema.U_H] >= TALL) mark = -2;
@@ -471,11 +477,18 @@ namespace HouseBuilder
         // The ways: from the middle of each room back to the entrance, one room per call; last the stair.
         static int StepWays(int[] m, double[] f, int[] cls, double[] right, double[] up, double[] pull, double[] phi, double[] speed)
         {
-            int nx = m[NX], room = m[CURSOR], c = -1, used = 5;
+            int room = m[CURSOR], c = -1, used = 5;
             m[CURSOR] = room + 1;
             if (room > m[ROOMS] + 1) { m[PHASE] = DONE; m[SETTLED_YET] = 1; return 1; }
             if (room > m[ROOMS]) c = StairFoot(m, phi);
             else if (Fed(m, f, phi, room)) c = (int)f[room * FR_ROW + FR_CENTRE] - 1;
+            return used + PaintWay(m, cls, right, up, pull, phi, speed, c);
+        }
+
+        /// Paints the way from the entrance to a cell. Returns the work done.
+        public static int PaintWay(int[] m, int[] cls, double[] right, double[] up, double[] pull, double[] phi, double[] speed, int cell)
+        {
+            int nx = m[NX], c = cell >= 0 && phi[cell] >= 0 && phi[cell] < OVER ? cell : -1, used = 0;
             while (c >= 0)
             {
                 used += 4;
@@ -546,6 +559,20 @@ namespace HouseBuilder
                 path[n * 2] = HBGrid.Round(cx + q * HBStore.Cos(angle + k * step)); path[n * 2 + 1] = HBGrid.Round(cy + q * HBStore.Sin(angle + k * step));
                 n++;
             }
+            Smooth(path, n);
+            return n;
+        }
+
+        /// The way from the entrance to a cell and on to a last point, such as a metre outside a back door. Like Route.
+        public static int WayTo(int[] m, double[] pull, double[] phi, int cell, double x, double y, int[] path)
+        {
+            if (cell < 0 || phi[cell] < 0 || phi[cell] >= OVER) return 0;
+            int n = 1;
+            for (int i = cell; i >= 0; i = ParentOf(pull, i)) n++;
+            if (n > path.Length / 2) return 0;
+            int at = n - 1;
+            path[at * 2] = HBGrid.Round(x); path[at * 2 + 1] = HBGrid.Round(y);
+            for (int i = cell; i >= 0; i = ParentOf(pull, i)) { at--; path[at * 2] = HBGrid.Round(CentreX(m, i)); path[at * 2 + 1] = HBGrid.Round(CentreY(m, i)); }
             Smooth(path, n);
             return n;
         }

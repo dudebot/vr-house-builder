@@ -40,7 +40,7 @@ public static partial class HBTest
             Need("the tile '" + begins + "' can be pulled", s.Problem.Length == 0, s.Problem);
             yield break;
         }
-        yield return P.Key(KeyCode.Alpha7);
+        yield return Choose(HBMenu.T_HOUSE);
         for (int i = 0; i < 14 && Kind != k; i++) yield return P.Key(KeyCode.E);
         Need("E leads to '" + begins + "'", Tool == HBMenu.T_HOUSE && Kind == k, "tool " + Tool + ", kind " + Kind);
         yield return P.Pull(P.Plan(6, -1, 0));
@@ -131,7 +131,7 @@ public static partial class HBTest
         yield return P.Pull(SpotOf("wall")); yield return Wait(0.1f);
         Need("a tap on a wall opens the menu", P.MenuOpen, Read);
         Check("no tile lies under the aim when it opens", P.MenuHover < 0 && P.Showing().All(t => P.Off(P.Tap(t)) > 2.6f), string.Join(", ", P.Showing().Select(t => HBTestPlayer.TapWord(t) + " " + P.Off(P.Tap(t)).ToString("F1") + " degrees off")));
-        Check("a wall offers a door, a window and Delete", string.Join(" ", P.Showing()) == "TAP_DOOR TAP_WINDOW TAP_DELETE", string.Join(" ", P.Showing()));
+        Check("a wall offers a door, a window, Move, Draw and Delete", string.Join(" ", P.Showing()) == "TAP_DOOR TAP_WINDOW TAP_MOVE TAP_DRAW TAP_DELETE", string.Join(" ", P.Showing()));
         Vector3 a = P.Tap("TAP_DOOR"), b = P.Tap("TAP_WINDOW"), eye = P.Eye.transform.position;
         float apart = Vector3.Angle(a - eye, b - eye);
         Check("the tiles are as far apart as agreed", Mathf.Abs(apart - 7.1f) < 1f, apart.ToString("F1") + " degrees from one to the next, 7 agreed; " + Vector3.Distance(eye, b).ToString("F2") + " m away");
@@ -183,7 +183,7 @@ public static partial class HBTest
         }
 
         // the menu with the other tools: a thing of their own kind
-        foreach (string row in new[] { "door 1", "window 2", "piece 3", "stair 4" })
+        foreach (string row in new[] { "door " + HBMenu.T_DOOR, "window " + HBMenu.T_WINDOW, "piece " + HBMenu.T_FURNITURE, "stair " + HBMenu.T_STAIRS })
         {
             string what = row.Split(' ')[0]; int tool = int.Parse(row.Split(' ')[1]);
             yield return Choose(tool);
@@ -237,6 +237,80 @@ public static partial class HBTest
             Check("wall taken away by someone else: '" + HBTestPlayer.TapWord(tile) + "' does nothing and the menu goes", Now == after && !P.MenuOpen && Sound(), Walls() + "; " + Read);
             yield return Back("taken away by someone else", true);
         }
+    }
+
+    // ---------------------------------------------------------------- the first tool: change what is there
+
+    /// Presses a tile of the open menu, then somewhere else, with no trigger held in between.
+    static IEnumerator Then(string tile, Vector3 there, string why)
+    {
+        yield return PickTile(tile, why);
+        Need(why + ": it waits for the next press", !P.MenuOpen && State == 5, "state " + State + "; " + Read);
+        yield return P.Aim(there); yield return Wait(0.3f);
+        string says = Read; Picture("change-" + why.Replace(' ', '-'));
+        yield return P.Pull(there); yield return Wait(0.5f);
+        Note(why + " said: " + says);
+    }
+
+    static IEnumerator Change()
+    {
+        // the owner's first evening: a wall was to be moved, and there were two
+        foreach (string where in new[] { "foot", "middle", "end", "top" })
+        {
+            yield return OneWall(); yield return Choose(HBMenu.T_CHANGE);
+            bool up = where == "top"; if (up) yield return Use("above");
+            yield return P.Stand(P.Plan(6, up ? -2 : -1));
+            float x = where == "end" ? 7.4f : 6, z = where == "foot" || where == "end" ? 0.12f : where == "middle" ? 1.2f : 2.44f;
+            string was = Now; int id = P.Table[HBTestPlayer.Records(P.Table, HBSchema.K_WALL).First()], had = P.Count(0);
+            yield return P.Drag(new[] { P.Plan(x, up ? 2 : 1.92f, z), P.Plan(x, up ? 1 : 1.2f, where == "middle" ? 0.5f : z) }, () => Picture("change-wall-" + where)); yield return Wait(0.5f);
+            Need("a wall dragged at its " + where + " moves, and nothing is made", P.Count(0) == had && At(id) > 0 && WallY() < 2000 && WallY() > 0, Walls() + "; " + Read);
+            yield return Use("undo"); yield return Wait(0.3f); Need(where + ": one undo puts it back", Now == was, Walls());
+            if (up) yield return Use("above");
+        }
+
+        // a drag on the bare floor
+        yield return P.Stand(P.Plan(6, -3)); string stood = Now;
+        yield return P.Drag(new[] { P.Plan(3, 0), P.Plan(6, 1) }); yield return Wait(0.3f);
+        Check("a drag on bare ground makes nothing and names Build", Now == stood && Read.Contains("Build"), Read);
+
+        // Move by two presses, and how to leave it
+        yield return P.Pull(P.Plan(6, 2, 1.2f)); yield return Wait(0.3f); Need("a tap on the wall opens the menu", P.MenuOpen, Read);
+        yield return Then("TAP_MOVE", P.Plan(6, 0.5f), "wall moved by two presses");
+        Need("the wall stands where the second press was", P.Count(HBSchema.K_WALL) == 1 && WallY() == 500, Walls() + "; " + Read);
+        Check("the first tool is still chosen", Tool == HBMenu.T_CHANGE, "tool " + Tool);
+        yield return Use("undo"); yield return Wait(0.3f); Need("one undo", Now == stood, Walls());
+        yield return P.Pull(P.Plan(6, 2, 1.2f)); yield return Wait(0.3f); yield return PickTile("TAP_MOVE", "left alone"); yield return P.Aim(P.Plan(6, 0)); yield return P.Cancel(); yield return Wait(0.3f);
+        Check("cancel leaves the wall where it was", Now == stood && State < 3, Walls() + ", state " + State);
+        yield return P.Pull(P.Plan(6, 2, 1.2f)); yield return Wait(0.3f);
+        yield return PickTile("TAP_DELETE", "wall deleted"); Need("and Delete deletes it", P.Count(HBSchema.K_WALL) == 0, Walls());
+        Check("it says how to get it back", Read.IndexOf("back", StringComparison.OrdinalIgnoreCase) >= 0, Read);
+        yield return Use("undo"); yield return Wait(0.3f);
+
+        // from the floor and from a wall
+        yield return P.Pull(P.Plan(4, -0.5f)); yield return Wait(0.3f);
+        Need("a tap on the ground offers furniture, a wall and a room", P.MenuOpen && string.Join(" ", P.Showing()) == "TAP_FURNISH TAP_WALL TAP_ROOM", string.Join(" ", P.Showing()) + "; " + Read);
+        yield return Then("TAP_WALL", P.Plan(6.5f, -0.3f), "wall from the ground");
+        Need("a straight wall", P.Count(HBSchema.K_WALL) == 2 && P.Count(HBSchema.K_FLOOR) == 0, Walls()); Check("and the first tool again", Tool == HBMenu.T_CHANGE, "tool " + Tool);
+        yield return Use("undo"); yield return Wait(0.3f);
+        yield return P.Pull(P.Plan(4, -0.5f)); yield return Wait(0.3f); yield return Then("TAP_ROOM", P.Plan(7, 1), "room from the ground");
+        Need("a room", P.Count(HBSchema.K_WALL) >= 4 && P.Count(HBSchema.K_FLOOR) == 1, Walls()); yield return Use("undo"); yield return Wait(0.3f); Need("one undo takes the room", Now == stood, Walls());
+        yield return P.Pull(P.Plan(6, 2, 1.2f)); yield return Wait(0.3f); yield return Then("TAP_DRAW", P.Plan(6, 0), "wall from a wall");
+        Need("a wall that begins at the wall", P.Count(HBSchema.K_WALL) >= 2 && P.Count(HBSchema.K_FLOOR) == 0, Walls()); yield return Use("undo"); yield return Wait(0.3f);
+
+        // whatever is chosen, a tap on a thing that stands there offers to delete it
+        yield return Stage();
+        foreach (int tool in new[] { HBMenu.T_CHANGE, HBMenu.T_BUILD, HBMenu.T_DOOR, HBMenu.T_WINDOW, HBMenu.T_FURNITURE, HBMenu.T_STAIRS }) foreach (string what in new[] { "door", "window", "piece", "stair" })
+        {
+            yield return Choose(tool); yield return P.Pull(SpotOf(what)); yield return Wait(0.3f);
+            Check("with " + HBMenu.ToolName(tool) + " chosen, a tap on a " + what + " offers Move and Delete", P.MenuOpen && P.Showing().Contains("TAP_MOVE") && P.Showing().Contains("TAP_DELETE") && Now == _stage, string.Join(" ", P.Showing()) + "; " + Read);
+            if (P.MenuOpen) yield return P.Cancel();
+            if (Now != _stage) yield return Back("with " + HBMenu.ToolName(tool), true);
+            if (P.VR) yield return Choose(HBMenu.T_BUILD); else yield return P.Key(KeyCode.Alpha0 + (tool == HBMenu.T_BUILD ? 1 : 2)); // so that the next choice is a choice
+        }
+
+        P.House.SendCustomEvent("_LoadSample"); yield return Wait(2);
+        Check("a house that was loaded is there to be changed", Tool == HBMenu.T_CHANGE, "tool " + Tool);
+        yield return EmptyPlot(); Check("and an empty plot to be built on", Tool == HBMenu.T_BUILD, "tool " + Tool);
     }
 
     // ---------------------------------------------------------------- starting empty
@@ -347,26 +421,26 @@ public static partial class HBTest
             // the bar comes to where one looks; a pull on it while it moves
             int tool = Tool; string was = Now; bool moving = false;
             yield return P.Aim(P.Eye.transform.position + new Vector3(-3, -0.3f, 0.6f)); yield return Wait(0.2f);
-            Vector3 old = P.Tile("CMD_TOOL", 5);
+            Vector3 old = P.Tile("CMD_TOOL", HBMenu.T_DELETE);
             yield return P.Cancel();
-            for (int i = 0; i < 30 && !moving; i++) { yield return null; Vector3 at = P.Tile("CMD_TOOL", 5); moving = old != Vector3.zero && at != Vector3.zero && Vector3.Distance(at, old) > 0.01f; old = at; }
+            for (int i = 0; i < 30 && !moving; i++) { yield return null; Vector3 at = P.Tile("CMD_TOOL", HBMenu.T_DELETE); moving = old != Vector3.zero && at != Vector3.zero && Vector3.Distance(at, old) > 0.01f; old = at; }
             Need("the bar glides", moving);
             P.Snap(old); yield return HBTestPlayer.Frames(2);
-            Vector3 now = P.Tile("CMD_TOOL", 5);
+            Vector3 now = P.Tile("CMD_TOOL", HBMenu.T_DELETE);
             P.Down(); yield return HBTestPlayer.Frames(3); P.Up(); yield return Wait(0.4f);
-            if (Vector3.Distance(now, P.Tile("CMD_TOOL", 5)) > 0.01f) Check("a pull while the bar glides does nothing", Tool == tool && Now == was, "tool " + tool + " to " + Tool);
+            if (Vector3.Distance(now, P.Tile("CMD_TOOL", HBMenu.T_DELETE)) > 0.01f) Check("a pull while the bar glides does nothing", Tool == tool && Now == was, "tool " + tool + " to " + Tool);
             else Note("the bar had arrived before the pull: a pull while it glides was not tested");
             yield break;
         }
         foreach (KeyCode k in new[] { KeyCode.E, KeyCode.Q })
         {
-            yield return P.Key(KeyCode.Alpha4); var seen = new List<int> { Kind };
+            yield return Choose(HBMenu.T_FURNITURE); var seen = new List<int> { Kind };
             HBTestInput.On.Press(k); float end = Time.time + 1.2f;
             while (Time.time < end) { yield return null; if (Kind != seen[seen.Count - 1]) seen.Add(Kind); }
             HBTestInput.On.Release(k); yield return Wait(0.3f);
             int steps = seen.Count - 1;
             Check("holding " + k + " for 1.2 s steps on by itself, and stops with the key", steps >= 6 && steps <= 9 && Kind == seen.Last(), steps + " steps, 8 expected; kinds " + string.Join(" ", seen));
-            yield return P.Key(KeyCode.Alpha1);
+            yield return Choose(HBMenu.T_BUILD);
         }
     }
 

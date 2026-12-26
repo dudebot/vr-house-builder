@@ -8,8 +8,10 @@ The spec the code is written from. Numbers are plan millimetres unless marked. W
 
 1. **Press says where. Drag says how far or which way. Release does it.**
 2. **Press on something that is already there and drag: it moves.** Near its end: it stretches.
-3. **The wheel changes the tool.** The line under the crosshair says what a press will do.
-4. **Tap a thing that is there: its menu opens.**
+3. **Tap a thing that is there: its menu opens**, with *Move* and *Delete* in it, whatever tool is chosen.
+4. **The wheel changes the tool.** The line under the crosshair says what a press will do. The first tool, *Change*, never makes anything by itself.
+
+The web editor is the place to design a house; in VRChat one walks through it and changes things.
 
 Everything below is these four rules in detail. When a case is not covered, do what follows from them.
 
@@ -45,29 +47,30 @@ A **tool** is what the wheel changes. A **kind** is the variant inside a tool.
 
 | # | Tool | Kinds (first is the default) |
 |---|---|---|
-| 1 | Build | Room or wall · Slanted wall · Floor only · Hole in floor |
-| 2 | Door | Door · Open doorway |
-| 3 | Window | Window · High window (sill 1350, height 750) |
-| 4 | Furniture | three rows, see below: **room lists**, **single pieces**, **sets** |
-| 5 | Stairs | Stairs |
-| 6 | Delete | Delete |
-| 7 | House | Chi flow · Wiring and pipes · See inside walls · Studs · Copy floor up · Save · Load · Example house · Who builds · Remove this floor · Empty plot · Beam angle (VR only, last) |
+| 1 | Change | Change |
+| 2 | Build | Room or wall · Slanted wall · Floor only · Hole in floor |
+| 3 | Door | Door · Open doorway |
+| 4 | Window | Window · High window (sill 1350, height 750) |
+| 5 | Furniture | three rows, see below: **room lists**, **single pieces**, **sets** |
+| 6 | Stairs | Stairs |
+| 7 | Delete | Delete |
+| 8 | House | Chi flow · Wiring and pipes · See inside walls · Studs · Copy floor up · Save · Load · Example house · Who builds · Remove this floor · Empty plot · Beam angle (VR only, last) |
 
-- Start: tool 1, first kind. On desktop building is on; in VR it is off until the player pulls on a tool of the bar or on *Start empty*, because a trigger pull is also how avatars make a fist. Each tool remembers its kind.
-- The wheel wraps, and **inward is next** (1 to 7, then 1), so turning it one way reaches every tool.
-- **Furniture's three rows** all follow the same rooms: Bedroom · Bathroom · Kitchen · Living · Dining · Study · Utility. `E` and `Q` move inside the row and wrap there. `4` again goes to the next row (lists, pieces, sets, lists) and **stays at the same room**, so nothing is more than a few steps away. In VR the rows are three small tabs. The row used last is remembered. Single pieces, in this order:
-  - Bedroom: bed, nightstand, wardrobe
+- Start: *Change*. So it is after another house was loaded, by whomever; on an **empty plot** it is *Build*, first kind, because there is nothing to change. On desktop building is on; in VR it is off until the player pulls on a tool of the bar or on *Start empty*, because a trigger pull is also how avatars make a fist. Each tool remembers its kind.
+- The wheel wraps, and **inward is next** (1 to 8, then 1), so turning it one way reaches every tool.
+- **Furniture's three rows** all follow the same rooms: Bedroom · Bathroom · Kitchen · Living · Dining · Study · Utility. `E` and `Q` move inside the row and wrap there. `5` again goes to the next row (lists, pieces, sets, lists) and **stays at the same room**, so nothing is more than a few steps away. In VR the rows are three small tabs. The row used last is remembered. Single pieces, in this order:
+  - Bedroom: bed, bunk bed, crib, nightstand, wardrobe, dresser, mirror
   - Bathroom: toilet, sink, shower, bath
-  - Kitchen: stove, fridge, dishwasher, counter
-  - Living: sofa, armchair, coffee table, tv, lamp, plant, rug
-  - Dining: table, chair
-  - Study: desk, bookshelf
-  - Utility: washer, dryer, water heater
+  - Kitchen: stove, fridge, dishwasher, counter, island, wall cabinet, microwave, range hood, stool
+  - Living: sofa, corner sofa, armchair, footstool, coffee table, tv, fireplace, lamp, plant, rug, ceiling fan, piano
+  - Dining: table, chair, bench, console table
+  - Study: desk, office chair, bookshelf
+  - Utility: washer, dryer, water heater, furnace, heat pump, radiator, coat rack, workbench, car, treadmill, pool table
 - **Same again** (`G`; tile *Same*, then a pull on the thing): takes tool, kind and size from what is outlined, and the **exact type**: a front door gives another front door, not whatever *Door* would pick there. The next press places another. The size lasts until the kind changes. A wall gives Build, a stair Stairs. It changes nothing in the house, so it is not an undo step. Nothing outlined: "Point at something first."
-- **No Move tool and no Wall tool.** Moving is rule 2. A room dragged with no width is a wall.
+- **No Wall tool.** A room dragged with no width is a wall.
 - **No inside/outside choice** for walls. The kernel decides (section 6).
 - *House* items are pressed, not placed (section 9).
-- Single cables and pipes are not in the bar. A routed outlet, switch or light can be slid and deleted like furniture.
+- Single cables and pipes are not in the bar. A routed outlet, switch or light can be moved and deleted like furniture. The beam goes through cables and pipes, except with *Delete*.
 
 ## 4. States
 
@@ -77,7 +80,7 @@ IDLE      beam hits nothing usable; tag shows the tool's hint
 HOVER     beam hits something; ghost or highlight shows what a press will do
 PRESSED   trigger down, still a tap
 DRAGGING  the aim has left the dead zone; ghost follows
-PINNED    Build only: a tap left the first corner standing; ghost follows, trigger up
+PINNED    something waits for the next press, trigger up: a first corner, or a thing carried with *Move*; ghost follows
 MENU      a tap menu stands open at a thing (next table)
 ```
 
@@ -90,12 +93,13 @@ MENU      a tap menu stands open at a thing (next table)
 | IDLE | trigger down | IDLE | message with the reason (section 11); never silent |
 | PRESSED | in VR, with a thing that stretches (counter, wardrobe, table, bookshelf, opening): the press has rested 0.15 s and the end has then moved one step of 100 along the wall | DRAGGING | also under 2.5 degrees, so that a counter of 0.4 m can be drawn from above |
 | PRESSED | aim turned over 1.5 degrees (VR 2.5), or the hand moved over 60 mm | DRAGGING | a press that never gets there is a tap, whatever the snapped point did |
-| PRESSED | trigger up | HOVER, PINNED or MENU | the "tap" of section 6; on a thing this tool would only move: its menu |
+| PRESSED | trigger up | HOVER, PINNED or MENU | the "tap" of section 6; on a thing this tool would only move, and with Change on the floor: the menu |
 | DRAGGING | trigger up, ghost good | HOVER | submit one transaction |
 | DRAGGING | trigger up, ghost bad | HOVER | nothing changes; message with the reason |
 | DRAGGING | trigger up back at the start point | HOVER | nothing changes, no message |
 | PINNED | trigger down more than 600 from the pinned corner and more than 3 degrees of the beam away from it | PRESSED | keeps the first corner; the second follows the beam and commits on release, even without movement |
 | PINNED | trigger down closer than that | PRESSED | does not finish. Becomes a **drag**: a normal stroke from the pinned corner. Stays a **tap**: the corner stays pinned |
+| PINNED, carrying | trigger down, up | HOVER | puts it down where the beam is; refused: the reason, and it is still carried |
 | PRESSED, DRAGGING, PINNED | cancel (section 8) | HOVER | as before the press; a coming release is swallowed |
 | PRESSED, DRAGGING | tool, kind, floor, undo, turn, delete, same-again, view input | same | **ignored**, but undo cancels |
 | PINNED | the same inputs | HOVER | cancels the pin, then acts (undo only cancels) |
@@ -107,18 +111,28 @@ MENU      a tap menu stands open at a thing (next table)
 
 ### The tap menu
 
-A tap on a wall, opening, piece or stair that is already there opens a menu of two or three tiles at the thing.
+A tap on a wall, opening, piece, stair or wiring device that is already there opens a menu of two to five tiles at the thing. With *Change* a tap on the floor opens one too.
 
-**When.** With Build, Door, Window, Furniture or Stairs chosen, and only where a tap has no other job (the cells "move" and "slide" in section 5). In Door and Window a tap on a wall still places at once; in Furniture a tap on a good ghost still places. Delete and House have no menu.
+**When.** With every tool but Delete, which deletes at once, and House. The one exception is a **wall**: with Door, Window, Furniture and Stairs a tap on a wall places what is chosen. After something was built the tag says "U takes it back. Click: menu. X: delete."
 
 | Tapped | Tiles, left to right |
 |---|---|
-| wall | Door · Window · Delete |
-| door, piece, stair | Turn · Same again · Delete |
-| window, open doorway | Same again · Delete |
+| wall | Door · Window · Move · Draw from here · Delete |
+| door, piece | Move · Turn · Look · Same again · Delete |
+| window, open doorway | Move · Look · Same again · Delete |
+| stair | Move · Turn · Same again · Delete |
+| outlet, switch, light, panel | Move · Delete |
+| floor or ground (Change only) | Furniture here · Wall from here · Room here, and Delete where a floor piece has no walls on it |
+| hole in the floor (Change only) | Delete |
+
+- **Move**: the thing follows the beam with nothing held down. It goes where the player looks, like new furniture: to the foot of a wall or onto the floor. The next press puts it down. Right button, `U`, `B`, `Esc`, grip or another tool leave it where it was; `X` deletes it.
+- **Look** steps to the next look in `HBCatalog`, one undo each, and the menu stays open. It shows only for things that have more than one.
+- **Draw from here**, **Wall from here**, **Room here** pin the first corner at the tapped spot; the next press ends it. *Wall* stays straight, *Room* needs both directions, *Draw* does either. *Build* is chosen only while that lasts.
+- **Furniture here** chooses *Furniture*.
+- A press within 0.35 s after a tile is the second half of a double click and does nothing.
 
 - **A door or window goes exactly where the wall was tapped.** The menu keeps the thing and the spot from the tap; *Door*, *Window*, *Turn*, *Same again* and *Delete* use these and never aim again. Before anything is sent it is checked that the thing still exists.
-- **Tool and kind stay what they were.** Tap, tap is a door, and Build is still chosen. Only *Same again* changes the tool, as `G` does.
+- **Tool and kind stay what they were.** Tap, tap is a door, and Build is still chosen. Only *Same again*, as `G` does, and *Furniture here* change the tool.
 - One tile is one transaction and one undo.
 
 | State | Event | To | Effect |
@@ -153,25 +167,26 @@ When the beam leaves the plane (sky, or over 40 m) the stroke keeps its last goo
 
 ## 5. What a press takes hold of
 
-Order: the bar, then the tool's own job, then rule 2. **Floor** means the ray meets the current floor's plane first. **In Build only**, a wall less than 300 above the floor counts as floor, so rooms can start against a wall, and so does **a wall near a joint with another wall** (within 300 of a **joined** corner, but never more than a quarter of the wall; a free end still stretches), face and top: rooms mostly start in a corner, and from above the corner is all wall.
+Order: the bar, then the tool's own job, then rule 2. **Floor** means the ray meets the current floor's plane first. **A wall is a wall from its foot to its top.** One exception, **in Build only**: near a joint with another wall (within 300 of a **joined** corner, but never more than a quarter of the wall; a free end still stretches) its top and its lowest 300 count as floor for a **drag**, because rooms mostly start in a corner and from above the corner is all wall. A tap there opens the menu.
 
 | Pointing at | Floor or bare plot | Wall face or top | Door, window, doorway | Furniture | Stairs |
 |---|---|---|---|---|---|
+| **Change** | tap: menu; a drag makes nothing and says so | **move the wall** | slide it | move it | move it |
 | **Build** | draw | **move the wall** | slide it | move it | move it |
 | **Door** | "Point at a wall." | new door | slide it | move it | move it |
 | **Window** | "Point at a wall." | new window | slide it | move it | move it |
-| **Furniture: piece** | place | place at the wall's foot | place at the wall's foot | move it | move it |
-| **Furniture: set** | furnish this room | furnish the room on the side you see, main piece on this wall | same as wall | furnish this room | furnish this room |
-| **Stairs** | place | place along that wall | place along that wall | move it | move it |
+| **Furniture: piece** | place | place at the wall's foot | slide it | move it | move it |
+| **Furniture: set** | furnish this room | furnish the room on the side you see, main piece on this wall | slide it | move it | move it |
+| **Stairs** | place | place along that wall | slide it | move it | move it |
 | **Delete** | a hole, or a floor piece without walls on it; else "Nothing here to delete." | delete | delete | delete | delete |
-| **House** (things are outlined as in Build, so `G` and `T` work; `X` does not) | press the item, wherever the beam points | same | same | same | same |
+| **House** (things are outlined as in Change, so `G` and `T` work; `X` does not) | press the item, wherever the beam points | same | same | same | same |
 
-- An open doorway and a floor hole have no solid: found with `EmptyAt` where the beam crosses them. In Build they are taken only within 250 of their edge; the middle lets the beam through.
+- An open doorway and a floor hole have no solid: found with `EmptyAt` where the beam crosses them. In Change and Build they are taken only within 250 of their edge; the middle lets the beam through.
 - Rugs never block: with a rug under the beam, Furniture places on it; Build moves it.
-- **Conflict: drag on a wall, move it or draw along it?** Face or top = move; foot, corner or floor = draw. To start a room halfway along a wall, press on the floor up to 300 beside it: it snaps to the wall. The highlight tells before the press: wall outlined with a double arrow, or a corner dot on the floor.
+- **Conflict: drag on a wall, move it or draw along it?** The wall moves, at whatever height it is taken. To draw, start on the floor up to 300 beside it, which snaps to the wall, or in a corner, or take *Draw from here* in its menu. The highlight tells before the press: wall outlined with a double arrow, or a corner dot on the floor. The tag tells before the release: "Move wall 0.4 m" or "New wall 3.0 m".
 - **Conflict: furniture in front of a wall.** The nearest solid wins, always.
 - **Conflict: tap, menu or place?** The tool's own job first. Only where a tap would do nothing does the menu open.
-- Moving a wall while Door, Window or Furniture is chosen: go to Build (`1`). After a **drag** (not a tap) that began on a wall with one of these tools and was refused, line 2 says "To move the wall, choose Build."
+- Moving a wall while Door, Window or Furniture is chosen: go to Change (`1`). After a **drag** (not a tap) that began on a wall with one of these tools and was refused, line 2 says "To move the wall, choose Change."
 
 ## 6. What drag and release do
 
@@ -222,13 +237,13 @@ First come the needed pieces, tag "Bed, 1 of 2"; with a length, that comes first
 
 | List | Needed | Extras |
 |---|---|---|
-| Bedroom | bed, wardrobe | nightstand, nightstand, wardrobe, desk |
+| Bedroom | bed, wardrobe | nightstand, nightstand, wardrobe, desk, dresser, mirror |
 | Bathroom | toilet, sink, bath (shower when the bath does not fit) | plant |
 | Kitchen | stove, sink, dishwasher, fridge, counter, table | counter, island |
-| Living | sofa, tv, coffee table | armchair, bookshelf, armchair, bookshelf, lamp, plant, rug |
+| Living | sofa, tv, coffee table | armchair, bookshelf, armchair, bookshelf, lamp, plant, rug, fireplace |
 | Dining | table | counter, plant |
-| Study | desk, bookshelf | sofa |
-| Utility | washer, dryer, water heater | counter |
+| Study | desk, bookshelf | office chair, sofa |
+| Utility | washer, dryer, water heater | counter, furnace |
 
 The *island* is the third counter of a kitchen. It stands free, so like every free piece it keeps the last direction.
 
@@ -248,8 +263,8 @@ Press = foot of the stairs, drag = the way they climb (steps of 90). Tap: along 
 - Tap: deletes what is outlined, with what hangs on it; the tag counts it: "Delete wall and 2 windows".
 - Drag, for openings, furniture and stairs: everything **of the same type** the beam crosses is outlined too and goes on release, as one undo. The tag counts before release: "Delete 4 windows". Never another type, never another level. Here the beam does see colliders during the stroke.
 - **Walls go one per press.** Turning the head with the button down would take several, an outer one among them. For a whole storey there is *Remove this floor*.
-- **`X`** (desktop) deletes without changing the tool. With Build, Door, Window, Furniture, Stairs and Delete it takes the opening, piece, stair or **wall** under the crosshair, with what hangs on it. A floor or a hole only with Build or Delete.
-  - The nearest thing wins: on a door the door, beside it the wall. It is what the beam really hits; that a wall's foot or corner counts as floor in Build is only for drawing.
+- **`X`** (desktop) deletes without changing the tool. With every tool but House it takes the opening, piece, stair or **wall** under the crosshair, with what hangs on it. A floor or a hole only with Build or Delete.
+  - The nearest thing wins: on a door the door, beside it the wall. It is what the beam really hits; that a wall's corner counts as floor in Build is only for drawing.
   - What `X` would take is **always outlined before the press**. Where a ghost shows too (a new door on a wall, a new piece), that outline is thin, so the ghost stays the main thing. It also stays right after something was built.
   - With House it does nothing and says so. Every refusal says why and writes an `HB no:` line. One `U` brings back everything it took.
   - In VR the Delete tool or the tap menu does this.
@@ -261,10 +276,10 @@ Press = foot of the stairs, drag = the way they climb (steps of 90). Tap: along 
 | Input | Does |
 |---|---|
 | left mouse | press, drag, release |
-| wheel in (away from you) | next tool, from 7 on to 1 |
+| wheel in (away from you) | next tool, from 8 on to 1 |
 | wheel out | previous tool. May also move VRChat's camera to third person, so nothing ever needs it |
-| `1` to `7` | tool directly. The number of the chosen tool again: back to its first kind, so `1` always means rooms and walls; in Furniture: next row |
-| `Shift` + `1` to `7` | next kind of that tool, wrapping; chooses the tool first if it is not chosen. The way to every kind without a letter key or the wheel |
+| `1` to `8` | tool directly. The number of the chosen tool again: back to its first kind, so `2` always means rooms and walls; in Furniture: next row |
+| `Shift` + `1` to `8` | next kind of that tool, wrapping; chooses the tool first if it is not chosen. The way to every kind without a letter key or the wheel |
 | `E`, `Q` | next, previous kind; held down it repeats after 0.35 s, every 0.12 s. Wraps. `Shift` + wheel does the same where it works |
 | `T` | turn the ghost, or the piece or door pointed at |
 | `X` | delete the thing under the crosshair, whatever tool is chosen, except House (section 6, Delete) |
@@ -309,7 +324,7 @@ Hit by the beam, by arithmetic or colliders. No canvas button, no VRChat UI.
 
 ```
 kinds    [Room or wall] [Slanted wall] [Floor only] [Hole]
-tools    1 Build  2 Door  3 Window  4 Furniture  5 Stairs  6 Delete  7 House
+tools    1 Change  2 Build  3 Door  4 Window  5 Furniture  6 Stairs  7 Delete  8 House
 always   Undo   Redo   Same   Turn   Down   "Floor 1"   Up   Top view   Put away
 ```
 
@@ -326,13 +341,13 @@ always   Undo   Redo   Same   Turn   Down   "Floor 1"   Up   Top view   Put away
 - **It takes the beam only when looked at.** A hand is about as high as the bar, so a beam meant for the floor can cross it. The tile must be within 28 degrees of the middle of the view, 42 when the bar stands aside; otherwise the beam goes through.
 - The gaps between tiles belong to the bar: a press there does nothing, and never builds behind it.
 - It never moves during a stroke, while the beam is on it, or within 1 s after. During a stroke it is 25 % visible and takes no hits.
-- **Pieces** of furniture are three lines. The one with the chosen piece always shows; all three open while the beam is on the bar.
+- **Pieces** of furniture are lines of nine. The one with the chosen piece always shows; the two after it open while the beam is on the bar, and the arrows at its ends go on by a line.
 - **Questions** have the same first lines as on desktop, then "Pull again to do it. Pull another tile to keep it." The tile that asked stays where it is, so the second pull needs no new aim.
 
 Proven in ClientSim only. **Comfort, reach and readability still need a headset.**
 
-**House items.** Choosing one changes nothing. A press anywhere (desktop) or a pull on its tile (VR) does it. The first item is harmless, because one notch from Build lands here.
-- *Chi flow*: on, off. Opens the **feng shui panel** beside the bar: worst first, 3 lines and "and 4 more"; and with no room to judge it says "Nothing to judge yet: draw a room."; and puts a mark on each door, bed, stove or desk it speaks of. Looking at a mark with Build or House chosen, line 2 of the tag gives the rule in plain words and its fix. `HBFlowView` fills all of it (`readout`, `Tip`, `Next`; mark slot 3 is its own). A longer text is on the board.
+**House items.** Choosing one changes nothing. A press anywhere (desktop) or a pull on its tile (VR) does it. The first item is harmless, because one notch from Change lands here.
+- *Chi flow*: on, off. Opens the **feng shui panel** beside the bar: worst first, 3 lines and "and 4 more"; and with no room to judge it says "Nothing to judge yet: draw a room."; and puts a mark on each door, bed, stove or desk it speaks of. Looking at a mark with Change, Build or House chosen, line 2 of the tag gives the rule in plain words and its fix. `HBFlowView` fills all of it (`readout`, `Tip`, `Next`; mark slot 3 is its own). A longer text is on the board.
 - *Copy floor up* (also `PageUp` twice on the top floor): walls, windows and inside doors as they are; open doorways become doors; outside doors become windows; floor copied, open over the stairs. Of the furniture only bathrooms come along: toilet, sink, shower and bath of a room that has a toilet, so wet rooms stack. The player goes up with it. Walls already above: "Floor 2 already has walls. Delete them first."
 - *Wiring and pipes*: one press routes the pipes, then the wiring, of the whole house from its fixtures, replacing the last routing. One undo takes both back. *See inside walls* is on for 5 s. After later changes the tile shows a dot: route again.
 - *See inside walls*, *Studs*: on, off.
@@ -371,16 +386,16 @@ While someone drags or draws, the others see it: the rectangle, the line or the 
 
 **The tag.** Desktop: 3 degrees below the crosshair. VR: at the beam's end, 60 mm above it, facing the head, constant size (letters about 1 degree). Dark plate, white text, drawn over everything, two lines at most:
 
-1. what a press or release does now: "Room 5.0 x 3.0 m", "Move wall 0.4 m", "Window 1.2 m", "Delete wall and 2 windows"
+1. what a press or release does now: "New room 5.0 x 3.0 m", "Move wall 0.4 m", "Window 1.2 m", "Delete wall and 2 windows"
 2. reason, message or hint
 
 A message holds line 2 for 4 s or until the next press. After a tool change line 1 shows "Tool: Window" for 1 s, or until the next press. A cancel clears every message at once. While a drag is too small to move anything, line 1 keeps "Drag to move this wall", never "Move wall 0.0 m".
 
 **First hint.** *Start empty* first, while it is offered (section 9). After that, on an empty plot line 2 says "F: look from above" (VR: "Tile: Top view") until it was used once; line 1 says "Room or wall from here".
 
-**Hints** stand in line 2, until the player has done that action twice, and never repeat line 1. Build: "Hold and drag a room. Straight = wall." Door, Window: "Click a wall. Drag = wider." Piece: "Click to place." Set: "Click to furnish this room." Stairs: "Click, or drag the way up." Delete: "Click what should go." In VR "Pull" replaces "Click".
+**Hints** stand in line 2, until the player has done that action twice, and never repeat line 1. Change on the floor: "Click: furniture, a wall or a room here." Build: "Hold and drag a room. Straight = wall." Door, Window: "Click a wall. Drag = wider." Piece: "Click to place." Set: "Click to furnish this room." Stairs: "Click, or drag the way up." Delete: "Click what should go." In VR "Pull" replaces "Click".
 
-**Hints at a thing.** In Build, line 2 names the ways for whatever is outlined:
+**Hints at a thing.** Line 2 names the ways for whatever is outlined:
 
 | Outlined | Desktop | VR |
 |---|---|---|
@@ -391,11 +406,11 @@ Line 1 says "Move wall", "Slide window" and so on, so dragging is named too.
 
 **Ghost.** What will be there, true size and shape, from the same trial run the referee does: `HBView.Ghost`, look good or bad (striped). Walls and floors are faint (about 22 %) with sharp edges, because a player on the ground stands inside them; pieces and openings are strong. A room also shows a thin yellow outline of the whole dragged rectangle on the floor, since only its new parts are drawn. Furniture has the front arrow. What a press would grab: `Mark` hover, with arrows for the directions it can go. What would be deleted: `Mark` bad.
 
-**Just built.** After something is placed the crosshair still rests on it, and the next ghost there would be a red one. Until the aim leaves the dead zone, or any key, tile or wheel is used, line 1 says what was built, with a tick ("Door 0.8 m ✓"), and there is no ghost and no reason.
+**Just built.** After something is placed the crosshair still rests on it, and the next ghost there would be a red one. Until the aim leaves the dead zone, or any key, tile or wheel is used, line 1 says what was built, line 2 how to be rid of it ("U takes it back. Click: menu. X: delete."; VR: "Pull on it: menu, with Delete."), and there is no ghost and no reason.
 
 **Refused again.** A press that is refused where the reason already stands flashes the edge of the tag, and in VR ticks twice, so that no press looks dead.
 
-**What line 2 shows**, first that applies: a message; the reason of a bad ghost; the feng shui tip of a marked thing, but only with Build or House chosen; the hint. 
+**What line 2 shows**, first that applies: a message; the reason of a bad ghost; the feng shui tip of a marked thing, but only with Change, Build or House chosen; the hint. 
 
 **Snapping** shows a dot on a wall end and a thin line along a snapped wall line. In VR: a 20 ms tick per snap step, a longer one on commit, a double one on refusal.
 
@@ -406,6 +421,9 @@ Line 1 says "Move wall", "Slide window" and so on, so dragging is named too.
 | Case | Player reads |
 |---|---|
 | press at nothing | Point at the floor or a wall. |
+| drag on the floor with Change | Nothing here to move. To draw a room or a wall, choose Build. |
+| *Room here* ended straight across | Go further in both directions. |
+| a carried thing put back where it stands | Left where it was. |
 | door or window off a wall | Point at a wall. |
 | NO_WALL | Doors and windows need a wall. |
 | WALL_SHORT | Too short. Drag further. |
@@ -455,6 +473,8 @@ Line 1 says "Move wall", "Slide window" and so on, so dragging is named too.
 - a good ghost refused while nobody else is touching the house
 - an action that needs more than one undo
 - a function reachable only by stick or VRChat UI
+- a wall, room or piece that nobody chose to make
+- something new without a word on how to be rid of it
 - a menu that opens under the beam, so that a double click does something
 - a menu action on another thing than the one tapped
 - a drag that does nothing because something was waiting
@@ -474,7 +494,7 @@ HB use twice in one frame, 3 times so far
 HB keys asleep by Y|Esc|Tab|field|walk key, awake by use|jump|move; 5 keys ignored
 HB stick 0.92, moved 0.0 m, turned 0 deg               (VR, first 20 flicks)
 HB beam left=40 right=40
-HB menu wall 12 open|door|window|turn|same|delete|closed
+HB menu wall 12 open|door|window|move|draw|turn|look|same|delete|closed
 HB start empty by key|bar
 HB third person on|off
 ```

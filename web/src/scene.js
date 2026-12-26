@@ -191,7 +191,7 @@ export function thumbnails(count, px = 88) {
     const t = HBStore.Create(4, 0, 100), ops = HBEdit.NewBatch(1), back = HBEdit.NewBatch(1), lv = HBEdit.Add(ops, HBEdit.OP_PUT, 0, S.K_LEVEL, 0), w = S.FurnitureSize(k, 0), d = S.FurnitureSize(k, 1), h = S.FurnitureSize(k, 2);
     ops[lv + S.LV_HEIGHT] = 2440; ops[lv + S.LV_DEPTH] = 300; HBEdit.Apply(t, ops, back); const f = HBEdit.NewBatch(1), r = HBEdit.Add(f, HBEdit.OP_PUT, 0, S.K_FURNITURE, t[8]); f.set([0, 0, 270, k, w, d, h], r + 3); HBEdit.Apply(t, f, back);
     clear(g); fill(g, tmp, parts(t, HBStore.At(1), tmp, 0), m => [material(m), m === G.M_GLASS ? 2 : 0]);
-    c.position.set(4, h / 2000 + 3.6, 6); c.lookAt(0, h / 2000, 0); const q = Math.hypot(w, d, h) / 1000 * 0.52; c.left = -q; c.right = q; c.top = q; c.bottom = -q; c.updateProjectionMatrix();
+    const mid = h / 2000 + P.MountAt(t, HBStore.At(1)) / 1000; c.position.set(4, mid + 3.6, 6); c.lookAt(0, mid, 0); const q = Math.hypot(w, d, h) / 1000 * 0.52; c.left = -q; c.right = q; c.top = q; c.bottom = -q; c.updateProjectionMatrix();
     renderer.setRenderTarget(target); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(s, c); renderer.readRenderTargetPixels(target, 0, 0, px, px, buf);
     const im = x.createImageData(px, px); for (let y = 0; y < px; y++) im.data.set(buf.subarray((px - 1 - y) * px * 4, (px - y) * px * 4), y * px * 4); x.putImageData(im, 0, 0); out.push(cv.toDataURL());
   }

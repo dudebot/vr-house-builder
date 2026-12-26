@@ -22,7 +22,7 @@
 | Hundegger | BVX | [AGACAD](https://docs.agacad.com/design-data-management-and-exchange/cnc-exporters/hundegger-bvx/introduction) |
 | MiTek | EHX | [Arkance](https://arkance.world/fr-en/products/be-smart/building/cnc-exporters-wood) |
 
-BotBuilt publishes no file specification, and nobody there has been asked. The patent says what the method can read, not what the sales desk takes.
+BotBuilt publishes no file specification. The patent says what the method can read, not what the sales desk takes.
 
 ## Choices
 

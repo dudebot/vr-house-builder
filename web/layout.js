@@ -12,6 +12,8 @@ export function readLayout(json) {
   if (!(Number.isInteger(d.grid.size) && d.grid.size >= 10 && d.grid.size <= 2000)) throw new Error('grid size out of range');
   const whole = v => Number.isInteger(v) && v === (v | 0); // must survive the trip into an Int32Array
   const t = HBStore.Create(CAPACITY, d.grid.kind === 'hex' ? HBGrid.HEX : HBGrid.SQUARE, d.grid.size);
+  if (d.north !== undefined) { if (!(Number.isInteger(d.north) && d.north >= 0 && d.north < 360)) throw new Error('north must be 0 to 359'); t[S.NORTH] = d.north; }
+  if (d.services !== undefined) t[S.WANTS] = d.services & 3;
   const rec = new Int32Array(S.STRIDE);
   let top = 0;
   for (let k = 1; k < S.KINDS; k++) {
@@ -19,7 +21,7 @@ export function readLayout(json) {
     for (const e of d[S.KindName(k)] ?? []) {
       rec.fill(0); rec[0] = e.id; rec[1] = k; rec[2] = k === S.K_LEVEL ? 0 : e.level;
       names.forEach((name, f) => {
-        const words = S.EnumNames(k, S.F + f), v = words ? words.split(',').indexOf(e[name]) : e[name];
+        const words = S.EnumNames(k, S.F + f), v = words ? words.split(',').indexOf(e[name]) : e[name] ?? (S.Optional(k, S.F + f) ? 0 : undefined);
         if (!whole(v) || (words && v < 0)) throw new Error(`${S.KindName(k)} ${e.id}: bad ${name}`);
         rec[S.F + f] = v;
       });
@@ -41,11 +43,13 @@ export function readLayout(json) {
 export function writeLayout(t, name) {
   let s = `{\n  "format": "${FORMAT}",\n  "version": 1,\n  "units": "mm",\n  "name": ${JSON.stringify(name)},\n`;
   s += `  "grid": { "kind": "${t[S.GRID_KIND] === HBGrid.HEX ? 'hex' : 'square'}", "size": ${t[S.GRID_SIZE]} },\n`;
+  if (t[S.NORTH]) s += `  "north": ${t[S.NORTH]},\n`;
+  if (t[S.WANTS]) s += `  "services": ${t[S.WANTS]},\n`;
   for (let k = 1; k < S.KINDS; k++) {
     const names = S.FieldNames(k).split(','), rows = [];
     for (const o of records(t, k)) {
       let r = `    { "id": ${t[o]}` + (k === S.K_LEVEL ? '' : `, "level": ${t[o + 2]}`);
-      names.forEach((name, f) => { const w = S.EnumNames(k, S.F + f), v = t[o + S.F + f]; r += `, "${name}": ${w ? `"${w.split(',')[v]}"` : v}`; });
+      names.forEach((name, f) => { const w = S.EnumNames(k, S.F + f), v = t[o + S.F + f]; if (v || !S.Optional(k, S.F + f)) r += `, "${name}": ${w ? `"${w.split(',')[v]}"` : v}`; });
       if (k >= S.K_FURNITURE && t[o + S.R_AUTO] === 1) r += ', "auto": 1';
       rows.push(r + ' }');
     }

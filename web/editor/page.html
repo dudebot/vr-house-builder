@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>House Builder: design a house, walk through it in VRChat</title>
+<meta name="description" content="Draw a floor plan in the browser, furnish it, see wiring, air, heat and feng shui, and copy the house into VRChat.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23143a33'/%3E%3Cpath d='M7 25V7h18v18h-6M7 25h6M7 16h8' fill='none' stroke='%23f3c13a' stroke-width='3'/%3E%3C/svg%3E">
+<script>try { const t = JSON.parse(localStorage.getItem('house-builder.page') || '{}').theme; if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header id="bar">
+  <button id="menu-house" type="button" aria-label="House menu"><svg viewBox="0 0 32 32" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M7 25V7h18v18h-6M7 25h6M7 16h8"/></svg><span>House</span></button>
+  <input id="name" type="text" aria-label="Name of the house" maxlength="60" autocomplete="off" spellcheck="false">
+  <span id="saved" role="status"></span>
+  <div class="group" id="history"></div>
+  <div class="seg" id="modes" role="group" aria-label="View"></div>
+  <div class="group" id="options"></div>
+  <button id="copy" class="primary" type="button"></button>
+</header>
+<nav id="rail" aria-label="Tools"></nav>
+<aside id="library" aria-label="Furniture library"></aside>
+<main id="stage">
+  <div id="toolbar" role="group" aria-label="Tool options"></div>
+  <div id="checks" role="group" aria-label="Checks of the house"></div>
+  <div id="panes">
+    <div id="plan-pane"><canvas id="plan" tabindex="0" aria-label="Floor plan. Square brackets walk through things, Enter opens the choices, arrow keys move."></canvas><div id="storeys" role="group" aria-label="Floors"></div></div>
+    <div id="view-pane"><div id="view3d"></div><div id="eyes" class="seg" role="group" aria-label="Camera"></div></div>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</main>
+<aside id="side" aria-label="Properties"><div id="tabs" role="tablist"></div><div id="inspector" tabindex="-1"></div><div id="findings" hidden></div></aside>
+<footer id="status"></footer>
+<div id="print" aria-hidden="true"></div>
+<script type="module">/*BUNDLE*/</script>
+</body>
+</html>

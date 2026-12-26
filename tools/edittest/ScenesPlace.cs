@@ -33,6 +33,17 @@ static partial class Scenes
         Do(HBPlace.Furniture(t, ops, lv, FU_RUG, 2500, 2000, -100, 0, 0)); Do(HBPlace.Furniture(t, ops, lv, FU_COFFEE_TABLE, 2500, 2000, -100, 0, 0)); Is("a table stands on a rug", (Piece().x, Piece().y), (2500, 2000));
         var list = new int[8]; int n = HBPlace.Pick(t, lv, 2500, 2000, 0, 50, 0, list); Is("point at table on rug: table, rug, floor", string.Join(" ", list.Take(n).Select(i => KindName(t[HBStore.Find(t, i) + KIND]))), "furniture furniture floors");
 
+        // things that hang, and looks
+        New(); Do(HBRoom.Room(t, ops, lv, 0, 0, 5000, 4000)); Do(HBPlace.Furniture(t, ops, lv, FU_CABINET, 1500, 300, -100, 0, 0));
+        Do(HBPlace.Furniture(t, ops, lv, FU_UPPER_CABINET, 1500, 200, -100, 0, 0)); Is("a wall cabinet hangs over the counter", (Piece().x, Piece().rot, HBProps.MountAt(t, HBStore.Find(t, ops[2]))), (1500, 90, 1372));
+        Is("not over a fridge", Far(() => { Do(HBPlace.Furniture(t, ops, lv, FU_FRIDGE, 3800, 300, -100, 0, 0)); return HBPlace.Blocked(t, lv, 0, FU_UPPER_CABINET, 3800, 260, 90, 900, 330, 760) ? 0 : 1; }, () => 0), 0);
+        Do(HBPlace.FurnitureAs(t, ops, lv, FU_BED, 4, 300, 2500, -100, 0, 0, 0)); Is("a daybed comes in its own size", (Piece().w, t[HBStore.Find(t, ops[2]) + U_STYLE]), (2030, 4)); int daybed = ops[2];
+        Do(HBPlace.FurnitureStyle(t, ops, daybed, 1)); Is("and as another bed in a bed's", (Piece().w, t[HBStore.Find(t, daybed) + U_STYLE], t[HBStore.Find(t, daybed) + U_D]), (1600, 1, 2050));
+        Do(HBPlace.OpeningAs(t, ops, lv, 2500, 4000, OP_BACKDOOR, HBCatalog.B_PATIO, 0, 0, -1)); Is("a patio door is wide", (Hole().w, Hole().type, t[HBStore.Find(t, ops[2]) + O_STYLE]), (1830, OP_BACKDOOR, HBCatalog.B_PATIO)); int patio = ops[2];
+        Do(HBPlace.OpeningResize(t, ops, patio, 1, t[HBStore.Find(t, patio) + O_OFFSET] + 2100)); Is("and may be wider without turning into a doorway", (Hole().w, Hole().type), (2100, OP_BACKDOOR));
+        Do(HBPlace.OpeningStyle(t, ops, patio, HBCatalog.B_SOLID)); Is("with one leaf it is narrow again", Hole().w, 915);
+        Do(HBPlace.OpeningResize(t, ops, patio, 1, t[HBStore.Find(t, patio) + O_OFFSET] + 1500)); Is("pulled wide it loses its look with its leaf", (Hole().type, t[HBStore.Find(t, patio) + O_STYLE]), (OP_PASSAGE, 0));
+
         // a kitchen row by hand, aimed roughly
         New(); Do(HBRoom.Room(t, ops, lv, 0, 0, 5000, 4000)); int left = 0;
         foreach (var (type, at) in new[] { (FU_FRIDGE, 480), (FU_CABINET, 0), (FU_SINK, 1750), (FU_DISHWASHER, 2480), (FU_STOVE, 3200), (FU_CABINET, 1) })

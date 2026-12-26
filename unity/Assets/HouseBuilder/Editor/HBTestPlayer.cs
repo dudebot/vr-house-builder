@@ -372,7 +372,7 @@ public class HBTestPlayer
 
     // ---------------------------------------------------------------- the menu at a thing
 
-    public static readonly string[] Taps = { "TAP_DOOR", "TAP_WINDOW", "TAP_TURN", "TAP_SAME", "TAP_DELETE" };
+    public static readonly string[] Taps = { "TAP_DOOR", "TAP_WINDOW", "TAP_FURNISH", "TAP_WALL", "TAP_ROOM", "TAP_MOVE", "TAP_DRAW", "TAP_TURN", "TAP_LOOK", "TAP_SAME", "TAP_DELETE" };
     static int Number(string name) { FieldInfo f = typeof(HBSchema).Assembly.GetTypes().Where(t => t.Name == "HBMenu").Select(t => t.GetField(name, Hidden)).FirstOrDefault(x => x != null); return f == null ? -1 : (int)f.GetRawConstantValue(); }
     UdonSharpBehaviour TapMenu()
     {

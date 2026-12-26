@@ -7,7 +7,7 @@ namespace HouseBuilder
     /// Its solids are in the piece's own frame: x from back to front (the way it faces), y along its width,
     /// z up from its underside, the middle of the footprint at 0, 0. For a door or window x is the right
     /// hand side of the wall and y runs along the wall; for a stair x runs up the stair.
-    /// The furniture itself is in HBFurniture.
+    /// The furniture itself is in HBFurniture, HBSeats, HBFixtures and HBMachines, doors and windows are in HBOpenings.
     public static class HBProps
     {
         // more shapes, for B_SHAPE. All of them fill the footprint and height of a bar.
@@ -17,11 +17,12 @@ namespace HouseBuilder
         // more materials, for B_MAT, after those of HBGeom
         public const int P_WOOD = 19, P_WALNUT = 20, P_WHITE = 21, P_STEEL = 22, P_BLACK = 23, P_CHROME = 24, P_FABRIC = 25, P_CUSHION = 26, P_LINEN = 27, P_BLANKET = 28,
             P_CERAMIC = 29, P_WATER = 30, P_STONE = 31, P_CABINET = 32, P_SCREEN = 33, P_GLOW = 34, P_LEAF = 35, P_POT = 36, P_HOT = 37, P_COLD = 38, P_RUG = 39, P_RUG2 = 40,
-            P_BRASS = 41, P_TANK = 42, P_TRIM = 43, P_SHADOW = 44, P_SWING = 45, P_BOOK = 46, P_LEAF2 = 47, P_PANEL = 48;
-        public const int MATERIALS = 49;
+            P_BRASS = 41, P_TANK = 42, P_TRIM = 43, P_SHADOW = 44, P_SWING = 45, P_BOOK = 46, P_LEAF2 = 47, P_PANEL = 48,
+            P_BRICK = 49, P_COPPER = 50, P_FELT = 51, P_LEATHER = 52, P_GREY = 53, P_PAINT = 54, P_DENIM = 55, P_MIRROR = 56;
+        public const int MATERIALS = 57; // the palette in the world has room for 64
 
         // a shape
-        public const int S_KIND = 0, S_TYPE = 1, S_W = 2, S_D = 3, S_H = 4, S_EXTRA = 5, SHAPE = 6;
+        public const int S_KIND = 0, S_TYPE = 1, S_W = 2, S_D = 3, S_H = 4, S_EXTRA = 5, SHAPE = 6; // extra: the look of furniture; swing + 4 * look for doors and windows; the steps of a stair
         public const int MAX_PARTS = 160;
 
         /// Colour of a material as 0xRRGGBB.
@@ -78,6 +79,14 @@ namespace HouseBuilder
                 case P_BOOK: return 0x8E3B46;
                 case P_LEAF2: return 0x6DB65A;
                 case P_PANEL: return 0xDDD6C6;
+                case P_BRICK: return 0xA9583F;
+                case P_COPPER: return 0xC27A4A;
+                case P_FELT: return 0x2F7D54;
+                case P_LEATHER: return 0x8B5A3A;
+                case P_GREY: return 0xA3A7AB;
+                case P_PAINT: return 0x3C6FA5;
+                case P_DENIM: return 0x35506F;
+                case P_MIRROR: return 0xC3D5DC;
                 default: return 0xFF00FF;
             }
         }
@@ -92,7 +101,8 @@ namespace HouseBuilder
         public static bool HasServices(int type)
         {
             return type == HBSchema.FU_STOVE || type == HBSchema.FU_FRIDGE || type == HBSchema.FU_SINK || type == HBSchema.FU_TOILET || type == HBSchema.FU_SHOWER || type == HBSchema.FU_BATH
-                || type == HBSchema.FU_WATER_HEATER || type == HBSchema.FU_WASHER || type == HBSchema.FU_DRYER || type == HBSchema.FU_DISHWASHER;
+                || type == HBSchema.FU_WATER_HEATER || type == HBSchema.FU_WASHER || type == HBSchema.FU_DRYER || type == HBSchema.FU_DISHWASHER
+                || type == HBSchema.FU_RANGE_HOOD || type == HBSchema.FU_FURNACE || type == HBSchema.FU_HEAT_PUMP;
         }
 
         // ---------------------------------------------------------------- records
@@ -105,6 +115,7 @@ namespace HouseBuilder
             if (kind == HBSchema.K_FURNITURE)
             {
                 s[S_TYPE] = t[o + HBSchema.U_TYPE]; s[S_W] = t[o + HBSchema.U_W]; s[S_D] = t[o + HBSchema.U_D]; s[S_H] = t[o + HBSchema.U_H];
+                s[S_EXTRA] = StyleOf(t, o);
                 return true;
             }
             if (kind == HBSchema.K_OPENING)
@@ -112,7 +123,7 @@ namespace HouseBuilder
                 int w = HBStore.Find(t, t[o + HBSchema.O_WALL]);
                 if (w < 0) return false;
                 s[S_TYPE] = t[o + HBSchema.O_TYPE]; s[S_W] = t[o + HBSchema.O_WIDTH]; s[S_D] = t[w + HBSchema.W_THICK]; s[S_H] = t[o + HBSchema.O_HEIGHT];
-                if (s[S_TYPE] < HBSchema.OP_WINDOW) s[S_EXTRA] = Swing(t, o, w);
+                s[S_EXTRA] = Swing(t, o, w) + 4 * StyleOf(t, o);
                 return true;
             }
             if (kind == HBSchema.K_STAIR)
@@ -132,10 +143,30 @@ namespace HouseBuilder
             return false;
         }
 
-        /// Hinge end (bit 0) and the side a door opens to (bit 1: the right of the wall's direction).
-        /// An outside door whose layout does not say opens inwards.
-        static int Swing(int[] t, int o, int w)
+        /// The look a piece of furniture or an opening is drawn with: one out of a newer code becomes the usual one.
+        public static int StyleOf(int[] t, int o)
         {
+            bool piece = t[o + HBSchema.KIND] == HBSchema.K_FURNITURE;
+            int style = t[o + HBSchema.U_STYLE], type = piece ? t[o + HBSchema.U_TYPE] : t[o + HBSchema.O_TYPE]; // O_STYLE is the same field
+            return style == 0 ? 0 : HBCatalog.Clamped(style, piece ? HBCatalog.Styles(type) : HBCatalog.OpeningStyles(type));
+        }
+
+        /// Height of the underside of a piece of furniture above its floor.
+        public static int MountAt(int[] t, int o)
+        {
+            if (!HBCatalog.Hangs(t[o + HBSchema.U_TYPE], t[o + HBSchema.U_STYLE])) return 0;
+            int lv = HBStore.Find(t, t[o + HBSchema.LEVEL]);
+            return HBCatalog.MountOf(t[o + HBSchema.U_TYPE], StyleOf(t, o), t[o + HBSchema.U_H], lv < 0 ? 2440 : t[lv + HBSchema.LV_HEIGHT]);
+        }
+
+        /// Hinge end (bit 0) and the side a door opens to (bit 1: the right of the wall's direction).
+        /// An outside door whose layout does not say opens inwards. For a window that stands out of the wall or opens,
+        /// bit 1 says that outdoors is on the left.
+        public static int Swing(int[] t, int o, int w)
+        {
+            int type = t[o + HBSchema.O_TYPE], look = t[o + HBSchema.O_STYLE];
+            if (type == HBSchema.OP_PASSAGE) return 0;
+            if (type == HBSchema.OP_WINDOW) return (look == HBCatalog.W_CASEMENT || look == HBCatalog.W_AWNING || look == HBCatalog.W_BAY) && Outside(t, w) < 0 ? 2 : 0;
             int e = t[o + HBSchema.O_HINGE] & 3;
             if (t[w + HBSchema.W_ROLE] != HBSchema.ROLE_EXTERIOR || e > 1) return e;
             return Outside(t, w) < 0 ? e + 2 : e;
@@ -173,6 +204,7 @@ namespace HouseBuilder
             if (kind == HBSchema.K_FURNITURE)
             {
                 p[3] = HBStore.Cos(t[o + HBSchema.U_ROT]); p[4] = HBStore.Sin(t[o + HBSchema.U_ROT]);
+                p[2] = z + MountAt(t, o);
             }
             else if (kind == HBSchema.K_STAIR)
             {
@@ -294,10 +326,10 @@ namespace HouseBuilder
         public static int Parts(int[] s, int[] b)
         {
             int kind = s[S_KIND];
-            if (kind == HBSchema.K_OPENING) return s[S_TYPE] == HBSchema.OP_WINDOW ? Window(s, b) : Door(s, b);
+            if (kind == HBSchema.K_OPENING) return HBOpenings.Parts(s, b);
             if (kind == HBSchema.K_STAIR) return Stair(s, b);
             if (kind == HBSchema.K_ELECTRICAL) return Device(s, b);
-            return HBFurniture.Parts(s[S_TYPE], s[S_W], s[S_D], s[S_H], b);
+            return HBFurniture.Parts(s[S_TYPE], s[S_EXTRA], s[S_W], s[S_D], s[S_H], b);
         }
 
         // ---------------------------------------------------------------- building blocks
@@ -314,6 +346,13 @@ namespace HouseBuilder
             return n + 1;
         }
 
+        /// A block and its mirror image on the other side of the middle line (y = 0).
+        public static int Twin(int[] b, int n, int shape, int mat, int x0, int y0, int z0, int x1, int y1, int z1)
+        {
+            n = Box(b, n, shape, mat, x0, y0, z0, x1, y1, z1);
+            return Box(b, n, shape, mat, x0, -y1, z0, x1, -y0, z1);
+        }
+
         public static int Rod(int[] b, int n, int mat, int x0, int y0, int z0, int x1, int y1, int z1, int thick)
         {
             int p = n * HBGeom.BSTRIDE;
@@ -325,7 +364,7 @@ namespace HouseBuilder
         }
 
         // Upright board between two plan points, for things that stand at an angle.
-        static int Slab(int[] b, int n, int mat, double x0, double y0, int z0, double x1, double y1, int z1, int width)
+        public static int Slab(int[] b, int n, int mat, double x0, double y0, int z0, double x1, double y1, int z1, int width)
         {
             int p = n * HBGeom.BSTRIDE;
             if (p + HBGeom.BSTRIDE > b.Length) return n;
@@ -336,7 +375,7 @@ namespace HouseBuilder
             return n + 1;
         }
 
-        // ---------------------------------------------------------------- devices, doors, windows, stairs
+        // ---------------------------------------------------------------- devices, stairs
 
         static int Device(int[] s, int[] b)
         {
@@ -380,76 +419,6 @@ namespace HouseBuilder
             n = Box(b, n, HBGeom.BAR, P_SWING, D - 4, -W + 95, h * 83 / 100, D + 4, W - 95, h * 91 / 100);
             n = Box(b, n, HBGeom.BAR, P_BLACK, D - 4, -12, h * 84 / 100, D + 6, 12, h * 90 / 100);
             return Rod(b, n, P_BLACK, D + 10, W - 55, h * 44 / 100, D + 10, W - 55, h * 56 / 100, 22);
-        }
-
-        // Frame, leaf standing open, handle on both sides, and the line the leaf draws on the floor.
-        static int Door(int[] s, int[] b)
-        {
-            const int CASE = 60, LAP = 14, LEAF = 42;
-            int type = s[S_TYPE], W = s[S_W] / 2, T = s[S_D] / 2, h = s[S_H], n = 0;
-            n = Box(b, n, HBGeom.BAR, P_TRIM, -T - LAP, -W - CASE, 0, T + LAP, -W + 22, h + CASE);
-            n = Box(b, n, HBGeom.BAR, P_TRIM, -T - LAP, W - 22, 0, T + LAP, W + CASE, h + CASE);
-            n = Box(b, n, HBGeom.BAR, P_TRIM, -T - LAP + 1, -W, h - 22, T + LAP - 1, W, h + CASE);
-            if (type == HBSchema.OP_PASSAGE) return n;
-            if (type != HBSchema.OP_DOOR) n = Box(b, n, HBGeom.BAR, P_SHADOW, -T - LAP, -W + 22, 0, T + LAP, W - 22, 12); // threshold
-            int along = (s[S_EXTRA] & 1) == 0 ? 1 : -1, side = (s[S_EXTRA] & 2) == 0 ? -1 : 1; // -x is the left of the wall
-            double hx = side * (T + LAP - 20), hy = -along * (W - 28), len = s[S_W] - 60;
-            double dx = side * 0.984807753012208, dy = along * 0.17364817766693; // 80 degrees open
-            int mat = type == HBSchema.OP_DOOR ? HBGeom.M_DOOR : HBGeom.M_ENTRY, relief = type == HBSchema.OP_DOOR ? P_PANEL : P_BOOK, top = h - 28;
-            if (type == HBSchema.OP_BACKDOOR)
-            {
-                // glass above, panel below
-                n = Slab(b, n, mat, hx, hy, 14, hx + dx * len, hy + dy * len, h * 42 / 100, LEAF);
-                n = Slab(b, n, mat, hx, hy, top - 120, hx + dx * len, hy + dy * len, top, LEAF);
-                n = Slab(b, n, mat, hx, hy, h * 42 / 100, hx + dx * 110, hy + dy * 110, top - 120, LEAF);
-                n = Slab(b, n, mat, hx + dx * (len - 110), hy + dy * (len - 110), h * 42 / 100, hx + dx * len, hy + dy * len, top - 120, LEAF);
-                n = Slab(b, n, HBGeom.M_GLASS, hx + dx * 105, hy + dy * 105, h * 41 / 100, hx + dx * (len - 105), hy + dy * (len - 105), top - 115, 12);
-                n = Slab(b, n, relief, hx + dx * 120, hy + dy * 120, 150, hx + dx * (len - 120), hy + dy * (len - 120), h * 36 / 100, LEAF + 14);
-            }
-            else
-            {
-                n = Slab(b, n, mat, hx, hy, 14, hx + dx * len, hy + dy * len, top, LEAF);
-                n = Slab(b, n, relief, hx + dx * 120, hy + dy * 120, 150, hx + dx * (len - 120), hy + dy * (len - 120), h * 41 / 100, LEAF + 14);
-                n = Slab(b, n, relief, hx + dx * 120, hy + dy * 120, h * 54 / 100, hx + dx * (len - 120), hy + dy * (len - 120), type == HBSchema.OP_ENTRY ? h * 72 / 100 : top - 150, LEAF + 14);
-                if (type == HBSchema.OP_ENTRY) n = Slab(b, n, P_WATER, hx + dx * 120, hy + dy * 120, h * 76 / 100, hx + dx * (len - 120), hy + dy * (len - 120), top - 130, LEAF + 10);
-            }
-            // handle: a spindle through the leaf and a lever on each side pointing at the hinge
-            double kx = hx + dx * (len - 60), ky = hy + dy * (len - 60), qx = -dy * 60, qy = dx * 60;
-            int hz = 1000 < h - 200 ? 1000 : h / 2;
-            n = Rod(b, n, P_BRASS, HBGrid.Round(kx - qx), HBGrid.Round(ky - qy), hz, HBGrid.Round(kx + qx), HBGrid.Round(ky + qy), hz, 34);
-            n = Rod(b, n, P_BRASS, HBGrid.Round(kx - qx), HBGrid.Round(ky - qy), hz, HBGrid.Round(kx - qx - dx * 120), HBGrid.Round(ky - qy - dy * 120), hz, 26);
-            n = Rod(b, n, P_BRASS, HBGrid.Round(kx + qx), HBGrid.Round(ky + qy), hz, HBGrid.Round(kx + qx - dx * 120), HBGrid.Round(ky + qy - dy * 120), hz, 26);
-            // the swing, from shut to open, in short straight pieces
-            double ax = hx, ay = hy + along * len;
-            for (int i = 1; i <= 5; i++)
-            {
-                double ex = hx + side * HBStore.Sin(i * 15) * len, ey = hy + along * HBStore.Cos(i * 15) * len;
-                n = Slab(b, n, P_SWING, ax, ay, 0, ex, ey, 6, 22);
-                ax = ex; ay = ey;
-            }
-            return n;
-        }
-
-        static int Window(int[] s, int[] b)
-        {
-            const int CASE = 60, LAP = 14, SASH = 50;
-            int W = s[S_W] / 2, T = s[S_D] / 2, h = s[S_H], n = 0;
-            n = Box(b, n, HBGeom.BAR, P_TRIM, -T - LAP, -W - CASE, 0, T + LAP, -W + 18, h + CASE);
-            n = Box(b, n, HBGeom.BAR, P_TRIM, -T - LAP, W - 18, 0, T + LAP, W + CASE, h + CASE);
-            n = Box(b, n, HBGeom.BAR, P_TRIM, -T - LAP + 1, -W, h - 18, T + LAP - 1, W, h + CASE);
-            n = Box(b, n, HBGeom.BAR, P_TRIM, -T - LAP - 45, -W - CASE - 30, -40, T + LAP + 45, W + CASE + 30, 12); // sill board
-            n = Box(b, n, HBGeom.BAR, P_PANEL, -28, -W + 18, 10, 28, -W + 18 + SASH, h - 18);
-            n = Box(b, n, HBGeom.BAR, P_PANEL, -28, W - 18 - SASH, 10, 28, W - 18, h - 18);
-            n = Box(b, n, HBGeom.BAR, P_PANEL, -27, -W + 18, 10, 27, W - 18, 10 + SASH);
-            n = Box(b, n, HBGeom.BAR, P_PANEL, -27, -W + 18, h - 18 - SASH, 27, W - 18, h - 18);
-            int across = HBGrid.Round(s[S_W] / 600.0);
-            for (int i = 1; i < across; i++)
-            {
-                int y = -W + s[S_W] * i / across;
-                n = Box(b, n, HBGeom.BAR, P_PANEL, -25, y - 18, 15, 25, y + 18, h - 25);
-            }
-            if (h > 850) n = Box(b, n, HBGeom.BAR, P_PANEL, -24, -W + 20, h / 2 - 16, 24, W - 20, h / 2 + 16);
-            return Box(b, n, HBGeom.BAR, HBGeom.M_GLASS, -8, -W + 20, 15, 8, W - 20, h - 20);
         }
 
         // White risers, wooden treads, a banister on each side.

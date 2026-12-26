@@ -31,7 +31,13 @@ export const HBAdvice = {
   STOVE_WATER: 26,
   STOVE_FRIDGE: 27,
   BATH_ABOVE: 28,
-  RULES: 29,
+  LEAKS_AWAY: 29,
+  PASSED_BY: 30,
+  BEHIND_BATH: 31,
+  UPSTAIRS_STARVED: 32,
+  ROOM_STALE: 33,
+  NO_WAY_IN: 34,
+  RULES: 35,
   FSTRIDE: 8,
   F_RULE: 0,
   F_SEV: 1,
@@ -97,6 +103,22 @@ export const HBAdvice = {
   },
   NewFound() {
     return new Int32Array(320);
+  },
+  Ready(job) {
+    return (job[1] > 2);
+  },
+  Openings(job) {
+    return job[5];
+  },
+  Things(job) {
+    return job[6];
+  },
+  Uses(job, room) {
+    return job[(3944 + room | 0)];
+  },
+  InLine(job, entry, o, tmp) {
+    let side = HBAdvice.Indoors(job, entry);
+    return ((side !== 0) && HBAdvice.Ahead(job, entry, o, side, true, tmp));
   },
   Count(job) {
     return job[3];
@@ -790,6 +812,48 @@ export const HBAdvice = {
     job[2] = o;
     if ((o >= end)) HBAdvice.Next(job, 0);
   },
+  BIG: 4,
+  Net(g, q, job, found) {
+    let level = job[0], li = HBTopo.LevelIndex(g, level), edges = g[3], nodes = g[2], stair = (-1), passed = 0, cut = 0;
+    if (((li < 0) || (q[0] === 0))) return;
+    for (let e = 0; (e < edges); e++) {
+      let kind = HBTopo.Edge(g, e, 0);
+      let v = HBTopo.Flow(q, e);
+      if (((((kind === 4) && (HBTopo.Edge(g, e, 11) === level)) && (v >= 0.2)) && (((HBTopo.Edge(g, e, 10) & 1)) === 0))) HBAdvice.ByEdge(g, q, job, found, 29, 2, e, HBTopo.Edge(g, e, 2));
+      if (((((kind === 3) && (v > 0)) && (HBTopo.Node(g, HBTopo.Edge(g, e, 3), 0) === level)) && (((stair < 0) || (v > HBTopo.Flow(q, stair)))))) stair = e;
+    }
+    let starved = ((((stair >= 0) && (li > 0)) && (q[(24 + li | 0)] > 4)) && (q[(16 + li | 0)] < (0.4 * q[((16 + li | 0) - 1 | 0)])));
+    if (starved) HBAdvice.ByEdge(g, q, job, found, 32, 2, stair, HBTopo.Edge(g, stair, 3));
+    let any = false;
+    for (let n = 1; (n <= nodes); n++) {
+      if ((HBTopo.Node(g, n, 0) !== level)) continue;
+      let area = HBTopo.Value(q, n, 0), s = HBTopo.Value(q, n, 3);
+      let role = HBTopo.Node(g, n, 2), via = HBTopo.Node(g, n, 6), flags = HBTopo.Node(g, n, 3);
+      if ((role === 0)) {
+        if (((area >= 1) && (((cut === 0) || (area > HBTopo.Value(q, cut, 0)))))) cut = n;
+        continue;
+      }
+      any = true;
+      if (((((g[6] === 1) && (((HBTopo.Node(g, n, 5) & 1)) !== 0)) && (HBTopo.Value(q, n, 8) >= 4)) && (via >= 0))) HBAdvice.ByEdge(g, q, job, found, 31, 2, via, n);
+      if (((area < 4) || starved)) continue;
+      if ((role === 2)) {
+        if ((((HBTopo.Node(g, n, 5) & 1)) === 0)) HBAdvice.ByEdge(g, q, job, found, 33, 1, via, n);
+        continue;
+      }
+      if ((((((q[2] < 0.3) || (s >= 0.5)) || (((flags & 4)) !== 0)) || (via < 0)) || (HBTopo.Edge(g, via, 0) !== 2))) continue;
+      let from = ((HBTopo.Edge(g, via, 2) === n) ? HBTopo.Edge(g, via, 3) : HBTopo.Edge(g, via, 2));
+      if (((((HBTopo.Node(g, from, 3) & 4)) !== 0) && (((passed === 0) || (area > HBTopo.Value(q, passed, 0)))))) passed = n;
+    }
+    if ((passed > 0)) HBAdvice.ByEdge(g, q, job, found, 30, 1, HBTopo.Node(g, passed, 6), passed);
+    if (((cut > 0) && any)) {
+      let x = HBTopo.Value(q, cut, 1), y = HBTopo.Value(q, cut, 2);
+      HBAdvice.Add(job, found, 34, 2, 0, 0, x, y, x, y);
+    }
+  },
+  ByEdge(g, q, job, found, rule, sev, e, room) {
+    let top = ((HBTopo.Edge(g, e, 0) === 3) && (HBTopo.Edge(g, e, 3) === room));
+    HBAdvice.Add(job, found, rule, sev, HBTopo.Edge(g, e, 1), 0, HBTopo.Edge(g, e, (top ? 12 : 5)), HBTopo.Edge(g, e, (top ? 13 : 6)), HBTopo.Value(q, room, 1), HBTopo.Value(q, room, 2));
+  },
   IsRun(rule) {
     return ((((rule === 0) || (rule === 1)) || (rule === 2)) || (rule === 7));
   },
@@ -859,6 +923,18 @@ export const HBAdvice = {
         return "Stove and fridge too close";
       case 28:
         return "Bathroom above door, stove or bed";
+      case 29:
+        return "Much qi leaves by another door";
+      case 30:
+        return "Qi passes this room by";
+      case 31:
+        return "A bathroom is the way through";
+      case 32:
+        return "Little qi gets upstairs";
+      case 33:
+        return "Qi hardly gets this far";
+      case 34:
+        return "A room with no way in";
       default:
         return "";
     }
@@ -923,6 +999,18 @@ export const HBAdvice = {
         return "The fridge counts as cold and water, and clashes with fire.";
       case 28:
         return "Water drains down onto the entrance, the fire or the sleeper.";
+      case 29:
+        return "Qi should go round the rooms before it leaves; here a large share is out again early.";
+      case 30:
+        return "It runs straight on to the way out, and little turns aside into this room.";
+      case 31:
+        return "Drains carry qi off, and here it must cross them to reach the rooms behind.";
+      case 32:
+        return "The stairs carry qi to the floor above. Little arrives, so the rooms there go stale.";
+      case 33:
+        return "Qi that does not move goes stale, and this room lies at the far end of a single way.";
+      case 34:
+        return "Qi comes in the way people do. No door, no qi.";
       default:
         return "";
     }
@@ -987,6 +1075,18 @@ export const HBAdvice = {
         return "Put a cupboard between them.";
       case 28:
         return "Swap it with another room upstairs.";
+      case 29:
+        return "Move that door further from the front.";
+      case 30:
+        return "Break the straight line to the way out.";
+      case 31:
+        return "Give the rooms behind another way in.";
+      case 32:
+        return "Widen the stairs, or open the way there.";
+      case 33:
+        return "Add a door, or clear and widen the way.";
+      case 34:
+        return "Give the room a door.";
       default:
         return "";
     }
@@ -1051,8 +1151,3583 @@ export const HBAdvice = {
         return "Some; others do not count a fridge as water.";
       case 28:
         return "Popular practice.";
+      case 29:
+        return "Close to the back door rule; the measure is ours.";
+      case 30:
+        return "Follows from the back door rule; the measure is ours.";
+      case 31:
+        return "Drains: popular practice. Applied to a way through: ours.";
+      case 32:
+        return "Popular practice for the stairs; the measure is ours.";
+      case 33:
+        return "Stale qi: most schools. The measure is ours.";
+      case 34:
+        return "Follows from the idea of a front door; the check is ours.";
       default:
         return "";
+    }
+  },
+};
+
+export const HBCatalog = {
+  G_BEDROOM: 0,
+  G_BATHROOM: 1,
+  G_KITCHEN: 2,
+  G_LIVING: 3,
+  G_DINING: 4,
+  G_STUDY: 5,
+  G_UTILITY: 6,
+  G_OTHER: 7,
+  N_COLD: 1,
+  N_HOT: 2,
+  N_DRAIN: 4,
+  N_VENT: 8,
+  N_120: 16,
+  N_240: 32,
+  N_GAS: 64,
+  N_EXHAUST: 128,
+  Groups() {
+    return 8;
+  },
+  GroupName(group) {
+    return HBCatalog.Item("Bedroom,Bathroom,Kitchen,Living,Dining,Study,Utility \u0026 HVAC,Other", group);
+  },
+  Group(type) {
+    switch (type) {
+      case 0:
+      case 25:
+      case 26:
+      case 16:
+      case 11:
+      case 27:
+        return 0;
+      case 7:
+      case 8:
+      case 9:
+      case 10:
+      case 41:
+        return 1;
+      case 2:
+      case 5:
+      case 6:
+      case 15:
+      case 32:
+      case 33:
+      case 34:
+      case 35:
+        return 2;
+      case 3:
+      case 29:
+      case 18:
+      case 28:
+      case 20:
+      case 21:
+      case 22:
+      case 23:
+      case 24:
+      case 39:
+      case 42:
+        return 3;
+      case 4:
+      case 19:
+      case 30:
+        return 4;
+      case 1:
+      case 43:
+      case 17:
+        return 5;
+      case 12:
+      case 13:
+      case 14:
+      case 36:
+      case 37:
+      case 38:
+      case 40:
+        return 6;
+      default:
+        return 7;
+    }
+  },
+  InGroup(type, group) {
+    return ((((HBCatalog.Group(type) === group) || (((type === 7) && (group === 2)))) || (((type === 31) && (group === 4)))) || (((type === 41) && (group === 0))));
+  },
+  Name(type) {
+    return HBCatalog.Item("Bed,Desk,Stove,Sofa,Table,Counter,Fridge,Sink,Toilet,Shower,Bath,Wardrobe,Water heater,Washer,Dryer,Dishwasher,Nightstand,Bookshelf,Armchair,Chair,Coffee table,TV,Lamp,Plant,Rug,Bunk bed,Crib,Dresser,Ottoman,Sectional,Bar stool,Bench,Island,Upper cabinet,Microwave,Range hood,Furnace,Heat pump \u0026 AC,Radiator,Fireplace,Ceiling fan,Mirror,Piano,Office chair,Console table,Coat rack,Car,Workbench,Fitness,Games table", type);
+  },
+  Styles(type) {
+    switch (type) {
+      case 7:
+        return 7;
+      case 0:
+        return 6;
+      case 2:
+      case 4:
+      case 6:
+      case 9:
+      case 10:
+      case 18:
+        return 5;
+      case 25:
+      case 26:
+      case 21:
+      case 34:
+      case 40:
+      case 43:
+      case 44:
+      case 47:
+      case 49:
+        return 2;
+      case 15:
+      case 13:
+      case 14:
+      case 16:
+      case 19:
+      case 24:
+      case 28:
+      case 30:
+      case 31:
+      case 32:
+      case 33:
+      case 35:
+      case 36:
+      case 37:
+      case 39:
+      case 42:
+      case 45:
+        return 3;
+      case 1:
+      case 3:
+      case 5:
+      case 8:
+      case 11:
+      case 12:
+      case 17:
+      case 20:
+      case 22:
+      case 23:
+      case 27:
+      case 29:
+      case 38:
+      case 41:
+      case 46:
+      case 48:
+        return 4;
+      default:
+        return 1;
+    }
+  },
+  StyleNames(type) {
+    switch (type) {
+      case 0:
+        return "Wood headboard,Upholstered,Four-poster,Storage drawers,Daybed,Metal frame";
+      case 1:
+        return "Computer desk,Writing desk,L-shaped,Standing desk";
+      case 2:
+        return "Electric coil,Gas,Induction,Double oven,Pro range";
+      case 3:
+        return "Classic,Modern low,Chesterfield,Futon sleeper";
+      case 4:
+        return "Rectangular,Round,Oval,Farmhouse with benches,Glass top";
+      case 5:
+        return "Doors and drawers,Drawer stack,Handleless,Open shelves";
+      case 6:
+        return "French door,Side by side,Top freezer,Bottom freezer,Wine cooler";
+      case 7:
+        return "Single bowl,Double bowl,Farmhouse,Vanity,Double vanity,Pedestal,Utility tub";
+      case 8:
+        return "Two-piece,One-piece,Wall-hung,Bidet";
+      case 9:
+        return "Glass box,Walk-in,Neo-angle,Curtain,Tiled with bench";
+      case 10:
+        return "Alcove,Freestanding,Clawfoot,Corner,Tub and shower";
+      case 11:
+        return "Hinged doors,Sliding mirror doors,Open rail,Armoire";
+      case 12:
+        return "Gas tank,Electric tank,Tankless,Heat pump tank";
+      case 13:
+        return "Front load,Top load,Stacked with dryer";
+      case 14:
+        return "Front load,Classic,Ventless";
+      case 15:
+        return "Stainless,Panel front,Two drawers";
+      case 16:
+        return "Two drawers,Open shelf,Round";
+      case 17:
+        return "Bookcase,Ladder,Cubes,Glass doors";
+      case 18:
+        return "Classic,Wingback,Recliner,Wood frame,Tub chair";
+      case 19:
+        return "Upholstered,Ladder back,Shell";
+      case 20:
+        return "Rectangular,Round,Nesting,Glass top";
+      case 21:
+        return "On a console,Wall-mounted";
+      case 22:
+        return "Floor lamp,Arc,Tripod,Uplighter";
+      case 23:
+        return "Leafy tree,Snake plant,Palm,Cactus";
+      case 24:
+        return "Medallion,Round,Striped";
+      case 25:
+        return "Bunk bed,Loft with desk";
+      case 26:
+        return "Crib,Toddler bed";
+      case 27:
+        return "Six drawers,Tall chest,With mirror,Changing table";
+      case 28:
+        return "Tufted,Round pouf,Footstool";
+      case 29:
+        return "Chaise on the right,Chaise on the left,Corner sofa,U-shape";
+      case 30:
+        return "Round seat,With back,Saddle seat";
+      case 31:
+        return "Wood,Upholstered,Shoe storage";
+      case 32:
+        return "Plain,With sink,With cooktop";
+      case 33:
+        return "Doors,Glass doors,Open shelves";
+      case 34:
+        return "Countertop,Over the range";
+      case 35:
+        return "Chimney,Under cabinet,Wood cover";
+      case 36:
+        return "Gas furnace,Air handler,Boiler";
+      case 37:
+        return "Outdoor unit,Round-fan condenser,Indoor wall unit";
+      case 38:
+        return "Cast iron,Flat panel,Baseboard,Towel warmer";
+      case 39:
+        return "Brick with mantel,Modern linear,Wood stove";
+      case 40:
+        return "Five blades with light,Three blades";
+      case 41:
+        return "Full length,Round,Vanity with lights,Leaning arch";
+      case 42:
+        return "Upright,Grand,Digital";
+      case 43:
+        return "Task chair,Executive";
+      case 44:
+        return "Wood with drawers,Metal and glass";
+      case 45:
+        return "Hall tree,Standing pole,Wall hooks";
+      case 46:
+        return "Sedan,SUV,Pickup,Hatchback";
+      case 47:
+        return "Bench with pegboard,Rolling tool chest";
+      case 48:
+        return "Treadmill,Exercise bike,Rowing machine,Weight bench";
+      case 49:
+        return "Pool table,Ping-pong table";
+      default:
+        return "Standard";
+    }
+  },
+  StyleName(type, style) {
+    return HBCatalog.Item(HBCatalog.StyleNames(type), HBCatalog.Clamped(style, HBCatalog.Styles(type)));
+  },
+  Clamped(style, count) {
+    return (((style < 0) || (style >= count)) ? 0 : style);
+  },
+  Sizes(type) {
+    switch (type) {
+      case 0:
+        return "Queen with frame 1600 2050 600;Twin 965 1905 600;Twin XL 965 2030 600;Full 1372 1905 600;Queen 1524 2032 600;King 1930 2032 600;Cal king 1829 2134 600;*4Daybed 2030 1020 560";
+      case 1:
+        return "Standard 1400 700 750;Small 1000 550 750;Large 1800 800 750;*2L-shaped 1650 1500 750;*3Standing 1400 700 1050";
+      case 2:
+        return "30 in 762 650 914;24 in 610 650 914;*436 in 914 700 914;*448 in 1219 700 914";
+      case 3:
+        return "Three seats 2100 900 800;Loveseat 1500 900 800;Large 2400 950 800;*1Low 2300 980 700;*2Chesterfield 2200 950 760;*3Futon 2000 950 820";
+      case 4:
+        return "Seats 6 1800 900 750;Seats 4 1200 800 750;Seats 8 2400 1000 750;Seats 10 3000 1100 750;*1Round 4 1200 1200 750;*1Round 6 1500 1500 750;*1Bistro 700 700 750;*2Oval 6 1900 1100 750;*3Farmhouse 2100 950 760";
+      case 5:
+        return "6 ft run 1800 610 914;12 in 305 610 914;18 in 457 610 914;24 in 610 610 914;30 in 762 610 914;36 in 914 610 914;8 ft run 2440 610 914;Tall pantry 610 610 2130;Sideboard 1600 450 850";
+      case 6:
+        return "36 in 910 750 1780;33 in 838 750 1730;30 in 762 750 1680;24 in 610 650 1700;Under counter 610 610 864;*4Wine cooler 610 610 864";
+      case 7:
+        return "30 in base 760 560 860;*133 in base 838 610 914;*236 in base 914 610 914;*3Vanity 24 in 610 480 860;*3Vanity 36 in 914 530 860;*4Vanity 60 in 1524 530 860;*5Pedestal 560 460 850;*6Tub 24 in 610 610 860;Powder room 457 400 860";
+      case 8:
+        return "Standard 500 710 780;Compact 430 640 760;*2Wall-hung 380 560 800;*3Bidet 370 580 420";
+      case 9:
+        return "36 in 910 910 2000;32 in 813 813 2000;48 x 36 in 1220 910 2000;*160 x 36 in 1524 914 2000;*238 in corner 965 965 2000;*472 x 42 in 1830 1067 2100";
+      case 10:
+        return "60 x 30 in 760 1520 560;54 x 30 in 760 1372 530;72 x 36 in 914 1829 560;*1Freestanding 800 1700 580;*2Clawfoot 760 1680 620;*3Corner 60 in 1524 1524 560";
+      case 11:
+        return "Double 1500 600 2100;Single 900 600 2100;Wide 2400 600 2300;*3Armoire 1200 600 1950";
+      case 12:
+        return "50 gal 560 560 1520;40 gal 510 510 1470;75 gal 660 660 1520;Low 40 gal 610 610 1220;*2Tankless 470 260 680;*3Heat pump 50 gal 560 560 1650";
+      case 13:
+        return "27 in 690 700 990;24 in compact 600 610 850;*1Top load 690 690 940;*2Stacked 690 760 1960";
+      case 14:
+        return "27 in 690 700 990;24 in compact 600 610 850";
+      case 15:
+        return "24 in 610 610 914;18 in 457 610 914";
+      case 16:
+        return "Standard 500 420 1000;Wide 700 450 1000;*2Round 450 450 1000";
+      case 17:
+        return "Medium 900 320 1900;Narrow 450 320 1900;Wide 1800 350 2100;Low 1200 320 900;*2Cubes 1470 390 1470;*1Ladder 700 420 1850";
+      case 18:
+        return "Standard 850 850 850;Small 700 750 800;*1Wingback 780 850 1100;*2Recliner 950 1000 1050;*3Wood frame 720 800 800";
+      case 19:
+        return "Standard 480 520 900";
+      case 20:
+        return "Standard 1100 600 420;Large 1300 700 420;Side table 500 500 550;*1Round 900 900 400";
+      case 21:
+        return "65 in 1500 420 1200;55 in 1300 400 1100;75 in 1900 450 1350;*165 in, no console 1460 60 840;*155 in, no console 1240 60 710;*185 in, no console 1900 60 1090";
+      case 22:
+        return "Standard 400 400 1600;*1Arc 450 1300 2000;*2Tripod 550 550 1550";
+      case 23:
+        return "Large 500 500 1300;Small 300 300 600;Tall 800 800 2000";
+      case 24:
+        return "Medium 2000 1400 12;5 x 8 ft 2440 1524 12;6 x 9 ft 2743 1829 12;8 x 10 ft 3048 2438 12;9 x 12 ft 3658 2743 12;*1Round 6 ft 1829 1829 12;*2Runner 2440 700 12";
+      case 25:
+        return "Twin over twin 1040 2000 1700;Full over full 1450 2000 1750;*1Loft 1040 2000 1900";
+      case 26:
+        return "Standard 760 1360 1000;*1Toddler bed 760 1400 650";
+      case 27:
+        return "Six drawers 1500 500 850;*1Tall chest 900 480 1300;Small 900 480 850;*3Changing table 1000 520 950";
+      case 28:
+        return "Standard 700 500 430;Bench size 1200 550 430;*1Pouf 550 550 420";
+      case 29:
+        return "Standard 2600 1700 820;Small 2200 1550 820;*2Corner 2600 2600 820;*3U-shape 3400 1800 820";
+      case 30:
+        return "Counter height 420 420 650;Bar height 420 420 750;*1With back 450 480 1000";
+      case 31:
+        return "Standard 1200 400 460;Short 900 380 460;Long 1600 400 460";
+      case 32:
+        return "6 ft 1800 950 914;4 ft 1200 700 914;8 ft 2440 1070 914;10 ft 3050 1220 914";
+      case 33:
+        return "6 ft run 1800 330 760;12 in 305 330 760;18 in 457 330 760;24 in 610 330 760;30 in 762 330 760;36 in 914 330 760;Tall 36 in 914 330 1067;Over the fridge 914 610 400";
+      case 34:
+        return "Standard 600 400 350;Small 480 350 280;*1Over the range 762 400 420";
+      case 35:
+        return "30 in 762 500 600;36 in 914 550 700;48 in 1219 600 700;*1Under cabinet 762 500 200";
+      case 36:
+        return "Standard 560 760 1400;*1Air handler 560 560 1500;*2Boiler 500 650 900";
+      case 37:
+        return "One fan 900 400 900;Two fans 950 400 1380;*1Condenser 36 in 890 890 900;*2Indoor head 900 230 300";
+      case 38:
+        return "Medium 1000 120 600;Small 600 120 600;Large 1600 120 600;*2Baseboard 6 ft 1830 75 200;*3Towel warmer 550 110 1100";
+      case 39:
+        return "Standard 1400 450 1200;*1Linear 1600 350 1100;*2Stove 700 600 800";
+      case 40:
+        return "52 in 1300 1300 350;44 in 1118 1118 350;60 in 1524 1524 350";
+      case 41:
+        return "Full length 700 40 1700;*1Round 28 in 711 40 711;*2Vanity 36 in 914 60 900;*2Vanity 60 in 1524 60 900;*3Leaning arch 800 300 1800";
+      case 42:
+        return "Upright 1500 620 1200;*1Baby grand 1500 1600 1000;*1Grand 1550 2100 1000;*2Digital 1380 420 820";
+      case 43:
+        return "Standard 650 650 1050;*1Executive 700 720 1180";
+      case 44:
+        return "Standard 1200 350 800;Long 1600 380 800;Small 800 300 780";
+      case 45:
+        return "Hall tree 900 300 1800;*1Pole 480 480 1800;*2Wall hooks 900 120 260";
+      case 46:
+        return "Sedan 1850 4600 1500;*1SUV 1980 4850 1780;*2Pickup 2030 5800 1920;*3Hatchback 1780 4100 1500";
+      case 47:
+        return "6 ft 1800 650 900;8 ft 2440 700 900;*1Tool chest 700 460 1000";
+      case 48:
+        return "Treadmill 850 1900 1400;*1Bike 550 1200 1300;*2Rower 600 2400 900;*3Weight bench 1300 1500 1150";
+      case 49:
+        return "8 ft 1420 2540 800;7 ft 1240 2240 800;9 ft 1550 2830 800;*1Ping-pong 1525 2740 760";
+      default:
+        return ((((("Standard " + HBCatalog.Digits(HBSchema.FurnitureSize(type, 0))) + " ") + HBCatalog.Digits(HBSchema.FurnitureSize(type, 1))) + " ") + HBCatalog.Digits(HBSchema.FurnitureSize(type, 2)));
+    }
+  },
+  Presets(type) {
+    let s = HBCatalog.Sizes(type);
+    let n = 1;
+    for (let i = 0; (i < s.length); i++) if ((s[i].charCodeAt(0) === 59)) n++;
+    return n;
+  },
+  PresetName(type, preset) {
+    let s = HBCatalog.Sizes(type), name = "";
+    let i = HBCatalog.StartOf(s, preset, 59), end = i;
+    if (((i < s.length) && (s[i].charCodeAt(0) === 42))) i = (i + 2 | 0);
+    while (((end < s.length) && (s[end].charCodeAt(0) !== 59))) end++;
+    for (let k = 0; (k < 3); k++) {
+      end--;
+      while (((end > i) && (s[end].charCodeAt(0) !== 32))) end--;
+    }
+    for (; (i < end); i++) name = (name + s[i]);
+    return name;
+  },
+  PresetSize(type, preset, which) {
+    let s = HBCatalog.Sizes(type);
+    let i = HBCatalog.StartOf(s, preset, 59), v = 0, k = 1;
+    while (((i < s.length) && (s[i].charCodeAt(0) !== 59))) i++;
+    for (let skip = (2 - which | 0); ; ) {
+      i--;
+      if ((i < 0)) return 0;
+      if ((s[i].charCodeAt(0) === 32)) {
+        if ((skip === 0)) return v;
+        skip--;
+        continue;
+      }
+      if ((skip === 0)) {
+        v = (v + Math.imul(((s[i].charCodeAt(0) - 48 | 0)), k) | 0);
+        k = Math.imul(k, 10);
+      }
+    }
+  },
+  PresetLook(type, preset) {
+    let s = HBCatalog.Sizes(type);
+    let i = HBCatalog.StartOf(s, preset, 59);
+    return ((((i + 1 | 0) < s.length) && (s[i].charCodeAt(0) === 42)) ? (s[(i + 1 | 0)].charCodeAt(0) - 48 | 0) : (-1));
+  },
+  PresetOf(type, style) {
+    let s = HBCatalog.Sizes(type);
+    let n = 0;
+    for (let i = 0; (i < s.length); i++) {
+      if ((s[i].charCodeAt(0) === 59)) n++;
+      else if (((s[i].charCodeAt(0) === 42) && ((s[(i + 1 | 0)].charCodeAt(0) - 48 | 0) === style))) return n;
+    }
+    return 0;
+  },
+  SizeOf(type, style, which) {
+    return ((style === 0) ? HBSchema.FurnitureSize(type, which) : HBCatalog.PresetSize(type, HBCatalog.PresetOf(type, style), which));
+  },
+  Hangs(type, style) {
+    return ((type >= 33) ? (type !== 46) : ((style !== 0) && (((type === 21) || (type === 12)))));
+  },
+  Mount(type, high, levelHeight) {
+    return HBCatalog.MountOf(type, 0, high, levelHeight);
+  },
+  MountOf(type, style, high, levelHeight) {
+    let z = 0;
+    switch (type) {
+      case 40:
+        z = levelHeight;
+        break;
+      case 33:
+        z = ((high <= 450) ? 1800 : 1372);
+        break;
+      case 35:
+        z = 1600;
+        break;
+      case 34:
+        z = ((style === 1) ? 1372 : 914);
+        break;
+      case 41:
+        z = ((style === 3) ? 0 : ((high > 1300) ? 150 : (1550 - (high / 2 | 0) | 0)));
+        break;
+      case 12:
+        z = ((style === 2) ? (1700 - (high / 2 | 0) | 0) : 0);
+        if (((z < 300) && (style === 2))) z = 300;
+        break;
+      case 37:
+        z = ((style === 2) ? 2100 : 0);
+        break;
+      case 21:
+        z = ((style === 1) ? (1250 - (high / 2 | 0) | 0) : 0);
+        break;
+      case 38:
+        z = ((style === 2) ? 0 : ((style === 3) ? 700 : 100));
+        break;
+      case 45:
+        z = ((style === 2) ? 1550 : 0);
+        break;
+      default:
+        return 0;
+    }
+    let most = (levelHeight - high | 0);
+    if ((z > most)) z = most;
+    return ((z < 0) ? 0 : z);
+  },
+  Clearance(type, side) {
+    let front = 0, beside = 0, behind = 0;
+    switch (type) {
+      case 0:
+        front = 760;
+        beside = 610;
+        break;
+      case 25:
+        front = 610;
+        beside = 760;
+        break;
+      case 26:
+        front = 610;
+        beside = 610;
+        break;
+      case 1:
+        behind = 1000;
+        break;
+      case 2:
+      case 5:
+      case 6:
+      case 32:
+        front = 1070;
+        break;
+      case 15:
+        front = 900;
+        break;
+      case 7:
+      case 9:
+      case 10:
+        front = 760;
+        break;
+      case 8:
+        front = 760;
+        beside = 130;
+        break;
+      case 3:
+      case 29:
+        front = 450;
+        break;
+      case 18:
+        front = 450;
+        break;
+      case 4:
+        front = 900;
+        beside = 900;
+        behind = 900;
+        break;
+      case 11:
+      case 27:
+        front = 900;
+        break;
+      case 17:
+      case 44:
+      case 45:
+        front = 760;
+        break;
+      case 12:
+      case 36:
+        front = 760;
+        break;
+      case 13:
+      case 14:
+        front = 900;
+        break;
+      case 37:
+        front = 600;
+        beside = 300;
+        break;
+      case 38:
+        front = 150;
+        break;
+      case 39:
+        front = 900;
+        beside = 150;
+        break;
+      case 21:
+        front = 1500;
+        break;
+      case 42:
+        front = 900;
+        break;
+      case 46:
+        front = 600;
+        beside = 800;
+        behind = 600;
+        break;
+      case 47:
+        front = 900;
+        break;
+      case 48:
+        beside = 500;
+        behind = 1800;
+        break;
+      case 49:
+        front = 1500;
+        beside = 1500;
+        behind = 1500;
+        break;
+      case 19:
+      case 43:
+      case 30:
+        behind = 450;
+        break;
+      case 41:
+        front = 760;
+        break;
+      default:
+        break;
+    }
+    return ((side === 0) ? front : ((side === 1) ? beside : behind));
+  },
+  Needs(type, style) {
+    switch (type) {
+      case 2:
+        return (((style === 1) || (style === 4)) ? 80 : 32);
+      case 6:
+        return (((style === 0) || (style === 1)) ? 17 : 16);
+      case 7:
+        return 15;
+      case 8:
+        return ((style === 3) ? 15 : 13);
+      case 9:
+      case 10:
+        return 15;
+      case 12:
+        return ((style === 0) ? 195 : ((style === 1) ? 35 : ((style === 2) ? 211 : 39)));
+      case 13:
+        return ((style === 2) ? 191 : 31);
+      case 14:
+        return ((style === 2) ? 36 : 160);
+      case 15:
+        return 22;
+      case 32:
+        return ((style === 1) ? 31 : ((style === 2) ? 48 : 16));
+      case 34:
+      case 21:
+      case 22:
+      case 1:
+      case 16:
+      case 40:
+      case 47:
+        return 16;
+      case 35:
+        return 144;
+      case 36:
+        return ((style === 0) ? 212 : ((style === 1) ? 36 : 209));
+      case 37:
+        return ((style === 2) ? 4 : 32);
+      case 38:
+        return ((style === 2) ? 32 : ((style === 3) ? 16 : 0));
+      case 39:
+        return ((style === 1) ? 208 : 128);
+      case 41:
+        return ((style === 2) ? 16 : 0);
+      case 42:
+        return ((style === 2) ? 16 : 0);
+      case 48:
+        return ((style === 0) ? 16 : 0);
+      default:
+        return 0;
+    }
+  },
+  OpeningStyles(type) {
+    return ((type === 0) ? 8 : ((type === 1) ? 4 : ((type === 2) ? 6 : ((type === 3) ? 7 : 3))));
+  },
+  D_PANEL: 0,
+  D_GLASS: 1,
+  D_DOUBLE: 2,
+  D_SLIDING: 3,
+  D_POCKET: 4,
+  D_BIFOLD: 5,
+  D_BARN: 6,
+  D_FLUSH: 7,
+  E_PANEL: 0,
+  E_CRAFTSMAN: 1,
+  E_DOUBLE: 2,
+  E_SIDELIGHTS: 3,
+  B_HALF_GLASS: 0,
+  B_GLASS: 1,
+  B_DOUBLE: 2,
+  B_PATIO: 3,
+  B_SOLID: 4,
+  B_GARAGE: 5,
+  W_HUNG: 0,
+  W_CASEMENT: 1,
+  W_SLIDING: 2,
+  W_PICTURE: 3,
+  W_AWNING: 4,
+  W_BAY: 5,
+  W_GRID: 6,
+  P_CASED: 0,
+  P_PLAIN: 1,
+  P_ARCH: 2,
+  OpeningStyleName(type, style) {
+    style = HBCatalog.Clamped(style, HBCatalog.OpeningStyles(type));
+    if ((type === 0)) return HBCatalog.Item("Panel,Glazed,Double,Sliding closet,Pocket,Bifold,Barn,Flush", style);
+    if ((type === 1)) return HBCatalog.Item("Panel,Craftsman,Double,With sidelights", style);
+    if ((type === 2)) return HBCatalog.Item("Half glass,Full glass,French doors,Sliding patio,Solid,Garage door", style);
+    if ((type === 3)) return HBCatalog.Item("Double hung,Casement,Sliding,Picture,Awning,Bay,Colonial grid", style);
+    return HBCatalog.Item("Cased,Plain drywall,Arched", style);
+  },
+  OpeningSizeOf(type, style, which) {
+    if (((which === 0) && HBCatalog.Wide(type, style))) {
+      if ((type === 1)) return ((style === 3) ? 1600 : 1830);
+      if ((type === 2)) return ((style === 5) ? 2740 : 1830);
+      return ((style === 5) ? 1220 : 1524);
+    }
+    if ((((type === 2) && (style === 5)) && (which === 1))) return 2130;
+    if ((type === 3)) {
+      if ((style === 1)) return ((which === 0) ? 1200 : ((which === 1) ? 1200 : 900));
+      if ((style === 2)) return ((which === 0) ? 1500 : ((which === 1) ? 1000 : 1050));
+      if ((style === 3)) return ((which === 0) ? 1800 : ((which === 1) ? 1500 : 600));
+      if ((style === 4)) return ((which === 0) ? 900 : ((which === 1) ? 500 : 1550));
+      if ((style === 5)) return ((which === 0) ? 2400 : ((which === 1) ? 1500 : 500));
+    }
+    return HBTools.OpeningSize(type, which);
+  },
+  Wide(type, style) {
+    if ((type === 0)) return (((style === 2) || (style === 3)) || (style === 5));
+    if ((type === 1)) return ((style === 2) || (style === 3));
+    return ((type === 2) && ((((style === 2) || (style === 3)) || (style === 5))));
+  },
+  OpeningLimit(type, style, max) {
+    if ((type === 3)) return ((max === 0) ? (((style === 5) ? 1500 : 500)) : ((style === 5) ? 3600 : 3000));
+    if ((type === 4)) return ((max === 0) ? 700 : 3000);
+    if (((type === 2) && (style === 5))) return ((max === 0) ? 2100 : 5500);
+    if (HBCatalog.Wide(type, style)) return ((max === 0) ? (((type === 0) ? 900 : 1200)) : (((type === 2) && (style === 3)) ? 3700 : 2500));
+    return ((max === 0) ? 700 : 1000);
+  },
+  COMMA: 44,
+  SEMI: 59,
+  STAR: 42,
+  SPACE: 32,
+  StartOf(s, n, split) {
+    let i = 0;
+    while (((n > 0) && (i < s.length))) {
+      if ((s[i].charCodeAt(0) === split)) n--;
+      i++;
+    }
+    return i;
+  },
+  Item(s, n) {
+    let r = "";
+    for (let i = HBCatalog.StartOf(s, n, 44); ((i < s.length) && (s[i].charCodeAt(0) !== 44)); i++) r = (r + s[i]);
+    return r;
+  },
+  Digits(v) {
+    let s = "0123456789", r = "";
+    for (let k = 1000; (k > 0); k = (k / 10 | 0)) if ((v >= k)) r = (r + s[((v / k | 0) % 10 | 0)]);
+    return r;
+  },
+};
+
+export const HBCode = {
+  PREFIX: "HB3.",
+  VERSION: 3,
+  DIGITS: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_",
+  LO: 0,
+  HI: 1,
+  X: 2,
+  READ: 3,
+  POS: 4,
+  LEN: 5,
+  BAD: 6,
+  GRID: 7,
+  ANGLE: 8,
+  THICK: 10,
+  BOX: 12,
+  L_X: 0,
+  L_Y: 1,
+  L_Z: 2,
+  L_WIDTH: 3,
+  L_HIGH: 5,
+  L_SILL: 7,
+  LISTS: 9,
+  LONG: 32,
+  LIST: 16,
+  CAND: 313,
+  MAX_CANDS: 160,
+  LINES: 49,
+  NB: 36,
+  LB: 39,
+  CB: 44,
+  RB: 81,
+  CTX: 473,
+  C_HEAD: 473,
+  C_COUNT: 477,
+  C_LEVEL: 837,
+  C_TWIN: 972,
+  C_WALL: 1009,
+  C_WLEN: 1025,
+  C_WPOS: 1103,
+  C_MORE: 1427,
+  C_OTWIN: 1435,
+  C_OTYPE: 1473,
+  C_HINGE: 1489,
+  C_OSTYLE: 1501,
+  C_OPLACE: 1538,
+  C_OSIZE: 1542,
+  C_STAIR: 2028,
+  C_FLOOR: 2276,
+  C_PIECE: 2691,
+  C_PSTYLE: 2743,
+  C_PSIZE: 2780,
+  C_PPOS: 2937,
+  C_ROOM: 3099,
+  C_LINE: 3219,
+  LINE_SIZE: 650,
+  BUF: 4519,
+  EVEN: -1,
+  Write(t, exact) {
+    let cap = HBStore.Capacity(t);
+    let n = new Int32Array(Math.imul(10, ((cap + 1 | 0)))), h = HBCode.Ordered(t, exact, n);
+    if ((h.length === 1)) return "";
+    let c = HBCode.Start((1000 + Math.imul(h[0], 70) | 0), 0);
+    HBCode.House(c, h, n);
+    let sum = HBCode.Sum(h);
+    for (let i = 18; (i >= 0); i = (i - 6 | 0)) HBCode.Tree(c, (-1), 6, (((sum >> i)) & 63));
+    if ((c[6] !== 0)) return "";
+    let more = HBCode.Rest(c), last = HBCode.Last(c, more), end = (c[4] + more | 0);
+    for (let i = 0; (i < more); i++) c[((4519 + c[4] | 0) + i | 0)] = (((last >> (Math.imul(6, (((more - 1 | 0) - i | 0)))))) & 63);
+    let s = "HB3.";
+    for (let i = 0; (i < end); ) {
+      let part = "";
+      for (let to = Math.min(end, (i + 50 | 0)); (i < to); i++) part = (part + "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"[c[(4519 + i | 0)]]);
+      s = (s + part);
+    }
+    return s;
+  },
+  Read(s, t) {
+    let at = (-1), len = s.length;
+    for (let i = 0; (((i + 3 | 0) < len) && (at < 0)); i++) {
+      if ((((s[i].charCodeAt(0) !== 72) || (s[(i + 1 | 0)].charCodeAt(0) !== 66)) || (s[(i + 3 | 0)].charCodeAt(0) !== 46))) continue;
+      let v = (s[(i + 2 | 0)].charCodeAt(0) - 48 | 0);
+      if ((v === 3)) at = (i + 4 | 0);
+      else if (((v >= 0) && (v <= 9))) return 2;
+    }
+    if ((at < 0)) return HBPack.Unpack(HBPack.FromText(s), t);
+    let c = HBCode.Start(Math.imul(2, ((len - at | 0))), 1);
+    let n = 0;
+    for (; (at < len); at++) {
+      let u = s[at].charCodeAt(0), d = HBCode.Digit(u);
+      if ((d < 0)) continue;
+      c[(4519 + n | 0)] = d;
+      n++;
+      if ((u === 8212)) {
+        c[(4519 + n | 0)] = d;
+        n++;
+      }
+    }
+    c[5] = n;
+    for (let i = 0; (i < 5); i++) c[2] = (Math.imul(c[2], 64) + c[(4519 + i | 0)] | 0);
+    let h = new Int32Array(t.length);
+    HBCode.House(c, h, new Int32Array(Math.imul(10, ((HBStore.Capacity(t) + 1 | 0)))));
+    if (((c[6] === 5) && (c[4] <= n))) return 5;
+    let sum = ((c[6] === 0) ? HBCode.Sum(h) : 0), said = 0;
+    for (let i = 0; (i < 4); i++) said = (Math.imul(said, 64) + HBCode.Tree(c, (-1), 6, 0) | 0);
+    let more = HBCode.Rest(c);
+    if (((c[4] + more | 0) > n)) return 3;
+    if ((c[6] !== 0)) return 6;
+    if (((said !== sum) || ((c[2] >> ((30 - Math.imul(6, more) | 0))) !== HBCode.Last(c, more)))) return 4;
+    copy(h, 0, t, 0, t.length);
+    return 0;
+  },
+  Digit(v) {
+    if (((v >= 65) && (v <= 90))) return (v - 65 | 0);
+    if (((v >= 97) && (v <= 122))) return (v - 71 | 0);
+    if (((v >= 48) && (v <= 57))) return (v + 4 | 0);
+    if ((((v === 45) || (v === 8211)) || (v === 8212))) return 62;
+    return ((v === 95) ? 63 : (-1));
+  },
+  Wants(t) {
+    return (t[7] | HBCode.Drawn(t));
+  },
+  Missing(t) {
+    let d = HBCode.Drawn(t);
+    return ((((((d & 1)) === 0) ? (t[7] & 1) : 0)) + (((((d & 2)) === 0) ? (t[7] & 2) : 0)) | 0);
+  },
+  IsDrawn(t, o) {
+    return (((t[(o + 11 | 0)] === 1) && (t[(o + 1 | 0)] >= 6)) && (t[(o + 1 | 0)] <= 8));
+  },
+  Drawn(t) {
+    let end = HBStore.At(t[0]), pipes = 0, wires = 0;
+    for (let o = 8; (o < end); o = (o + 12 | 0)) {
+      if (!HBCode.IsDrawn(t, o)) continue;
+      if ((t[(o + 1 | 0)] === 7)) wires = 2;
+      else pipes = 1;
+    }
+    return (pipes + wires | 0);
+  },
+  Sum(t) {
+    let h = ((Math.imul(t[0], 4096) + Math.imul(t[3], 2048) | 0) + t[4] | 0), end = HBStore.At(t[0]);
+    h = ((((Math.imul((h % 16777213 | 0), 61) + Math.imul(t[6], 4) | 0) + t[7] | 0)) % 16777213 | 0);
+    for (let o = 8; (o < end); o = (o + 12 | 0)) for (let f = 1; (f < 12); f++) h = (((Math.imul(h, 61) + ((t[(o + f | 0)] & 16777215)) | 0)) % 16777213 | 0);
+    return h;
+  },
+  Start(digits, read) {
+    let c = new Int32Array(((4519 + digits | 0) + 8 | 0));
+    c[1] = 1073741823;
+    c[3] = read;
+    c[13] = (-1);
+    c[15] = (-1);
+    c[10] = 115;
+    c[11] = 170;
+    for (let i = 473; (i < 4519); i++) c[i] = 524288;
+    return c;
+  },
+  Bit(c, k, bit) {
+    if ((k < 0)) return HBCode.Raw(c, 16384, bit);
+    let s = c[k], p = (s >> 5), n = (s & 31);
+    bit = HBCode.Raw(c, p, bit);
+    p = (p + (Math.imul((((((bit === 1) ? 32748 : 20)) - p | 0)), 2) / ((Math.imul(2, n) + 3 | 0)) | 0) | 0);
+    c[k] = (Math.imul(p, 32) + (((n < 30) ? (n + 1 | 0) : n)) | 0);
+    return bit;
+  },
+  Raw(c, p, bit) {
+    let lo = c[0], hi = c[1], r = (hi - lo | 0);
+    let mid = ((lo + Math.imul(((r >> 15)), p) | 0) + (((Math.imul(((r & 32767)), p)) >> 15)) | 0);
+    if ((c[3] === 1)) bit = ((c[2] <= mid) ? 1 : 0);
+    if ((bit === 1)) hi = mid;
+    else lo = (mid + 1 | 0);
+    while ((((lo >> 24)) === ((hi >> 24)))) {
+      let pos = c[4];
+      if ((c[3] === 1)) {
+        c[2] = (((((c[2] & 16777215)) << 6)) | ((((pos + 5 | 0) < c[5]) ? c[((4519 + pos | 0) + 5 | 0)] : 0)));
+        if ((pos > c[5])) HBCode.Fail(c);
+      }
+      else if ((((4519 + pos | 0) + 8 | 0) < c.length)) c[(4519 + pos | 0)] = (lo >> 24);
+      else HBCode.Fail(c);
+      c[4] = (pos + 1 | 0);
+      lo = (((lo & 16777215)) << 6);
+      hi = (((((hi & 16777215)) << 6)) | 63);
+    }
+    c[0] = lo;
+    c[1] = hi;
+    return bit;
+  },
+  Fail(c) {
+    if ((c[6] === 0)) c[6] = 6;
+  },
+  Rest(c) {
+    let n = 1;
+    while (((n < 5) && ((((((HBCode.Last(c, n) + 1 | 0)) << ((30 - Math.imul(6, n) | 0)))) - 1 | 0) > c[1]))) n++;
+    return n;
+  },
+  Last(c, n) {
+    let s = (30 - Math.imul(6, n) | 0);
+    return ((((c[0] + ((1 << s)) | 0) - 1 | 0)) >> s);
+  },
+  Tree(c, k, bits, v) {
+    let at = 1;
+    for (let i = (bits - 1 | 0); (i >= 0); i--) at = (Math.imul(at, 2) + HBCode.Bit(c, ((k < 0) ? (-1) : (k + at | 0)), (((v >> i)) & 1)) | 0);
+    return (at - ((1 << bits)) | 0);
+  },
+  Num(c, k, v) {
+    let m = (v + 1 | 0), n = 0;
+    if ((c[3] === 0)) {
+      if (((v < 0) || (v > 131000))) {
+        HBCode.Fail(c);
+        return 0;
+      }
+      while (((m >> ((n + 1 | 0))) > 0)) n++;
+    }
+    let i = 0;
+    while (((i < 17) && (HBCode.Bit(c, (k + i | 0), ((i < n) ? 1 : 0)) === 1))) i++;
+    let r = 1;
+    for (let b = (i - 1 | 0); (b >= 0); b--) r = (Math.imul(r, 2) + HBCode.Bit(c, ((b === (i - 1 | 0)) ? ((k + 18 | 0) + i | 0) : (-1)), (((m >> b)) & 1)) | 0);
+    return (r - 1 | 0);
+  },
+  Span(c, v, lo, hi) {
+    let n = ((hi - lo | 0) + 1 | 0), at = lo;
+    if ((((n < 1) || (n > 131072)) || (((c[3] === 0) && (((v < lo) || (v > hi))))))) {
+      HBCode.Fail(c);
+      return lo;
+    }
+    while ((n > 1)) {
+      let half = 1;
+      while ((Math.imul(half, 2) < n)) half = Math.imul(half, 2);
+      let p = ((n > 65536) ? (Math.imul(((half >> 2)), 32768) / ((((n + 3 | 0)) >> 2)) | 0) : (Math.imul(half, 32768) / n | 0));
+      if ((HBCode.Raw(c, p, ((v < (at + half | 0)) ? 1 : 0)) === 1)) n = half;
+      else {
+        at = (at + half | 0);
+        n = (n - half | 0);
+      }
+    }
+    return at;
+  },
+  Unit(c, k, v) {
+    if ((HBCode.Bit(c, k, (((v % c[7] | 0) === 0) ? 1 : 0)) === 1)) return c[7];
+    if ((HBCode.Bit(c, (k + 1 | 0), (((v % 50 | 0) === 0) ? 1 : 0)) === 1)) return 50;
+    return ((HBCode.Bit(c, (k + 2 | 0), (((v % 10 | 0) === 0) ? 1 : 0)) === 1) ? 10 : 1);
+  },
+  Len(c, k, v) {
+    let u = HBCode.Unit(c, k, v);
+    return Math.imul(u, HBCode.Num(c, (k + 3 | 0), (v / u | 0)));
+  },
+  Div(a, b) {
+    return ((a >= 0) ? (a / b | 0) : (-(((((b - 1 | 0) - a | 0)) / b | 0)) | 0));
+  },
+  Coord(c, k, axis, v) {
+    let lo = ((axis < 2) ? c[(12 + Math.imul(axis, 2) | 0)] : 1), hi = ((axis < 2) ? c[((12 + Math.imul(axis, 2) | 0) + 1 | 0)] : 0);
+    if (((hi > lo) && (HBCode.Bit(c, k, (((v >= lo) && (v <= hi)) ? 1 : 0)) === 1))) {
+      let u = HBCode.Unit(c, (k + 1 | 0), v);
+      return Math.imul(u, HBCode.Span(c, HBCode.Div(v, u), HBCode.Div(((lo + u | 0) - 1 | 0), u), HBCode.Div(hi, u)));
+    }
+    let minus = HBCode.Bit(c, (k + 4 | 0), ((v < 0) ? 1 : 0)), w = HBCode.Len(c, (k + 5 | 0), ((minus === 1) ? (-v | 0) : v));
+    return ((minus === 1) ? (-w | 0) : w);
+  },
+  Push(c, list, v) {
+    let a = (16 + Math.imul(list, 33) | 0), n = c[a], i = 0;
+    while (((i < n) && (c[((a + 1 | 0) + i | 0)] !== v))) i++;
+    if ((i === n)) {
+      if ((n < 32)) c[a] = (n + 1 | 0);
+      else i = (n - 1 | 0);
+    }
+    for (; (i > 0); i--) c[((a + 1 | 0) + i | 0)] = c[(a + i | 0)];
+    c[(a + 1 | 0)] = v;
+  },
+  Near(c, k, list, axis, v) {
+    let a = (16 + Math.imul(list, 33) | 0), n = c[a], i = 0;
+    if ((c[3] === 0)) while (((i < n) && (c[((a + 1 | 0) + i | 0)] !== v))) i++;
+    if (((n > 0) && (HBCode.Bit(c, k, ((i < n) ? 1 : 0)) === 1))) {
+      i = HBCode.Num(c, (k + 1 | 0), i);
+      if ((i >= n)) {
+        HBCode.Fail(c);
+        i = 0;
+      }
+      v = c[((a + 1 | 0) + i | 0)];
+    }
+    else v = HBCode.Coord(c, ((k + 1 | 0) + 36 | 0), axis, v);
+    HBCode.Push(c, list, v);
+    return v;
+  },
+  Guess(c, flag, k, guess, v) {
+    return ((HBCode.Bit(c, flag, ((v === guess) ? 1 : 0)) === 1) ? guess : HBCode.Len(c, k, v));
+  },
+  Kind(i) {
+    return ((i === 4) ? 5 : ((i === 5) ? 4 : i));
+  },
+  Ordered(t, exact, n) {
+    let none = new Int32Array(1), place = new Int32Array((t[1] + 1 | 0));
+    let count = t[0], end = HBStore.At(count), step = (HBStore.Capacity(t) + 1 | 0), levels = 0;
+    for (let o = 8; (o < end); o = (o + 12 | 0)) if ((t[(o + 1 | 0)] === 1)) {
+      levels++;
+      place[t[o]] = levels;
+    }
+    let group = new Int32Array(count), next = new Int32Array(Math.imul(10, ((levels + 1 | 0))));
+    for (let i = 0; (i < count); i++) {
+      let o = HBStore.At(i), kind = t[(o + 1 | 0)], level = ((kind === 1) ? 1 : place[t[(o + 2 | 0)]]);
+      group[i] = (-1);
+      if (((exact === 0) && HBCode.IsDrawn(t, o))) continue;
+      if ((level === 0)) return none;
+      group[i] = ((Math.imul(HBCode.Kind(kind), levels) + level | 0) - 1 | 0);
+      next[group[i]] = (next[group[i]] + 1 | 0);
+    }
+    let sum = 0;
+    for (let k = 1; (k < 10); k++) for (let i = 0; (i < levels); i++) {
+      let g = (Math.imul(k, levels) + i | 0), m = next[g];
+      next[g] = sum;
+      sum = (sum + m | 0);
+      n[(Math.imul(k, step) + i | 0)] = m;
+    }
+    let order = new Int32Array((sum + 1 | 0)), key = new Int32Array((sum + 1 | 0));
+    for (let i = 0; (i < count); i++) {
+      if ((group[i] < 0)) continue;
+      let o = HBStore.At(i), kind = t[(o + 1 | 0)], at = next[group[i]];
+      next[group[i]] = (at + 1 | 0);
+      order[at] = o;
+      if ((kind === 2)) place[t[o]] = (at + 1 | 0);
+      else if ((kind === 6)) key[at] = t[(o + 6 | 0)];
+    }
+    let h = new Int32Array((8 + Math.imul(((sum + 1 | 0)), 12) | 0));
+    for (let i = 0; (i < 8); i++) h[i] = t[i];
+    h[7] = HBCode.Wants(t);
+    h[0] = sum;
+    for (let i = 0; (i < sum); i++) {
+      let kind = t[(order[i] + 1 | 0)], o = order[i], j = i;
+      if ((kind === 3)) {
+        let w = HBStore.Find(t, t[(o + 3 | 0)]);
+        if (((w < 0) || (t[(w + 1 | 0)] !== 2))) return none;
+        key[i] = (Math.imul(place[t[(o + 3 | 0)]], 131072) + t[(o + 4 | 0)] | 0);
+      }
+      if (((kind !== 3) && (kind !== 6))) continue;
+      let first = ((kind === 6) ? (next[group[(((o - 8 | 0)) / 12 | 0)]] - n[((Math.imul(6, step) + place[t[(o + 2 | 0)]] | 0) - 1 | 0)] | 0) : (n[step] + HBCode.Total(n, Math.imul(2, step), levels) | 0)), v = key[i];
+      while (((j > first) && (key[(j - 1 | 0)] > v))) {
+        key[j] = key[(j - 1 | 0)];
+        order[j] = order[(j - 1 | 0)];
+        j--;
+      }
+      key[j] = v;
+      order[j] = o;
+    }
+    for (let i = 0; (i < sum); i++) {
+      let o = HBStore.At(i), fields = HBSchema.FieldCount(t[(order[i] + 1 | 0)]);
+      copy(t, order[i], h, o, (3 + fields | 0));
+      if (HBCode.IsDrawn(t, order[i])) h[(o + 11 | 0)] = 1;
+      h[o] = (i + 1 | 0);
+      if ((h[(o + 1 | 0)] !== 1)) h[(o + 2 | 0)] = place[h[(o + 2 | 0)]];
+      if ((h[(o + 1 | 0)] === 3)) h[(o + 3 | 0)] = place[h[(o + 3 | 0)]];
+    }
+    return h;
+  },
+  Total(n, from, many) {
+    let s = 0;
+    for (let i = 0; (i < many); i++) s = (s + n[(from + i | 0)] | 0);
+    return s;
+  },
+  House(c, h, n) {
+    let cap = HBStore.Capacity(h), step = (n.length / 10 | 0);
+    h[3] = HBCode.Bit(c, 473, h[3]);
+    let g = h[4];
+    if ((HBCode.Bit(c, 474, ((g === 100) ? 1 : 0)) === 1)) g = 100;
+    else if ((HBCode.Bit(c, 475, ((g === 50) ? 1 : 0)) === 1)) g = 50;
+    else g = HBCode.Span(c, g, 1, 2000);
+    h[4] = g;
+    c[7] = g;
+    h[6] = ((HBCode.Bit(c, 476, ((h[6] === 0) ? 1 : 0)) === 1) ? 0 : HBCode.Span(c, h[6], 0, 359));
+    h[7] = HBCode.Tree(c, (-1), 2, h[7]);
+    let levels = HBCode.Num(c, 477, n[step]);
+    if ((levels > cap)) {
+      c[6] = 5;
+      return;
+    }
+    n[step] = levels;
+    for (let i = 0; ((i < levels) && (c[6] === 0)); i++) HBCode.Level(c, h, HBStore.At(i), i);
+    HBCode.Push(c, 3, 1500);
+    HBCode.Push(c, 3, 762);
+    HBCode.Push(c, 3, 915);
+    HBCode.Push(c, 3, 813);
+    HBCode.Push(c, 4, 1800);
+    HBCode.Push(c, 4, 600);
+    HBCode.Push(c, 4, 900);
+    HBCode.Push(c, 4, 1200);
+    HBCode.Push(c, 5, 2130);
+    HBCode.Push(c, 5, 2080);
+    HBCode.Push(c, 6, 1200);
+    HBCode.Push(c, 7, 0);
+    HBCode.Push(c, 8, 900);
+    let at = levels, from = HBStore.At(levels);
+    let below = new Int32Array((cap + 1 | 0));
+    for (let i = 0; ((i < levels) && (c[6] === 0)); i++) {
+      let m = HBCode.Num(c, 549, n[(Math.imul(2, step) + i | 0)]), s = from, end = HBStore.At(at);
+      if (((at + m | 0) > cap)) {
+        c[6] = 5;
+        return;
+      }
+      n[(Math.imul(2, step) + i | 0)] = m;
+      from = end;
+      for (let j = 0; ((j < m) && (c[6] === 0)); j++) {
+        let o = HBCode.Head(h, at, 2, (i + 1 | 0));
+        if ((s < end)) below[at] = HBCode.Twin(c, h, o, s, end);
+        if ((below[at] > 0)) s = (below[at] + 12 | 0);
+        else HBCode.Wall(c, h, o, (j === 0));
+        h[(o + 7 | 0)] = HBCode.Guess(c, 1024, 1064, h[(HBStore.At(i) + 4 | 0)], h[(o + 7 | 0)]);
+        HBCode.Wider(c, h, o);
+        HBCode.Sane(c, h, o);
+        at++;
+      }
+    }
+    at = HBCode.Openings(c, h, levels, at, below);
+    let lines = new Int32Array(98);
+    for (let k = 4; ((k < 10) && (c[6] === 0)); k++) {
+      let kind = HBCode.Kind(k), wall = levels;
+      for (let i = 0; ((i < levels) && (c[6] === 0)); i++) {
+        let m = HBCode.Num(c, (477 + Math.imul(k, 36) | 0), n[(Math.imul(k, step) + i | 0)]), first = HBStore.At(at), w = wall;
+        if (((at + m | 0) > cap)) {
+          c[6] = 5;
+          return;
+        }
+        wall = (wall + n[(Math.imul(2, step) + i | 0)] | 0);
+        if ((m > 0)) HBCode.Around(c, h, HBStore.At(w), HBStore.At(wall), lines);
+        for (let j = 0; ((j < m) && (c[6] === 0)); j++) {
+          let o = HBCode.Head(h, at, kind, (i + 1 | 0));
+          if ((kind === 5)) HBCode.Stair(c, h, o, (((i + 1 | 0) < levels) ? HBStore.At((i + 1 | 0)) : 0));
+          else if ((kind === 4)) HBCode.Floor(c, h, o);
+          else if ((kind === 6)) HBCode.Piece(c, h, o, first, lines);
+          else if ((kind === 9)) HBCode.Room(c, h, o);
+          else HBCode.Line(c, h, o, (j === 0), ((kind === 8) ? 3869 : 3219));
+          HBCode.Sane(c, h, o);
+          at++;
+        }
+      }
+    }
+    h[0] = at;
+    h[1] = (at + 1 | 0);
+  },
+  Head(t, i, kind, level) {
+    let o = HBStore.At(i);
+    t[o] = (i + 1 | 0);
+    t[(o + 1 | 0)] = kind;
+    t[(o + 2 | 0)] = level;
+    return o;
+  },
+  Sane(c, t, o) {
+    for (let f = 3; (f < 12); f++) if (((t[(o + f | 0)] > 131000) || (t[(o + f | 0)] < (-131000)))) HBCode.Fail(c);
+  },
+  Level(c, t, o, i) {
+    HBCode.Head(t, i, 1, 0);
+    let p = (o - 12 | 0), up = 0, high = 2440, deep = 300;
+    if ((i > 0)) {
+      high = t[(p + 4 | 0)];
+      deep = t[(p + 5 | 0)];
+      up = ((t[(p + 3 | 0)] + high | 0) + deep | 0);
+    }
+    t[(o + 4 | 0)] = HBCode.Guess(c, 837, 840, high, t[(o + 4 | 0)]);
+    t[(o + 5 | 0)] = HBCode.Guess(c, 838, 884, deep, t[(o + 5 | 0)]);
+    t[(o + 3 | 0)] = ((HBCode.Bit(c, 839, ((t[(o + 3 | 0)] === up) ? 1 : 0)) === 1) ? up : HBCode.Coord(c, 928, 2, t[(o + 3 | 0)]));
+    HBCode.Sane(c, t, o);
+  },
+  Wider(c, t, o) {
+    for (let f = 0; (f < 4); f++) {
+      let b = (12 + Math.imul(((f & 1)), 2) | 0), v = t[((o + 3 | 0) + f | 0)];
+      if ((c[b] > c[(b + 1 | 0)])) {
+        c[b] = v;
+        c[(b + 1 | 0)] = v;
+      }
+      else if ((v < c[b])) c[b] = v;
+      else if ((v > c[(b + 1 | 0)])) c[(b + 1 | 0)] = v;
+    }
+  },
+  Twin(c, t, o, s, end) {
+    let w = s;
+    if ((c[3] === 0)) while (((w < end) && !HBCode.Same(t, o, w))) w = (w + 12 | 0);
+    if ((HBCode.Bit(c, 972, ((w < end) ? 1 : 0)) === 0)) return 0;
+    w = (s + Math.imul(12, HBCode.Num(c, 973, (((w - s | 0)) / 12 | 0))) | 0);
+    if ((w >= end)) {
+      HBCode.Fail(c);
+      return 0;
+    }
+    for (let f = 0; (f < 4); f++) t[((o + 3 | 0) + f | 0)] = t[((w + 3 | 0) + f | 0)];
+    t[(o + 8 | 0)] = t[(w + 8 | 0)];
+    t[(o + 9 | 0)] = t[(w + 9 | 0)];
+    return w;
+  },
+  Same(t, a, b) {
+    for (let f = 0; (f < 4); f++) if ((t[((a + 3 | 0) + f | 0)] !== t[((b + 3 | 0) + f | 0)])) return false;
+    return ((t[(a + 8 | 0)] === t[(b + 8 | 0)]) && (t[(a + 9 | 0)] === t[(b + 9 | 0)]));
+  },
+  Wall(c, t, o, first) {
+    let p = (o - 12 | 0), role = HBCode.Bit(c, (1009 + ((first ? 2 : t[(p + 9 | 0)])) | 0), t[(o + 9 | 0)]);
+    t[(o + 9 | 0)] = role;
+    c[(10 + role | 0)] = HBCode.Guess(c, (1012 + role | 0), 1025, c[(10 + role | 0)], t[(o + 8 | 0)]);
+    t[(o + 8 | 0)] = c[(10 + role | 0)];
+    if ((!first && (HBCode.Bit(c, (1014 + role | 0), (((t[(o + 3 | 0)] === t[(p + 5 | 0)]) && (t[(o + 4 | 0)] === t[(p + 6 | 0)])) ? 1 : 0)) === 1))) {
+      t[(o + 3 | 0)] = t[(p + 5 | 0)];
+      t[(o + 4 | 0)] = t[(p + 6 | 0)];
+    }
+    else {
+      t[(o + 3 | 0)] = HBCode.Near(c, 1103, 0, 0, t[(o + 3 | 0)]);
+      t[(o + 4 | 0)] = HBCode.Near(c, 1184, 1, 1, t[(o + 4 | 0)]);
+    }
+    let was = (first ? 0 : ((t[(p + 4 | 0)] === t[(p + 6 | 0)]) ? 1 : ((t[(p + 3 | 0)] === t[(p + 5 | 0)]) ? 2 : 3)));
+    let ax = false, ay = (HBCode.Bit(c, (1016 + was | 0), ((t[(o + 4 | 0)] === t[(o + 6 | 0)]) ? 1 : 0)) === 1);
+    if (!ay) ax = (HBCode.Bit(c, (1020 + was | 0), ((t[(o + 3 | 0)] === t[(o + 5 | 0)]) ? 1 : 0)) === 1);
+    t[(o + 5 | 0)] = (ax ? t[(o + 3 | 0)] : HBCode.Near(c, 1265, 0, 0, t[(o + 5 | 0)]));
+    t[(o + 6 | 0)] = (ay ? t[(o + 4 | 0)] : HBCode.Near(c, 1346, 1, 1, t[(o + 6 | 0)]));
+  },
+  Openings(c, t, wall, at, below) {
+    let cap = HBStore.Capacity(t), walls = at;
+    let start = new Int32Array((at + 1 | 0));
+    for (let w = wall; ((w < walls) && (c[6] === 0)); w++) {
+      let o = HBStore.At(w), n = 0, end = 0, twin = 0, last = 0;
+      start[w] = at;
+      if ((below[w] > 0)) {
+        let b = (((below[w] - 8 | 0)) / 12 | 0);
+        twin = HBStore.At(start[b]);
+        last = HBStore.At(start[(b + 1 | 0)]);
+      }
+      while ((c[6] === 0)) {
+        let p = HBStore.At(at), more = 0;
+        if ((((c[3] === 0) && (t[(p + 1 | 0)] === 3)) && (t[(p + 3 | 0)] === (w + 1 | 0)))) more = 1;
+        if ((HBCode.Bit(c, (1427 + (((below[w] > 0) ? (((twin < last) ? 6 : 7)) : (Math.imul((((n > 1) ? 2 : n)), 2) + t[(o + 9 | 0)] | 0))) | 0), more) === 0)) break;
+        if ((at >= cap)) {
+          c[6] = 5;
+          return at;
+        }
+        HBCode.Head(t, at, 3, t[(o + 2 | 0)]);
+        t[(p + 3 | 0)] = (w + 1 | 0);
+        twin = HBCode.Opening(c, t, p, o, end, twin, last);
+        end = (t[(p + 4 | 0)] + t[(p + 5 | 0)] | 0);
+        HBCode.Sane(c, t, p);
+        at++;
+        n++;
+      }
+      start[(w + 1 | 0)] = at;
+    }
+    return at;
+  },
+  Opening(c, t, o, wall, end, s, last) {
+    let placed = false;
+    if ((s < last)) {
+      let q = s;
+      if ((c[3] === 0)) while (((q < last) && (((t[(o + 4 | 0)] !== t[(q + 4 | 0)]) || (t[(o + 5 | 0)] !== t[(q + 5 | 0)]))))) q = (q + 12 | 0);
+      if ((HBCode.Bit(c, 1435, ((q < last) ? 1 : 0)) === 1)) {
+        q = (s + Math.imul(12, HBCode.Num(c, 1437, (((q - s | 0)) / 12 | 0))) | 0);
+        if ((q >= last)) {
+          HBCode.Fail(c);
+          return last;
+        }
+        t[(o + 4 | 0)] = t[(q + 4 | 0)];
+        t[(o + 5 | 0)] = t[(q + 5 | 0)];
+        s = (q + 12 | 0);
+        placed = true;
+        let same = 1;
+        for (let f = 6; (f <= 10); f++) if ((t[(o + f | 0)] !== t[(q + f | 0)])) same = 0;
+        if ((HBCode.Bit(c, 1436, same) === 1)) {
+          for (let f = 6; (f <= 10); f++) t[(o + f | 0)] = t[(q + f | 0)];
+          return s;
+        }
+      }
+    }
+    let type = HBCode.Tree(c, (1473 + Math.imul(t[(wall + 9 | 0)], 8) | 0), 3, t[(o + 8 | 0)]), window = ((type === 3) ? 1 : 0);
+    t[(o + 8 | 0)] = type;
+    t[(o + 6 | 0)] = HBCode.Near(c, (1542 + Math.imul(window, 81) | 0), (5 + window | 0), 2, t[(o + 6 | 0)]);
+    t[(o + 7 | 0)] = HBCode.Near(c, (1542 + Math.imul(((2 + window | 0)), 81) | 0), (7 + window | 0), 2, t[(o + 7 | 0)]);
+    t[(o + 9 | 0)] = HBCode.Tree(c, (1489 + (((window === 1) ? 4 : ((type === 4) ? 8 : 0))) | 0), 2, t[(o + 9 | 0)]);
+    t[(o + 10 | 0)] = HBCode.Style(c, 1501, 0, t[(o + 10 | 0)]);
+    if (placed) return s;
+    let w = HBCode.Near(c, (1542 + Math.imul(((4 + window | 0)), 81) | 0), (3 + window | 0), 2, t[(o + 5 | 0)]), at = t[(o + 4 | 0)];
+    t[(o + 5 | 0)] = w;
+    let room = ((Math.trunc(HBStore.WallLength(t, wall)) | 0) - w | 0), mid = (room / 2 | 0);
+    if (((mid >= end) && (HBCode.Bit(c, 1538, ((at === mid) ? 1 : 0)) === 1))) {
+      t[(o + 4 | 0)] = mid;
+      return s;
+    }
+    let u = HBCode.Unit(c, 1539, at);
+    t[(o + 4 | 0)] = Math.imul(u, HBCode.Span(c, (at / u | 0), ((((end + u | 0) - 1 | 0)) / u | 0), HBCode.Div(room, u)));
+    return s;
+  },
+  Style(c, k, guess, v) {
+    return ((HBCode.Bit(c, k, ((v === guess) ? 1 : 0)) === 1) ? guess : HBCode.Num(c, (k + 1 | 0), v));
+  },
+  Turn(c, k, v) {
+    if ((HBCode.Bit(c, k, (((v % 90 | 0) === c[8]) ? 1 : 0)) === 1)) return (c[8] + Math.imul(90, HBCode.Tree(c, (k + 1 | 0), 2, (v / 90 | 0))) | 0);
+    v = Math.imul(15, HBCode.Span(c, (v / 15 | 0), 0, 23));
+    c[8] = (v % 90 | 0);
+    return v;
+  },
+  Stair(c, t, o, above) {
+    let level = HBStore.At((t[(o + 2 | 0)] - 1 | 0));
+    let rise = ((above > 0) ? (t[(above + 3 | 0)] - t[(level + 3 | 0)] | 0) : (t[(level + 4 | 0)] + 300 | 0));
+    let x = HBCode.Near(c, 2114, 0, 0, t[(o + 3 | 0)]), y = HBCode.Near(c, 2195, 1, 1, t[(o + 4 | 0)]);
+    let dir = HBCode.Turn(c, 2028, t[(o + 5 | 0)]), wide = HBCode.Guess(c, 2033, 2036, 1000, t[(o + 6 | 0)]);
+    let steps = HBCode.Div((rise + 189 | 0), 190);
+    if ((HBCode.Bit(c, 2034, ((t[(o + 8 | 0)] === steps) ? 1 : 0)) === 0)) steps = HBCode.Span(c, t[(o + 8 | 0)], 0, 63);
+    let run = HBCode.Guess(c, 2035, 2075, Math.imul(((steps - 1 | 0)), 260), t[(o + 7 | 0)]);
+    t[(o + 3 | 0)] = x;
+    t[(o + 4 | 0)] = y;
+    t[(o + 5 | 0)] = dir;
+    t[(o + 6 | 0)] = wide;
+    t[(o + 7 | 0)] = run;
+    t[(o + 8 | 0)] = steps;
+    if (((dir % 180 | 0) === 0)) {
+      HBCode.Push(c, 1, (y + (wide / 2 | 0) | 0));
+      HBCode.Push(c, 1, (y - (wide / 2 | 0) | 0));
+      HBCode.Push(c, 0, ((dir === 0) ? (x + run | 0) : (x - run | 0)));
+    }
+    else if (((dir % 90 | 0) === 0)) {
+      HBCode.Push(c, 0, (x + (wide / 2 | 0) | 0));
+      HBCode.Push(c, 0, (x - (wide / 2 | 0) | 0));
+      HBCode.Push(c, 1, ((dir === 90) ? (y + run | 0) : (y - run | 0)));
+    }
+  },
+  Floor(c, t, o) {
+    let type = HBCode.Bit(c, 2276, t[(o + 7 | 0)]), k = 2279, all = 1;
+    t[(o + 7 | 0)] = type;
+    for (let f = 0; (f < 4); f++) if ((t[((o + 3 | 0) + f | 0)] !== c[((12 + Math.imul(((f & 1)), 2) | 0) + ((f >> 1)) | 0)])) all = 0;
+    if ((((c[12] < c[13]) && (type === 0)) && (HBCode.Bit(c, 2277, all) === 1))) for (let f = 0; (f < 4); f++) t[((o + 3 | 0) + f | 0)] = c[((12 + Math.imul(((f & 1)), 2) | 0) + ((f >> 1)) | 0)];
+    else for (let f = 0; (f < 4); f++) t[((o + 3 | 0) + f | 0)] = HBCode.Near(c, ((k + 88 | 0) + Math.imul(f, 81) | 0), ((((f & 1)) === 0) ? 0 : 1), (f & 1), t[((o + 3 | 0) + f | 0)]);
+    let plain = HBCode.Bit(c, 2278, (((t[(o + 8 | 0)] === 0) && (t[(o + 9 | 0)] === 0)) ? 1 : 0));
+    t[(o + 8 | 0)] = ((plain === 1) ? 0 : HBCode.Coord(c, k, 2, t[(o + 8 | 0)]));
+    t[(o + 9 | 0)] = ((plain === 1) ? 0 : HBCode.Coord(c, (k + 44 | 0), 2, t[(o + 9 | 0)]));
+  },
+  Around(c, t, from, to, lines) {
+    c[12] = 0;
+    c[13] = (-1);
+    c[14] = 0;
+    c[15] = (-1);
+    lines[0] = 0;
+    lines[49] = 0;
+    for (let o = from; (o < to); o = (o + 12 | 0)) {
+      HBCode.Wider(c, t, o);
+      for (let a = 0; (a < 2); a++) {
+        let v = t[((o + 3 | 0) + a | 0)], b = Math.imul(a, 49), n = lines[b], i = 0;
+        if ((v !== t[((o + 5 | 0) + a | 0)])) continue;
+        while (((i < n) && (lines[((b + 1 | 0) + Math.imul(i, 2) | 0)] !== v))) i++;
+        if (((i < n) || (((b + 2 | 0) + Math.imul(n, 2) | 0) >= Math.imul(((a + 1 | 0)), 49)))) continue;
+        lines[((b + 1 | 0) + Math.imul(n, 2) | 0)] = v;
+        lines[((b + 2 | 0) + Math.imul(n, 2) | 0)] = t[(o + 8 | 0)];
+        lines[b] = (n + 1 | 0);
+      }
+    }
+  },
+  Piece(c, t, o, first, lines) {
+    let p = (o - 12 | 0), last = ((o > first) ? t[(p + 6 | 0)] : 0);
+    t[(o + 11 | 0)] = HBCode.Bit(c, 2691, t[(o + 11 | 0)]);
+    let type = (last + HBCode.Num(c, 2707, (t[(o + 6 | 0)] - last | 0)) | 0);
+    if ((type >= 50)) {
+      HBCode.Fail(c);
+      return;
+    }
+    t[(o + 6 | 0)] = type;
+    let again = ((o > first) && (last === type));
+    t[(o + 10 | 0)] = HBCode.Style(c, 2743, (again ? t[(p + 10 | 0)] : 0), t[(o + 10 | 0)]);
+    let size = (-1);
+    if ((again && (HBCode.Bit(c, 2780, (HBCode.Sized(t, o, t[(p + 7 | 0)], t[(p + 8 | 0)], t[(p + 9 | 0)]) ? 1 : 0)) === 1))) {
+      t[(o + 7 | 0)] = t[(p + 7 | 0)];
+      t[(o + 8 | 0)] = t[(p + 8 | 0)];
+      t[(o + 9 | 0)] = t[(p + 9 | 0)];
+    }
+    else {
+      if ((c[3] === 0)) {
+        let all = HBCatalog.Presets(type);
+        for (let i = 0; ((i < all) && (size < 0)); i++) if (HBCode.Sized(t, o, HBCatalog.PresetSize(type, i, 0), HBCatalog.PresetSize(type, i, 1), HBCatalog.PresetSize(type, i, 2))) size = i;
+      }
+      let which = HBCode.Num(c, 2784, ((size === 0) ? 0 : ((size < 0) ? 1 : (size + 1 | 0))));
+      let own = (which === 1);
+      if ((which > 0)) which--;
+      if (((which >= HBCatalog.Presets(type)) && !own)) {
+        HBCode.Fail(c);
+        return;
+      }
+      for (let f = 0; (f < 3); f++) {
+        let usual = (own ? HBSchema.FurnitureSize(type, f) : HBCatalog.PresetSize(type, which, f));
+        t[((o + 7 | 0) + f | 0)] = (own ? HBCode.Guess(c, (2781 + f | 0), (2820 + Math.imul(f, 39) | 0), usual, t[((o + 7 | 0) + f | 0)]) : usual);
+      }
+    }
+    let rot = HBCode.Turn(c, 2693, t[(o + 5 | 0)]);
+    t[(o + 5 | 0)] = rot;
+    if (((rot % 90 | 0) !== 0)) {
+      t[(o + 3 | 0)] = HBCode.Coord(c, 2974, 0, t[(o + 3 | 0)]);
+      t[(o + 4 | 0)] = HBCode.Coord(c, 3055, 1, t[(o + 4 | 0)]);
+      return;
+    }
+    let back = (((rot % 180 | 0) === 0) ? 0 : 1);
+    t[((o + 3 | 0) + back | 0)] = HBCode.Place(c, t, o, first, back, ((rot < 180) ? 1 : (-1)), lines);
+    t[(((o + 3 | 0) + 1 | 0) - back | 0)] = HBCode.Place(c, t, o, first, (1 - back | 0), 0, lines);
+  },
+  Sized(t, o, w, d, h) {
+    return (((t[(o + 7 | 0)] === w) && (t[(o + 8 | 0)] === d)) && (t[(o + 9 | 0)] === h));
+  },
+  Reach(t, o, axis) {
+    return t[(o + ((((((t[(o + 5 | 0)] % 180 | 0) === 0)) === ((axis === 0))) ? 8 : 7)) | 0)];
+  },
+  Half(twice) {
+    return (((twice + 1 | 0)) >> 1);
+  },
+  Place(c, t, o, first, axis, way, lines) {
+    let n = 0, size = HBCode.Reach(t, o, axis), v = t[((o + 3 | 0) + axis | 0)], k = (2937 + (((way === 0) ? 81 : 0)) | 0);
+    if ((way === 0)) {
+      let near = Math.max(first, (o - 240 | 0));
+      for (let p = (o - 12 | 0); (p >= near); p = (p - 12 | 0)) {
+        let q = t[((p + 3 | 0) + axis | 0)], both = (((t[(p + 5 | 0)] % 90 | 0) === 0) ? (HBCode.Reach(t, p, axis) + size | 0) : 0);
+        c[(313 + n | 0)] = q;
+        n++;
+        if ((both > 0)) {
+          c[(313 + n | 0)] = HBCode.Half((Math.imul(2, q) - both | 0));
+          c[((313 + n | 0) + 1 | 0)] = HBCode.Half((Math.imul(2, q) + both | 0));
+          n = (n + 2 | 0);
+        }
+      }
+    }
+    for (let i = (lines[Math.imul(axis, 49)] - 1 | 0); (i >= 0); i--) {
+      let at = Math.imul(2, lines[((Math.imul(axis, 49) + 1 | 0) + Math.imul(i, 2) | 0)]), off = ((lines[((Math.imul(axis, 49) + 2 | 0) + Math.imul(i, 2) | 0)] + 30 | 0) + size | 0);
+      if ((way >= 0)) {
+        c[(313 + n | 0)] = HBCode.Half((at + off | 0));
+        n++;
+      }
+      if ((way <= 0)) {
+        c[(313 + n | 0)] = HBCode.Half((at - off | 0));
+        n++;
+      }
+    }
+    let j = 0;
+    if ((c[3] === 0)) while (((j < n) && (c[(313 + j | 0)] !== v))) j++;
+    if (((n > 0) && (HBCode.Bit(c, k, ((j < n) ? 1 : 0)) === 1))) {
+      j = HBCode.Num(c, (k + 1 | 0), j);
+      if ((j >= n)) {
+        HBCode.Fail(c);
+        return 0;
+      }
+      return c[(313 + j | 0)];
+    }
+    return HBCode.Coord(c, ((k + 1 | 0) + 36 | 0), axis, v);
+  },
+  Room(c, t, o) {
+    t[(o + 3 | 0)] = HBCode.Coord(c, 3131, 0, t[(o + 3 | 0)]);
+    t[(o + 4 | 0)] = HBCode.Coord(c, 3175, 1, t[(o + 4 | 0)]);
+    t[(o + 5 | 0)] = HBCode.Tree(c, 3099, 5, t[(o + 5 | 0)]);
+  },
+  Line(c, t, o, first, k) {
+    let p = (o - 12 | 0), was = (first ? 7 : t[(p + 9 | 0)]), size = (first ? 0 : t[(p + 10 | 0)]);
+    t[(o + 11 | 0)] = HBCode.Bit(c, (k + ((first ? 0 : t[(p + 11 | 0)])) | 0), t[(o + 11 | 0)]);
+    let type = HBCode.Tree(c, ((k + 64 | 0) + Math.imul(((was & 7)), 8) | 0), 3, t[(o + 9 | 0)]);
+    t[(o + 9 | 0)] = type;
+    if ((HBCode.Bit(c, (k + 2 | 0), ((t[(o + 10 | 0)] === size) ? 1 : 0)) === 0)) size = ((HBCode.Bit(c, (k + 3 | 0), ((t[(o + 10 | 0)] === (size + 1 | 0)) ? 1 : 0)) === 1) ? (size + 1 | 0) : HBCode.Num(c, (k + 128 | 0), t[(o + 10 | 0)]));
+    t[(o + 10 | 0)] = size;
+    let moved = 0, line = (((type === 0) || (k > 3219)) ? 0 : 1);
+    for (let a = 0; (a < 3); a++) {
+      let f = ((a === 0) ? 3 : ((a === 1) ? 4 : 5)), to = ((f + 6 | 0) - 3 | 0), q = (((k + 128 | 0) + 36 | 0) + Math.imul(Math.imul(a, 2), 81) | 0);
+      let from = HBCode.Near(c, q, (0 + a | 0), a, t[(o + f | 0)]);
+      t[(o + f | 0)] = from;
+      if ((HBCode.Bit(c, ((((k + 4 | 0) + Math.imul(line, 8) | 0) + Math.imul(a, 2) | 0) + moved | 0), ((t[(o + to | 0)] === from) ? 1 : 0)) === 1)) t[(o + to | 0)] = from;
+      else {
+        t[(o + to | 0)] = HBCode.Near(c, (q + 81 | 0), (0 + a | 0), a, t[(o + to | 0)]);
+        moved = 1;
+      }
+    }
+  },
+};
+
+export const HBDraft = {
+  S_OUT: 0,
+  S_IN: 1,
+  S_COOL: 2,
+  S_WIND: 3,
+  S_FROM: 4,
+  S_SHELTER: 5,
+  S_MONTH: 6,
+  S_HOUR: 7,
+  S_SUN: 8,
+  S_LAT: 9,
+  S_WINDOWS: 10,
+  S_DOORS: 11,
+  S_INSUL: 12,
+  S_TIGHT: 13,
+  S_HVAC: 14,
+  S_FANS: 15,
+  S_FIRE: 16,
+  S_GAINS: 17,
+  S_GROUND: 18,
+  S_DESIGN: 19,
+  S_LISTED: 20,
+  S_LIST: 24,
+  MAX_LISTED: 40,
+  SETTINGS: 64,
+  HV_AUTO: 0,
+  HV_OFF: 1,
+  HV_HEAT: 2,
+  HV_BOTH: 3,
+  M_PHASE: 0,
+  M_CURSOR: 1,
+  M_SUB: 2,
+  M_CODE: 3,
+  M_NX: 4,
+  M_NY: 5,
+  M_OX: 6,
+  M_OY: 7,
+  M_SIZE: 8,
+  M_LEVELS: 9,
+  M_ZONES: 10,
+  M_LINKS: 11,
+  M_PATHS: 12,
+  M_HEAD: 13,
+  M_TAIL: 14,
+  M_MODE: 15,
+  M_NEWTON: 16,
+  M_OUTER: 17,
+  M_ACTIVE: 18,
+  M_LINE: 19,
+  M_STEPS: 20,
+  M_FOUND: 21,
+  M_SWEEP: 22,
+  M_LIST: 23,
+  M_PLACED: 24,
+  M_STUCK: 25,
+  M_BARE: 26,
+  M_BIGGEST: 27,
+  M_ROW: 28,
+  IDLE: 0,
+  GRID: 1,
+  WALLS: 2,
+  FLOORS: 3,
+  ROOMS: 4,
+  SURFACES: 5,
+  OPENINGS: 6,
+  SLABS: 7,
+  THINGS: 8,
+  SUN: 9,
+  FLOW: 10,
+  HEAT: 11,
+  AIR: 12,
+  SPREAD: 13,
+  JETS: 14,
+  ADVICE: 15,
+  DONE: 16,
+  OK: 0,
+  NO_HOUSE: 1,
+  TOO_BIG: 2,
+  MAX_LEVELS: 8,
+  MAX_ZONES: 80,
+  MAX_LINKS: 640,
+  MAX_PATHS: 3000,
+  MAX_CELLS: 24576,
+  CELL: 150,
+  LV: 32,
+  LV_ROW: 4,
+  ZI: 64,
+  ZI_ROW: 8,
+  ZI_LEVEL: 0,
+  ZI_USE: 1,
+  ZI_CELLS: 2,
+  ZI_STATE: 3,
+  ZI_HEATED: 4,
+  ZI_BATH: 5,
+  ZI_CELL: 6,
+  ZI_BED: 7,
+  LI: 704,
+  LI_ROW: 8,
+  LI_KIND: 0,
+  LI_ID: 1,
+  LI_A: 2,
+  LI_B: 3,
+  LI_OPEN: 4,
+  LI_X: 5,
+  LI_Y: 6,
+  LI_LEVEL: 7,
+  PI: 5824,
+  PI_ROW: 5,
+  PI_A: 0,
+  PI_B: 1,
+  PI_LINK: 2,
+  PI_WHEN: 3,
+  PI_LAW: 4,
+  INTS: 20824,
+  L_WINDOW: 3,
+  L_CRACKS: 5,
+  L_ROOF: 6,
+  L_HOLE: 7,
+  L_FAN: 8,
+  L_FLUE: 9,
+  ALWAYS: 0,
+  INNER_OPEN: 1,
+  INNER_SHUT: 2,
+  OUTER_OPEN: 3,
+  OUTER_SHUT: 4,
+  FAN_ON: 5,
+  FLUE_OPEN: 6,
+  FLUE_SHUT: 7,
+  ORIFICE: 0,
+  CRACK: 1,
+  FAN: 2,
+  AS_SET: 0,
+  FANS_ON: 1,
+  NIGHT: 2,
+  AIRING: 3,
+  H_ACH: 0,
+  H_VOLUME: 1,
+  H_AREA: 2,
+  H_HEATING: 3,
+  H_COOLING: 4,
+  H_FABRIC: 5,
+  H_VENT: 6,
+  H_SUN: 7,
+  H_GAINS: 8,
+  H_DESIGN: 9,
+  H_ACH50: 10,
+  H_Q50: 11,
+  H_IMBALANCE: 12,
+  H_ENERGY: 13,
+  H_WINDPA: 14,
+  H_LAST: 15,
+  H_EASE: 16,
+  H_PHI0: 17,
+  H_LO: 18,
+  H_HI: 19,
+  H_S: 20,
+  H_WMAX: 21,
+  H_TMIN: 22,
+  H_TMAX: 23,
+  H_WORST: 24,
+  H_AIRING: 25,
+  ZD: 32,
+  ZD_ROW: 32,
+  Z_AREA: 0,
+  Z_SPACE: 1,
+  Z_HEIGHT: 2,
+  Z_ELEV: 3,
+  Z_X: 4,
+  Z_Y: 5,
+  Z_T: 6,
+  Z_P: 7,
+  Z_SUN: 8,
+  Z_GAIN: 9,
+  Z_CAP: 10,
+  Z_COLD: 11,
+  Z_HEATING: 12,
+  Z_FABRIC: 13,
+  Z_VENT: 14,
+  Z_FRESH: 15,
+  Z_ACH: 16,
+  Z_ROOF: 17,
+  Z_GROUND: 18,
+  Z_PEOPLE: 19,
+  Z_NIGHT: 20,
+  Z_CO2: 21,
+  Z_AIRING: 22,
+  Z_SUCK: 23,
+  Z_KEEP: 24,
+  Z_LOAD: 25,
+  Z_DR: 26,
+  Z_SRC: 27,
+  Z_OUT: 28,
+  Z_MIXED: 29,
+  LD: 2592,
+  LD_ROW: 20,
+  L_AREA: 0,
+  L_W: 1,
+  L_H: 2,
+  L_Z: 3,
+  L_CP: 4,
+  L_NX: 5,
+  L_NY: 6,
+  L_AB: 7,
+  L_BA: 8,
+  L_PART: 9,
+  L_SPEED: 10,
+  L_MIX: 11,
+  L_WARMED: 12,
+  L_GLASS: 13,
+  L_AIR: 14,
+  L_WALL: 15,
+  L_BEAR: 16,
+  L_NET: 17,
+  PD: 15392,
+  PD_ROW: 5,
+  P_Z: 0,
+  P_C: 1,
+  P_DP: 2,
+  P_FLOW: 3,
+  P_RISE: 4,
+  G: 30392,
+  MF: 36792,
+  A: 43192,
+  R: 49592,
+  X: 49672,
+  DOUBLES: 49752,
+  C_ZONE: 0,
+  C_BITS: 24576,
+  C_LIST: 49152,
+  CELLINTS: 73728,
+  NO_RIGHT: 1,
+  NO_UP: 2,
+  HOLE: 4,
+  SLAB: 8,
+  UNSEEN: -2,
+  GRAVITY: 9.81,
+  RHO: 1.2,
+  CP: 1006,
+  CD: 0.6,
+  CD2RHO: 0.9295160030897801,
+  SOFT: 0.001,
+  WINDOW_OPENS: 0.5,
+  UNDERCUT: 0.01,
+  GAP: 0.0015,
+  FAN_STALL: 150,
+  INNER_WALL: 2,
+  INNER_SLAB: 1.5,
+  INNER_CRACK: 1,
+  STIR: 0.05,
+  SLICES: 8,
+  NewSettings() {
+    let s = new Int32Array(64);
+    HBDraft.Winter(s);
+    return s;
+  },
+  NewInts() {
+    return new Int32Array(20824);
+  },
+  NewDoubles() {
+    return new Float64Array(49752);
+  },
+  NewCells() {
+    return new Int32Array(73728);
+  },
+  Winter(s) {
+    for (let i = 0; (i < 64); i++) s[i] = 0;
+    s[0] = (-50);
+    s[1] = 205;
+    s[2] = 260;
+    s[3] = 40;
+    s[4] = 300;
+    s[5] = 1;
+    s[6] = 1;
+    s[7] = 22;
+    s[8] = 60;
+    s[9] = 40;
+    s[12] = 2;
+    s[13] = 2;
+    s[17] = 50;
+    s[18] = 100;
+    s[19] = (-120);
+  },
+  SummerNight(s) {
+    HBDraft.Winter(s);
+    s[0] = 190;
+    s[3] = 25;
+    s[4] = 225;
+    s[6] = 7;
+    s[7] = 22;
+    s[10] = 1;
+    s[14] = 1;
+    s[18] = 150;
+  },
+  Listed(s, id) {
+    for (let i = 0; (i < s[20]); i++) if ((s[(24 + i | 0)] === id)) return true;
+    return false;
+  },
+  IsOpen(s, type, outer, id) {
+    if ((type === 4)) return true;
+    let open = ((type === 3) ? (s[10] === 1) : (!outer && (s[11] === 0)));
+    return (HBDraft.Listed(s, id) ? !open : open);
+  },
+  UWall(level) {
+    return ((level <= 0) ? 1.7 : ((level === 1) ? 0.6 : ((level === 2) ? 0.34 : 0.13)));
+  },
+  UWindow(level) {
+    return ((level <= 0) ? 5 : ((level === 1) ? 2.8 : ((level === 2) ? 1.7 : 0.8)));
+  },
+  UDoor(level) {
+    return ((level <= 0) ? 3 : ((level === 1) ? 2.2 : ((level === 2) ? 1.8 : 0.8)));
+  },
+  URoof(level) {
+    return ((level <= 0) ? 2 : ((level === 1) ? 0.35 : ((level === 2) ? 0.15 : 0.1)));
+  },
+  UGround(level) {
+    return ((level <= 0) ? 0.8 : ((level === 1) ? 0.5 : ((level === 2) ? 0.3 : 0.13)));
+  },
+  Glass(level) {
+    return ((level <= 0) ? 0.6 : ((level === 1) ? 0.52 : 0.38));
+  },
+  LeakArea(tight) {
+    return ((tight <= 0) ? 12 : ((tight === 1) ? 6 : ((tight === 2) ? 2.2 : ((tight === 3) ? 0.45 : 0))));
+  },
+  LeakEdge(tight) {
+    return ((tight <= 0) ? 8 : ((tight === 1) ? 4 : ((tight === 2) ? 1.5 : ((tight === 3) ? 0.3 : 0))));
+  },
+  Pow65(x) {
+    let a = Math.sqrt(x), b = Math.sqrt(Math.sqrt(a));
+    return ((a * b) * Math.sqrt(Math.sqrt(b)));
+  },
+  Sin(deg) {
+    let v = (deg - (360 * Math.floor((deg / 360))));
+    if ((v > 270)) v = (v - 360);
+    else if ((v > 90)) v = (180 - v);
+    let x = (v * 0.017453292519943295), q = (x * x), term = x, sum = x;
+    for (let k = 2; (k < 18); k = (k + 2 | 0)) {
+      term = (((-term) * q) / (Math.imul(k, ((k + 1 | 0)))));
+      sum = (sum + term);
+    }
+    return sum;
+  },
+  Cos(deg) {
+    return HBDraft.Sin((deg + 90));
+  },
+  Angle(y, x) {
+    let ax = Math.abs(x), ay = Math.abs(y), hi = Math.max(ax, ay);
+    if ((hi === 0)) return 0;
+    let z = (Math.min(ax, ay) / hi), plus = 0;
+    if ((z > 0.41421356237309503)) {
+      z = (((z - 1)) / ((z + 1)));
+      plus = 45;
+    }
+    let q = (z * z), term = z, sum = z;
+    for (let k = 3; (k < 21); k = (k + 2 | 0)) {
+      term = ((-term) * q);
+      sum = (sum + (term / k));
+    }
+    let a = ((sum * 57.29577951308232) + plus);
+    if ((ay > ax)) a = (90 - a);
+    if ((x < 0)) a = (180 - a);
+    if ((y < 0)) a = (360 - a);
+    return ((a >= 360) ? (a - 360) : a);
+  },
+  WallCp(shelter, off) {
+    let a = Math.abs((off - (360 * Math.floor((off / 360)))));
+    if ((a > 180)) a = (360 - a);
+    let k = Math.min(3, (Math.trunc(((a / 45))) | 0));
+    let t = ((a / 45) - k);
+    return ((HBDraft.CpAt(shelter, k) * ((1 - t))) + (HBDraft.CpAt(shelter, (k + 1 | 0)) * t));
+  },
+  CpAt(shelter, k) {
+    if ((shelter <= 0)) return ((k === 0) ? 0.7 : ((k === 1) ? 0.35 : ((k === 2) ? (-0.5) : ((k === 3) ? (-0.4) : (-0.2)))));
+    if ((shelter === 1)) return ((k === 0) ? 0.4 : ((k === 1) ? 0.1 : ((k === 2) ? (-0.3) : ((k === 3) ? (-0.35) : (-0.2)))));
+    return ((k === 0) ? 0.2 : ((k === 1) ? 0.05 : ((k === 2) ? (-0.25) : ((k === 3) ? (-0.3) : (-0.25)))));
+  },
+  Density(celsius) {
+    return (353.05 / ((celsius + 273.15)));
+  },
+  Begin(t, s, m, d) {
+    for (let i = 0; (i < 704); i++) m[i] = 0;
+    for (let i = 0; (i < 2592); i++) d[i] = 0;
+    let end = HBStore.At(t[0]), x0 = 0, y0 = 0, x1 = 0, y1 = 0, n = 0;
+    let any = false;
+    let o = HBDraft.LowestLevel(t);
+    while (((o >= 0) && (n < 8))) {
+      let q = (32 + Math.imul(n, 4) | 0);
+      m[q] = t[o];
+      m[(q + 1 | 0)] = t[(o + 3 | 0)];
+      m[(q + 2 | 0)] = t[(o + 4 | 0)];
+      n++;
+      o = HBGeom.LevelAbove(t, t[o]);
+    }
+    for (o = 8; (o < end); o = (o + 12 | 0)) {
+      if ((t[(o + 1 | 0)] !== 2)) continue;
+      let lx = Math.min(t[(o + 3 | 0)], t[(o + 5 | 0)]), hx = Math.max(t[(o + 3 | 0)], t[(o + 5 | 0)]);
+      let ly = Math.min(t[(o + 4 | 0)], t[(o + 6 | 0)]), hy = Math.max(t[(o + 4 | 0)], t[(o + 6 | 0)]);
+      if ((!any || (lx < x0))) x0 = lx;
+      if ((!any || (ly < y0))) y0 = ly;
+      if ((!any || (hx > x1))) x1 = hx;
+      if ((!any || (hy > y1))) y1 = hy;
+      any = true;
+    }
+    if ((!any || (n === 0))) {
+      m[3] = 1;
+      m[0] = 16;
+      return;
+    }
+    let size = 150, nx = 0, ny = 0;
+    while (true) {
+      nx = ((((x1 - x0 | 0)) / size | 0) + 6 | 0);
+      ny = ((((y1 - y0 | 0)) / size | 0) + 6 | 0);
+      if ((((nx < 2000) && (ny < 2000)) && (Math.imul(Math.imul(nx, ny), n) <= 24576))) break;
+      size = (size + 10 | 0);
+    }
+    m[4] = nx;
+    m[5] = ny;
+    m[8] = size;
+    m[9] = n;
+    m[6] = ((x0 - Math.imul(2, size) | 0) - 7 | 0);
+    m[7] = ((y0 - Math.imul(2, size) | 0) - 7 | 0);
+    m[10] = 1;
+    d[38] = (s[0] * 0.1);
+    d[14] = HBDraft.Dynamic((s[3] * 0.1));
+    HBDraft.Next(m, 1);
+  },
+  LowestLevel(t) {
+    let id = HBGeom.LowestLevel(t);
+    return ((id > 0) ? HBStore.Find(t, id) : (-1));
+  },
+  Dynamic(speed) {
+    return ((0.6 * speed) * speed);
+  },
+  Next(m, phase) {
+    m[0] = phase;
+    m[1] = 0;
+    m[2] = 0;
+  },
+  Row(zone) {
+    return (32 + Math.imul(zone, 32) | 0);
+  },
+  LevelIndex(m, id) {
+    for (let i = 0; (i < m[9]); i++) if ((m[(32 + Math.imul(i, 4) | 0)] === id)) return i;
+    return (-1);
+  },
+  CellAt(m, level, x, y) {
+    if (((level < 0) || (m[4] === 0))) return (-1);
+    let ix = (Math.trunc(Math.floor((((x - m[6])) / m[8]))) | 0), iy = (Math.trunc(Math.floor((((y - m[7])) / m[8]))) | 0);
+    if (((((ix < 0) || (iy < 0)) || (ix >= m[4])) || (iy >= m[5]))) return (-1);
+    return (Math.imul(((Math.imul(level, m[5]) + iy | 0)), m[4]) + ix | 0);
+  },
+  ZoneAt(m, c, level, x, y) {
+    let i = HBDraft.CellAt(m, level, x, y);
+    return ((i < 0) ? 0 : c[(0 + i | 0)]);
+  },
+  Step(t, s, m, d, c, f, found, budget) {
+    while ((((budget > 0) && (m[0] !== 16)) && (m[0] !== 0))) {
+      let ph = m[0], used;
+      if ((ph === 1)) used = HBDraft.StepGrid(m, c, budget);
+      else if ((ph === 2)) used = HBDraft.StepWalls(t, m, c);
+      else if ((ph === 3)) used = HBDraft.StepFloors(t, m, c);
+      else if ((ph === 4)) used = HBDraft.StepRooms(m, d, c, budget);
+      else if ((ph === 5)) used = HBDraft.StepSurfaces(t, s, m, d, c);
+      else if ((ph === 6)) used = HBDraft.StepOpenings(t, s, m, d, c);
+      else if ((ph === 7)) used = HBDraft.StepSlabs(s, m, d, c, budget);
+      else if ((ph === 8)) used = HBDraft.StepThings(t, s, m, d, c);
+      else if ((ph === 9)) used = HBDraft.StepSun(t, s, m, d);
+      else if ((ph === 10)) used = HBDraft.StepFlow(s, m, d);
+      else if ((ph === 11)) used = HBDraft.StepHeat(s, m, d);
+      else if ((ph === 15)) used = HBDraftAir.StepAdvice(t, s, m, d, c, f, found);
+      else used = HBDraftAir.Step(t, s, m, d, c, f, budget);
+      budget = (budget - used | 0);
+      m[20] = (m[20] + 1 | 0);
+    }
+    return m[0];
+  },
+  StepGrid(m, c, budget) {
+    let n = Math.imul(Math.imul(m[4], m[5]), m[9]), i = m[1], stop = Math.min(n, (i + budget | 0)), used = (stop - i | 0);
+    for (; (i < stop); i++) {
+      c[(0 + i | 0)] = (-2);
+      c[(24576 + i | 0)] = 0;
+    }
+    m[1] = i;
+    if ((i >= n)) {
+      HBDraft.Next(m, 2);
+      m[1] = 8;
+    }
+    return (used + 1 | 0);
+  },
+  Closes(t, o) {
+    if ((t[(o + 1 | 0)] !== 2)) return false;
+    let l = HBStore.Find(t, t[(o + 2 | 0)]);
+    return (((l >= 0) && (Math.imul(t[(o + 7 | 0)], 4) >= Math.imul(t[(l + 4 | 0)], 3))) && (HBStore.WallLength(t, o) >= 1));
+  },
+  StepWalls(t, m, c) {
+    let o = m[1];
+    if ((o >= HBStore.At(t[0]))) {
+      HBDraft.Next(m, 3);
+      m[1] = 8;
+      return 1;
+    }
+    m[1] = (o + 12 | 0);
+    if (!HBDraft.Closes(t, o)) return 1;
+    let level = HBDraft.LevelIndex(m, t[(o + 2 | 0)]);
+    if ((level < 0)) return 1;
+    let len = HBStore.WallLength(t, o), x = t[(o + 3 | 0)], y = t[(o + 4 | 0)];
+    let ux = (((t[(o + 5 | 0)] - x)) / len), uy = (((t[(o + 6 | 0)] - y)) / len), e = ((t[(o + 8 | 0)] * 0.5) + 5);
+    return (HBDraft.Cut(m, c, level, (x - (ux * e)), (y - (uy * e)), (x + (ux * ((len + e)))), (y + (uy * ((len + e))))) + 10 | 0);
+  },
+  Cut(m, c, level, ax, ay, bx, by) {
+    let nx = m[4], ny = m[5], size = m[8], hits = 0, at = (24576 + Math.imul(Math.imul(level, nx), ny) | 0);
+    let ox = (m[6] + (size * 0.5)), oy = (m[7] + (size * 0.5));
+    ax = (ax + 0.013);
+    bx = (bx + 0.013);
+    let dx = (bx - ax), dy = (by - ay);
+    let r0 = Math.max(0, (Math.trunc(Math.ceil((((Math.min(ay, by) - oy)) / size))) | 0)), r1 = Math.min((ny - 1 | 0), (Math.trunc(Math.floor((((Math.max(ay, by) - oy)) / size))) | 0));
+    if ((dy !== 0)) for (let r = r0; (r <= r1); r++) {
+      let q = (Math.trunc(Math.floor(((((ax + (((((oy + Math.imul(r, size)) - ay)) / dy) * dx)) - ox)) / size))) | 0);
+      if (((q < 0) || (q >= (nx - 1 | 0)))) continue;
+      c[((at + Math.imul(r, nx) | 0) + q | 0)] = (c[((at + Math.imul(r, nx) | 0) + q | 0)] | 1);
+      hits++;
+    }
+    let c0 = Math.max(0, (Math.trunc(Math.ceil((((Math.min(ax, bx) - ox)) / size))) | 0)), c1 = Math.min((nx - 1 | 0), (Math.trunc(Math.floor((((Math.max(ax, bx) - ox)) / size))) | 0));
+    if ((dx !== 0)) for (let q = c0; (q <= c1); q++) {
+      let r = (Math.trunc(Math.floor(((((ay + (((((ox + Math.imul(q, size)) - ax)) / dx) * dy)) - oy)) / size))) | 0);
+      if (((r < 0) || (r >= (ny - 1 | 0)))) continue;
+      c[((at + Math.imul(r, nx) | 0) + q | 0)] = (c[((at + Math.imul(r, nx) | 0) + q | 0)] | 2);
+      hits++;
+    }
+    return hits;
+  },
+  StepFloors(t, m, c) {
+    let o = m[1];
+    if ((o >= HBStore.At(t[0]))) {
+      HBDraft.Next(m, 4);
+      return 1;
+    }
+    m[1] = (o + 12 | 0);
+    if ((t[(o + 1 | 0)] !== 4)) return 1;
+    let level = HBDraft.LevelIndex(m, t[(o + 2 | 0)]);
+    if ((level < 0)) return 1;
+    let size = m[8], nx = m[4], bit = ((t[(o + 7 | 0)] === 1) ? 4 : 8), used = 5;
+    for (let r = 0; (r < m[5]); r++) {
+      let y = (m[7] + (((r + 0.5)) * size));
+      if (((y < t[(o + 4 | 0)]) || (y > t[(o + 6 | 0)]))) continue;
+      let left = HBGeom.FloorEdge(t, o, 0, y), right = HBGeom.FloorEdge(t, o, 1, y);
+      let q0 = Math.max(0, (Math.trunc(Math.ceil(((((left - m[6])) / size) - 0.5))) | 0)), q1 = Math.min((nx - 1 | 0), (Math.trunc(Math.floor(((((right - m[6])) / size) - 0.5))) | 0));
+      let at = (24576 + Math.imul(((Math.imul(level, m[5]) + r | 0)), nx) | 0);
+      for (let q = q0; (q <= q1); q++) {
+        c[(at + q | 0)] = (c[(at + q | 0)] | bit);
+        used++;
+      }
+    }
+    return used;
+  },
+  StepRooms(m, d, c, budget) {
+    let nx = m[4], per = Math.imul(nx, m[5]), level = m[2], head = m[13], tail = m[14], used = 0, z = m[23];
+    let first = Math.imul(level, per), stop = (first + per | 0);
+    while ((used < budget)) {
+      if ((head < tail)) {
+        let i = c[(49152 + head | 0)], x = (i % nx | 0), bits = c[(24576 + i | 0)];
+        head++;
+        used = (used + 2 | 0);
+        if ((((x < (nx - 1 | 0)) && (((bits & 1)) === 0)) && (c[((0 + i | 0) + 1 | 0)] === (-2)))) {
+          c[((0 + i | 0) + 1 | 0)] = z;
+          c[(49152 + tail | 0)] = (i + 1 | 0);
+          tail++;
+        }
+        if ((((x > 0) && (((c[((24576 + i | 0) - 1 | 0)] & 1)) === 0)) && (c[((0 + i | 0) - 1 | 0)] === (-2)))) {
+          c[((0 + i | 0) - 1 | 0)] = z;
+          c[(49152 + tail | 0)] = (i - 1 | 0);
+          tail++;
+        }
+        if (((((i + nx | 0) < stop) && (((bits & 2)) === 0)) && (c[((0 + i | 0) + nx | 0)] === (-2)))) {
+          c[((0 + i | 0) + nx | 0)] = z;
+          c[(49152 + tail | 0)] = (i + nx | 0);
+          tail++;
+        }
+        if (((((i - nx | 0) >= first) && (((c[((24576 + i | 0) - nx | 0)] & 2)) === 0)) && (c[((0 + i | 0) - nx | 0)] === (-2)))) {
+          c[((0 + i | 0) - nx | 0)] = z;
+          c[(49152 + tail | 0)] = (i - nx | 0);
+          tail++;
+        }
+        if ((head === tail)) {
+          HBDraft.CloseRoom(m, d, c, z, level, tail);
+          used = (used + tail | 0);
+          head = 0;
+          tail = 0;
+        }
+        continue;
+      }
+      let k = m[1];
+      if ((k === 0)) {
+        z = 0;
+        k = first;
+      }
+      else {
+        while (((k < stop) && (c[(0 + k | 0)] !== (-2)))) {
+          k++;
+          used++;
+        }
+        z = m[10];
+      }
+      m[1] = (k + 1 | 0);
+      if ((k >= stop)) {
+        level++;
+        m[2] = level;
+        m[1] = 0;
+        first = (first + per | 0);
+        stop = (stop + per | 0);
+        if ((level < m[9])) continue;
+        let n = m[10];
+        for (let i = 0; (i < Math.imul(n, 80)); i++) d[(30392 + i | 0)] = 0;
+        HBDraft.Next(m, 5);
+        m[1] = 8;
+        m[13] = 0;
+        m[14] = 0;
+        m[23] = 0;
+        return (used + 1 | 0);
+      }
+      if ((z >= 80)) {
+        z = (-1);
+        m[3] = 2;
+      }
+      c[(0 + k | 0)] = z;
+      c[49152] = k;
+      head = 0;
+      tail = 1;
+      used++;
+    }
+    m[13] = head;
+    m[14] = tail;
+    m[23] = z;
+    return used;
+  },
+  CloseRoom(m, d, c, z, level, n) {
+    let nx = m[4], per = Math.imul(nx, m[5]), size = m[8];
+    let cell = ((size * size) * 1E-06);
+    if ((z === 0)) {
+      for (let k = 0; (k < n); k++) if ((((c[(24576 + c[(49152 + k | 0)] | 0)] & 12)) === 8)) m[26] = (m[26] + 1 | 0);
+      return;
+    }
+    if ((z < 0)) return;
+    if (((n * cell) < 0.4)) {
+      for (let k = 0; (k < n); k++) c[(0 + c[(49152 + k | 0)] | 0)] = (-1);
+      return;
+    }
+    let q = HBDraft.Row(z), w = (64 + Math.imul(z, 8) | 0), l = (32 + Math.imul(level, 4) | 0), solid = 0;
+    let sx = 0, sy = 0;
+    for (let i = 0; (i < 32); i++) d[(q + i | 0)] = 0;
+    for (let i = 0; (i < 8); i++) m[(w + i | 0)] = 0;
+    for (let k = 0; (k < n); k++) {
+      let i = c[(49152 + k | 0)];
+      sx = (sx + (i % nx | 0));
+      sy = (sy + (((i - Math.imul(level, per) | 0)) / nx | 0));
+      if ((((c[(24576 + i | 0)] & 4)) === 0)) solid++;
+    }
+    sx = (sx / n);
+    sy = (sy / n);
+    let near = 0;
+    for (let k = 0; (k < n); k++) {
+      let i = c[(49152 + k | 0)];
+      let ax = ((i % nx | 0) - sx), ay = ((((i - Math.imul(level, per) | 0)) / nx | 0) - sy), far = ((ax * ax) + (ay * ay));
+      if (((k === 0) || (far < near))) {
+        near = far;
+        m[(w + 6 | 0)] = i;
+      }
+    }
+    m[(w + 0 | 0)] = level;
+    m[(w + 2 | 0)] = n;
+    d[(q + 1 | 0)] = (n * cell);
+    d[(q + 0 | 0)] = (solid * cell);
+    d[(q + 2 | 0)] = (m[(l + 2 | 0)] * 0.001);
+    d[(q + 3 | 0)] = (m[(l + 1 | 0)] * 0.001);
+    d[(q + 4 | 0)] = (m[6] + ((((m[(w + 6 | 0)] % nx | 0) + 0.5)) * size));
+    d[(q + 5 | 0)] = (m[7] + ((((((m[(w + 6 | 0)] - Math.imul(level, per) | 0)) / nx | 0) + 0.5)) * size));
+    d[1] = (d[1] + ((n * cell) * d[(q + 2 | 0)]));
+    d[2] = (d[2] + (solid * cell));
+    if ((n > m[27])) m[27] = n;
+    m[10] = (z + 1 | 0);
+  },
+  AddLink(m, d, kind, id, a, b, level, x, y) {
+    let k = m[11];
+    if ((k >= 640)) {
+      m[3] = 2;
+      return (-1);
+    }
+    m[11] = (k + 1 | 0);
+    let l = (704 + Math.imul(k, 8) | 0), q = (2592 + Math.imul(k, 20) | 0);
+    m[(l + 0 | 0)] = kind;
+    m[(l + 1 | 0)] = id;
+    m[(l + 2 | 0)] = a;
+    m[(l + 3 | 0)] = b;
+    m[(l + 4 | 0)] = 0;
+    m[(l + 5 | 0)] = HBGrid.Round(x);
+    m[(l + 6 | 0)] = HBGrid.Round(y);
+    m[(l + 7 | 0)] = level;
+    for (let i = 0; (i < 20); i++) d[(q + i | 0)] = 0;
+    return k;
+  },
+  AddPath(m, d, link, when, law, z, coefficient) {
+    let k = m[12];
+    if ((coefficient <= 0)) return;
+    if ((k >= 3000)) {
+      m[3] = 2;
+      return;
+    }
+    m[12] = (k + 1 | 0);
+    let p = (5824 + Math.imul(k, 5) | 0), q = (15392 + Math.imul(k, 5) | 0), l = (704 + Math.imul(link, 8) | 0);
+    m[(p + 0 | 0)] = m[(l + 2 | 0)];
+    m[(p + 1 | 0)] = m[(l + 3 | 0)];
+    m[(p + 2 | 0)] = link;
+    m[(p + 3 | 0)] = when;
+    m[(p + 4 | 0)] = law;
+    d[(q + 0 | 0)] = z;
+    d[(q + 1 | 0)] = coefficient;
+    d[(q + 2 | 0)] = 0;
+    d[(q + 3 | 0)] = 0;
+    d[(q + 4 | 0)] = 0;
+  },
+  CrackOf(q50) {
+    return (((q50 * 1.2) / 3600) / HBDraft.Pow65(50));
+  },
+  Bearing(t, x, y) {
+    let a = ((90 + t[6] | 0) - HBDraft.Angle(y, x));
+    return (a - (360 * Math.floor((a / 360))));
+  },
+  Conduct(d, a, b, wk) {
+    d[((30392 + Math.imul(a, 80) | 0) + b | 0)] = (d[((30392 + Math.imul(a, 80) | 0) + b | 0)] + wk);
+    d[((30392 + Math.imul(b, 80) | 0) + a | 0)] = (d[((30392 + Math.imul(b, 80) | 0) + a | 0)] + wk);
+  },
+  StepSurfaces(t, s, m, d, c) {
+    let o = m[1];
+    if ((o >= HBStore.At(t[0]))) {
+      HBDraft.Next(m, 6);
+      m[1] = 8;
+      return 1;
+    }
+    m[1] = (o + 12 | 0);
+    if (!HBDraft.Closes(t, o)) return 1;
+    let level = HBDraft.LevelIndex(m, t[(o + 2 | 0)]), first = m[11];
+    if ((level < 0)) return 1;
+    let len = HBStore.WallLength(t, o), x = t[(o + 3 | 0)], y = t[(o + 4 | 0)], ux = (((t[(o + 5 | 0)] - x)) / len), uy = (((t[(o + 6 | 0)] - y)) / len);
+    let off = ((t[(o + 8 | 0)] * 0.5) + (m[8] * 0.75)), high = (m[((32 + Math.imul(level, 4) | 0) + 2 | 0)] * 0.001), elev = (m[((32 + Math.imul(level, 4) | 0) + 1 | 0)] * 0.001);
+    let n = (Math.trunc(Math.ceil((len / m[8]))) | 0);
+    let piece = (((len / n) * 0.001) * high);
+    for (let k = 0; (k < n); k++) {
+      let at = ((((k + 0.5)) * len) / n), px = (x + (ux * at)), py = (y + (uy * at));
+      let a = HBDraft.ZoneAt(m, c, level, (px - (uy * off)), (py + (ux * off))), b = HBDraft.ZoneAt(m, c, level, (px + (uy * off)), (py - (ux * off)));
+      if ((((a === b) || (a < 0)) || (b < 0))) continue;
+      HBDraft.Conduct(d, a, b, (piece * ((((a === 0) || (b === 0)) ? HBDraft.UWall(s[12]) : 2))));
+      let link = first;
+      while (((link < m[11]) && !(((m[((704 + Math.imul(link, 8) | 0) + 2 | 0)] === a) && (m[((704 + Math.imul(link, 8) | 0) + 3 | 0)] === b))))) link++;
+      if ((link === m[11])) {
+        link = HBDraft.AddLink(m, d, 5, t[o], a, b, level, px, py);
+        if ((link < 0)) return n;
+        HBDraft.Face(t, s, m, d, link, uy, (-ux));
+      }
+      let q = (2592 + Math.imul(link, 20) | 0);
+      d[(q + 0 | 0)] = (d[(q + 0 | 0)] + piece);
+    }
+    for (let link = first; (link < m[11]); link++) {
+      let l = (704 + Math.imul(link, 8) | 0);
+      let outer = ((m[(l + 2 | 0)] === 0) || (m[(l + 3 | 0)] === 0));
+      let q50 = (d[((2592 + Math.imul(link, 20) | 0) + 0 | 0)] * ((outer ? HBDraft.LeakArea(s[13]) : 1)));
+      if (outer) d[11] = (d[11] + q50);
+      HBDraft.AddPath(m, d, link, 0, 1, (elev + (high * 0.2)), HBDraft.CrackOf((q50 * 0.5)));
+      HBDraft.AddPath(m, d, link, 0, 1, (elev + (high * 0.8)), HBDraft.CrackOf((q50 * 0.5)));
+    }
+    return (Math.imul(n, 2) + 5 | 0);
+  },
+  Face(t, s, m, d, link, x, y) {
+    let l = (704 + Math.imul(link, 8) | 0), q = (2592 + Math.imul(link, 20) | 0);
+    d[(q + 5 | 0)] = x;
+    d[(q + 6 | 0)] = y;
+    if (((m[(l + 2 | 0)] !== 0) && (m[(l + 3 | 0)] !== 0))) return;
+    let bear = ((m[(l + 3 | 0)] === 0) ? HBDraft.Bearing(t, x, y) : HBDraft.Bearing(t, (-x), (-y)));
+    d[(q + 16 | 0)] = bear;
+    d[(q + 4 | 0)] = HBDraft.WallCp(s[5], (bear - s[4]));
+  },
+  StepOpenings(t, s, m, d, c) {
+    let o = m[1];
+    if ((o >= HBStore.At(t[0]))) {
+      HBDraft.Next(m, 7);
+      return 1;
+    }
+    m[1] = (o + 12 | 0);
+    if ((t[(o + 1 | 0)] !== 3)) return 1;
+    let w = HBStore.Find(t, t[(o + 3 | 0)]);
+    if (((w < 0) || !HBDraft.Closes(t, w))) return 1;
+    let level = HBDraft.LevelIndex(m, t[(w + 2 | 0)]), type = t[(o + 8 | 0)];
+    if ((level < 0)) return 1;
+    let len = HBStore.WallLength(t, w), ux = (((t[(w + 5 | 0)] - t[(w + 3 | 0)] | 0)) / len), uy = (((t[(w + 6 | 0)] - t[(w + 4 | 0)] | 0)) / len);
+    let mid = (t[(o + 4 | 0)] + (t[(o + 5 | 0)] * 0.5)), x = (t[(w + 3 | 0)] + (ux * mid)), y = (t[(w + 4 | 0)] + (uy * mid)), off = ((t[(w + 8 | 0)] * 0.5) + (m[8] * 0.75));
+    let a = HBDraft.ZoneAt(m, c, level, (x - (uy * off)), (y + (ux * off))), b = HBDraft.ZoneAt(m, c, level, (x + (uy * off)), (y - (ux * off)));
+    if ((((a === b) || (a < 0)) || (b < 0))) return 10;
+    let link = HBDraft.AddLink(m, d, type, t[o], a, b, level, x, y);
+    if ((link < 0)) return 10;
+    HBDraft.Face(t, s, m, d, link, uy, (-ux));
+    let outer = ((a === 0) || (b === 0));
+    let l = (704 + Math.imul(link, 8) | 0), q = (2592 + Math.imul(link, 20) | 0);
+    let wide = (t[(o + 5 | 0)] * 0.001), high = (t[(o + 6 | 0)] * 0.001), sill = ((m[((32 + Math.imul(level, 4) | 0) + 1 | 0)] * 0.001) + (t[(o + 7 | 0)] * 0.001)), area = (wide * high);
+    let window = (type === 3), passage = (type === 4);
+    m[(l + 4 | 0)] = (HBDraft.IsOpen(s, type, outer, t[o]) ? 1 : 0);
+    let free = (window ? (area * 0.5) : area);
+    d[(q + 0 | 0)] = free;
+    d[(q + 1 | 0)] = wide;
+    d[(q + 2 | 0)] = high;
+    d[(q + 3 | 0)] = sill;
+    d[(q + 15 | 0)] = area;
+    d[(q + 13 | 0)] = (HBDraft.UWindow(s[12]) / 7.7);
+    if (outer) HBDraft.Conduct(d, a, b, (area * Math.max(0, (((window ? HBDraft.UWindow(s[12]) : (passage ? 0 : HBDraft.UDoor(s[12])))) - HBDraft.UWall(s[12])))));
+    for (let k = 0; (k < 8); k++) HBDraft.AddPath(m, d, link, (passage ? 0 : (outer ? 3 : 1)), 0, (sill + ((((k + 0.5)) * high) / 8)), ((free / 8) * 0.9295160030897801));
+    if (passage) return 30;
+    if (outer) {
+      let q50 = ((2 * ((wide + high))) * HBDraft.LeakEdge(s[13]));
+      d[11] = (d[11] + q50);
+      HBDraft.AddPath(m, d, link, 4, 1, (sill + (high * 0.1)), HBDraft.CrackOf((q50 * 0.5)));
+      HBDraft.AddPath(m, d, link, 4, 1, (sill + (high * 0.9)), HBDraft.CrackOf((q50 * 0.5)));
+    }
+    else {
+      HBDraft.AddPath(m, d, link, 2, 0, (sill + 0.005), ((wide * 0.01) * 0.9295160030897801));
+      HBDraft.AddPath(m, d, link, 2, 0, (sill + (high * 0.7)), ((((wide + (2 * high))) * 0.0015) * 0.9295160030897801));
+    }
+    return 30;
+  },
+  StepSlabs(s, m, d, c, budget) {
+    let per = Math.imul(m[4], m[5]), n = Math.imul(per, m[9]), i = m[1], stop = Math.min(n, (i + budget | 0)), used = (stop - i | 0);
+    let cell = ((m[8] * m[8]) * 1E-06);
+    for (; (i < stop); i++) {
+      let z = c[(0 + i | 0)];
+      if ((z <= 0)) continue;
+      let level = (i / per | 0), q = HBDraft.Row(z), above = (((i + per | 0) < n) ? c[((0 + i | 0) + per | 0)] : 0);
+      if ((above === 0)) {
+        d[(q + 17 | 0)] = (d[(q + 17 | 0)] + cell);
+        HBDraft.Conduct(d, z, 0, (cell * HBDraft.URoof(s[12])));
+      }
+      if ((level === 0)) {
+        d[(q + 18 | 0)] = (d[(q + 18 | 0)] + (cell * HBDraft.UGround(s[12])));
+        continue;
+      }
+      let below = c[((0 + i | 0) - per | 0)];
+      if ((below < 0)) continue;
+      if ((below === 0)) {
+        HBDraft.Conduct(d, z, 0, (cell * HBDraft.UGround(s[12])));
+        continue;
+      }
+      if ((((c[(24576 + i | 0)] & 4)) === 0)) {
+        HBDraft.Conduct(d, z, below, (cell * 1.5));
+        continue;
+      }
+      let link = ((m[23] > 0) ? (m[23] - 1 | 0) : (-1));
+      if ((((link < 0) || (m[((704 + Math.imul(link, 8) | 0) + 2 | 0)] !== below)) || (m[((704 + Math.imul(link, 8) | 0) + 3 | 0)] !== z))) {
+        link = (m[11] - 1 | 0);
+        while (((link >= 0) && !((((m[((704 + Math.imul(link, 8) | 0) + 0 | 0)] === 7) && (m[((704 + Math.imul(link, 8) | 0) + 2 | 0)] === below)) && (m[((704 + Math.imul(link, 8) | 0) + 3 | 0)] === z))))) link--;
+        if ((link < 0)) link = HBDraft.AddLink(m, d, 7, 0, below, z, level, 0, 0);
+        if ((link < 0)) continue;
+        m[23] = (link + 1 | 0);
+      }
+      let l = (2592 + Math.imul(link, 20) | 0);
+      d[(l + 0 | 0)] = (d[(l + 0 | 0)] + cell);
+      d[(l + 1 | 0)] = ((d[(l + 1 | 0)] + m[6]) + ((((i % m[4] | 0) + 0.5)) * m[8]));
+      d[(l + 2 | 0)] = ((d[(l + 2 | 0)] + m[7]) + ((((((i - Math.imul(level, per) | 0)) / m[4] | 0) + 0.5)) * m[8]));
+    }
+    m[1] = i;
+    if ((i < n)) return (used + 1 | 0);
+    for (let k = (m[11] - 1 | 0); (k >= 0); k--) {
+      let l = (704 + Math.imul(k, 8) | 0), q = (2592 + Math.imul(k, 20) | 0);
+      if ((m[(l + 0 | 0)] !== 7)) continue;
+      let count = HBGrid.Round((d[(q + 0 | 0)] / cell));
+      m[(l + 5 | 0)] = HBGrid.Round((d[(q + 1 | 0)] / count));
+      m[(l + 6 | 0)] = HBGrid.Round((d[(q + 2 | 0)] / count));
+      m[(l + 4 | 0)] = 1;
+      d[(q + 1 | 0)] = 0;
+      d[(q + 2 | 0)] = 0;
+      d[(q + 3 | 0)] = (m[((32 + Math.imul(m[(l + 7 | 0)], 4) | 0) + 1 | 0)] * 0.001);
+      HBDraft.AddPath(m, d, k, 0, 0, d[(q + 3 | 0)], (d[(q + 0 | 0)] * 0.9295160030897801));
+    }
+    for (let z = 1; (z < m[10]); z++) {
+      let roof = d[(HBDraft.Row(z) + 17 | 0)], q50 = (roof * HBDraft.LeakArea(s[13]));
+      if ((roof <= 0)) continue;
+      let link = HBDraft.AddLink(m, d, 6, 0, z, 0, m[((64 + Math.imul(z, 8) | 0) + 0 | 0)], d[(HBDraft.Row(z) + 4 | 0)], d[(HBDraft.Row(z) + 5 | 0)]);
+      if ((link < 0)) break;
+      d[((2592 + Math.imul(link, 20) | 0) + 0 | 0)] = roof;
+      d[11] = (d[11] + q50);
+      HBDraft.AddPath(m, d, link, 0, 1, (d[(HBDraft.Row(z) + 3 | 0)] + d[(HBDraft.Row(z) + 2 | 0)]), HBDraft.CrackOf(q50));
+    }
+    HBDraft.Next(m, 8);
+    m[1] = 8;
+    return ((used + m[11] | 0) + 1 | 0);
+  },
+  StepThings(t, s, m, d, c) {
+    let o = m[1];
+    if ((o >= HBStore.At(t[0]))) {
+      HBDraft.EndThings(s, m, d);
+      HBDraft.Next(m, 9);
+      return m[10];
+    }
+    m[1] = (o + 12 | 0);
+    let kind = t[(o + 1 | 0)], level = HBDraft.LevelIndex(m, t[(o + 2 | 0)]);
+    if ((level < 0)) return 1;
+    let x = t[(o + 3 | 0)], y = t[(o + 4 | 0)];
+    if ((kind === 9)) {
+      let in0 = HBDraft.ZoneAt(m, c, level, x, y);
+      if ((((in0 > 0) && (t[(o + 5 | 0)] !== 0)) && (((m[((64 + Math.imul(in0, 8) | 0) + 1 | 0)] < 100) || (m[((64 + Math.imul(in0, 8) | 0) + 1 | 0)] >= 1000))))) m[((64 + Math.imul(in0, 8) | 0) + 1 | 0)] = (100 + t[(o + 5 | 0)] | 0);
+      return 5;
+    }
+    if ((kind === 5)) {
+      let cos = HBStore.Cos(t[(o + 5 | 0)]), sin = HBStore.Sin(t[(o + 5 | 0)]), run = t[(o + 7 | 0)];
+      for (let k = (m[11] - 1 | 0); (k >= 0); k--) {
+        let l = (704 + Math.imul(k, 8) | 0);
+        if (((m[(l + 0 | 0)] !== 7) || (m[(l + 7 | 0)] !== (level + 1 | 0)))) continue;
+        let dx = (m[(l + 5 | 0)] - x), dy = (m[(l + 6 | 0)] - y), along = ((dx * cos) + (dy * sin)), side = ((dy * cos) - (dx * sin));
+        if (((((along > (-500)) && (along < (run + 500))) && (side > (-1500))) && (side < 1500))) m[(l + 1 | 0)] = t[o];
+      }
+      let foot = HBDraft.ZoneAt(m, c, level, (x - (cos * 300)), (y - (sin * 300)));
+      if ((foot > 0)) HBDraft.Guess(m, foot, 8, 20);
+      return 10;
+    }
+    if ((kind !== 6)) return 1;
+    let z = HBDraft.ZoneAt(m, c, level, x, y), type = t[(o + 6 | 0)];
+    if ((z <= 0)) return 2;
+    let q = HBDraft.Row(z), i = (64 + Math.imul(z, 8) | 0);
+    if ((((type === 0) || (type === 25)) || (type === 26))) {
+      HBDraft.Guess(m, z, ((type === 26) ? 11 : 1), 90);
+      if ((m[(i + 7 | 0)] === 0)) m[(i + 7 | 0)] = t[o];
+      d[(q + 19 | 0)] = (d[(q + 19 | 0)] + ((((type === 25) || ((type === 0) && (t[(o + 7 | 0)] >= 1350))) ? 2 : 1)));
+    }
+    else if ((((type === 8) || (type === 10)) || (type === 9))) {
+      HBDraft.Guess(m, z, 2, 80);
+      if ((m[(i + 5 | 0)] === 0)) {
+        m[(i + 5 | 0)] = 1;
+        HBDraft.Fan(t, m, d, o, z, level, 90);
+      }
+    }
+    else if ((type === 2)) HBDraft.Guess(m, z, 3, 70);
+    else if ((type === 35)) HBDraft.Fan(t, m, d, o, z, level, 350);
+    else if ((type === 46)) HBDraft.Guess(m, z, 10, 95);
+    else if ((((type === 3) || (type === 29)) || (type === 21))) HBDraft.Guess(m, z, 4, 60);
+    else if (((type === 13) || (type === 12))) HBDraft.Guess(m, z, 7, 50);
+    else if ((type === 4)) HBDraft.Guess(m, z, 5, 40);
+    else if ((type === 1)) HBDraft.Guess(m, z, 6, 45);
+    else if ((type === 38)) {
+      d[(q + 10 | 0)] = (d[(q + 10 | 0)] + ((((t[(o + 7 | 0)] * 0.001) * t[(o + 9 | 0)]) * 0.002) * 1000));
+      m[24] = (m[24] | 1);
+      for (let k = 0; (k < m[11]); k++) {
+        let l = (704 + Math.imul(k, 8) | 0);
+        if ((((m[(l + 0 | 0)] !== 3) || (m[(l + 7 | 0)] !== level)) || ((m[(l + 2 | 0)] !== z) && (m[(l + 3 | 0)] !== z)))) continue;
+        let dx = (m[(l + 5 | 0)] - x), dy = (m[(l + 6 | 0)] - y), reach = (500 + (d[((2592 + Math.imul(k, 20) | 0) + 1 | 0)] * 500));
+        if ((((dx * dx) + (dy * dy)) < (reach * reach))) d[((2592 + Math.imul(k, 20) | 0) + 12 | 0)] = 1;
+      }
+      return 20;
+    }
+    else if ((type === 36)) m[24] = (m[24] | 2);
+    else if ((type === 37)) m[24] = (m[24] | 4);
+    else if ((type === 39)) {
+      HBDraft.Guess(m, z, 4, 30);
+      if ((s[16] === 2)) d[(q + 10 | 0)] = (d[(q + 10 | 0)] + 4000);
+      let link = HBDraft.AddLink(m, d, 9, t[o], z, 0, level, x, y);
+      if ((link < 0)) return 5;
+      let top = (32 + Math.imul(((m[9] - 1 | 0)), 4) | 0);
+      let hearth = (d[(q + 3 | 0)] + 0.4), rise = (((((m[(top + 1 | 0)] + m[(top + 2 | 0)] | 0)) * 0.001) + 1.5) - hearth);
+      d[((2592 + Math.imul(link, 20) | 0) + 0 | 0)] = 0.05;
+      d[((2592 + Math.imul(link, 20) | 0) + 3 | 0)] = hearth;
+      d[((2592 + Math.imul(link, 20) | 0) + 4 | 0)] = (-0.5);
+      m[((704 + Math.imul(link, 8) | 0) + 4 | 0)] = ((s[16] > 0) ? 1 : 0);
+      let p = m[12];
+      HBDraft.AddPath(m, d, link, 6, 0, hearth, 0.04647580015448901);
+      HBDraft.AddPath(m, d, link, 7, 0, hearth, 0.0027885480092693406);
+      for (; (p < m[12]); p++) d[((15392 + Math.imul(p, 5) | 0) + 4 | 0)] = rise;
+    }
+    return 5;
+  },
+  Guess(m, z, use, weight) {
+    let i = ((64 + Math.imul(z, 8) | 0) + 1 | 0), now = m[i];
+    if (((now >= 100) && (now < 200))) return;
+    if ((weight > (((now >= 1000) ? (((now - 1000 | 0)) / 100 | 0) : 0)))) m[i] = ((1000 + Math.imul(weight, 100) | 0) + use | 0);
+  },
+  Fan(t, m, d, o, z, level, flow) {
+    let link = HBDraft.AddLink(m, d, 8, t[o], z, 0, level, t[(o + 3 | 0)], t[(o + 4 | 0)]);
+    if ((link >= 0)) HBDraft.AddPath(m, d, link, 5, 2, (d[(HBDraft.Row(z) + 3 | 0)] + 2), ((flow * 1.2) / 3600));
+  },
+  EndThings(s, m, d) {
+    let placed = m[24], hvac = s[14];
+    if (((hvac === 0) && (placed === 0))) hvac = 2;
+    let total = 0;
+    for (let z = 1; (z < m[10]); z++) {
+      let i = (64 + Math.imul(z, 8) | 0), q = HBDraft.Row(z), use = m[(i + 1 | 0)];
+      use = ((use >= 1000) ? (((use - 1000 | 0)) % 100 | 0) : ((use >= 100) ? (use - 100 | 0) : 0));
+      if ((use === 0)) use = ((d[(q + 0 | 0)] < 2.5) ? 9 : 0);
+      m[(i + 1 | 0)] = use;
+      if (((((use === 1) || (use === 11))) && (d[(q + 19 | 0)] === 0))) d[(q + 19 | 0)] = ((use === 1) ? 2 : 1);
+      m[(i + 4 | 0)] = (((use !== 10) && (use !== 9)) ? 1 : 0);
+      d[(q + 6 | 0)] = (((m[(i + 4 | 0)] === 1) && (hvac !== 1)) ? (s[1] * 0.1) : (((s[1] + s[0] | 0)) * 0.05));
+      d[(q + 9 | 0)] = ((((m[(i + 4 | 0)] * d[(q + 0 | 0)]) * 5) * s[17]) * 0.01);
+      d[(q + 25 | 0)] = (m[(i + 4 | 0)] * (((d[(30392 + Math.imul(z, 80) | 0)] + d[(q + 18 | 0)]) + ((0.1 * d[(q + 1 | 0)]) * d[(q + 2 | 0)]))));
+      total = (total + d[(q + 25 | 0)]);
+    }
+    let shared = ((((((placed & 2)) > 0) ? 15000 : 0)) + (((((placed & 4)) > 0) ? 8000 : 0)) | 0), cool = ((((placed & 4)) > 0) ? 8000 : 0);
+    for (let z = 1; (z < m[10]); z++) {
+      let q = HBDraft.Row(z), heated = m[((64 + Math.imul(z, 8) | 0) + 4 | 0)];
+      let part = ((total > 0) ? (d[(q + 25 | 0)] / total) : 0);
+      if ((hvac === 1)) {
+        d[(q + 10 | 0)] = 0;
+        d[(q + 11 | 0)] = 0;
+      }
+      else if ((hvac === 0)) {
+        d[(q + 10 | 0)] = (d[(q + 10 | 0)] + (shared * part));
+        d[(q + 11 | 0)] = (cool * part);
+      }
+      else {
+        d[(q + 10 | 0)] = (heated * 1000000);
+        d[(q + 11 | 0)] = ((hvac === 3) ? (heated * 1000000) : 0);
+      }
+    }
+  },
+  SunOn(month, hour, lat, clear, bearing) {
+    let decl = ((month === 1) ? (-20.9) : ((month === 2) ? (-13) : ((month === 3) ? (-2.4) : ((month === 4) ? 9.4 : ((month === 5) ? 18.8 : ((month === 6) ? 23.1 : ((month === 7) ? 21.2 : ((month === 8) ? 13.5 : ((month === 9) ? 2.2 : ((month === 10) ? (-9.6) : ((month === 11) ? (-18.9) : (-23))))))))))));
+    let h = (((hour - 12)) * 15), up = ((HBDraft.Sin(lat) * HBDraft.Sin(decl)) + ((HBDraft.Cos(lat) * HBDraft.Cos(decl)) * HBDraft.Cos(h)));
+    if ((up <= 0.02)) return 0;
+    let north = ((HBDraft.Cos(lat) * HBDraft.Sin(decl)) - ((HBDraft.Sin(lat) * HBDraft.Cos(decl)) * HBDraft.Cos(h))), east = ((-HBDraft.Cos(decl)) * HBDraft.Sin(h));
+    let beam = ((1000 * up) / ((up + 0.13))), sky = (0.12 * beam), on = ((north * HBDraft.Cos(bearing)) + (east * HBDraft.Sin(bearing)));
+    let bright = (((beam * Math.max(0, on)) + (0.5 * sky)) + (0.1 * (((beam * up) + sky)))), grey = (75 * up);
+    return ((clear * bright) + (((1 - clear)) * grey));
+  },
+  StepSun(t, s, m, d) {
+    for (let k = 0; (k < m[11]); k++) {
+      let l = (704 + Math.imul(k, 8) | 0), q = (2592 + Math.imul(k, 20) | 0), a = m[(l + 2 | 0)], b = m[(l + 3 | 0)];
+      if (((m[(l + 0 | 0)] !== 3) || ((a !== 0) && (b !== 0)))) continue;
+      let z = HBDraft.Row((a + b | 0));
+      let w = ((d[(q + 15 | 0)] * HBDraft.Glass(s[12])) * HBDraft.SunOn(s[6], s[7], s[9], (s[8] * 0.01), d[(q + 16 | 0)]));
+      d[(z + 8 | 0)] = (d[(z + 8 | 0)] + w);
+      d[7] = (d[7] + w);
+    }
+    let volume = Math.max(1, d[1]), cold = (((s[1] - s[19] | 0)) * 0.1), load = 0;
+    d[10] = (d[11] / volume);
+    for (let z = 1; (z < m[10]); z++) {
+      let q = HBDraft.Row(z);
+      d[8] = (d[8] + d[(q + 9 | 0)]);
+      load = (load + ((d[(30392 + Math.imul(z, 80) | 0)] * cold) + ((d[(q + 18 | 0)] * ((s[1] - s[18] | 0))) * 0.1)));
+    }
+    d[9] = (load + ((((((d[10] / 20) * volume) * 1.2) * 1006) / 3600) * cold));
+    d[16] = 1;
+    d[15] = 1000;
+    m[15] = 0;
+    HBDraft.Next(m, ((m[10] > 1) ? 10 : 16));
+    if ((m[10] <= 1)) m[3] = 1;
+    return (m[11] + 1 | 0);
+  },
+  On(s, m, p) {
+    let when = m[(p + 3 | 0)], mode = m[15];
+    if ((when === 0)) return true;
+    if ((when === 5)) return ((mode === 1) || ((mode === 0) && (s[15] === 1)));
+    let open = (m[((704 + Math.imul(m[(p + 2 | 0)], 8) | 0) + 4 | 0)] === 1);
+    if (((when === 6) || (when === 7))) {
+      if ((mode !== 0)) open = false;
+      return (open === ((when === 6)));
+    }
+    let inner = ((when === 1) || (when === 2));
+    if ((mode === 1)) {
+      if (!inner) open = false;
+    }
+    else if ((mode === 2)) {
+      if (inner) open = false;
+    }
+    else if ((mode === 3)) open = (inner || (m[((704 + Math.imul(m[(p + 2 | 0)], 8) | 0) + 0 | 0)] === 3));
+    return (open === (((when === 1) || (when === 3))));
+  },
+  Flow(law, k, dp) {
+    if ((law === 2)) return Math.max(0, (k * ((1 + (dp / 150)))));
+    let a = Math.abs(dp);
+    let v = ((law === 1) ? (((a < 0.001) ? (a * 10.746078283213178) : HBDraft.Pow65(a))) : (((a < 0.001) ? (a * 31.622776601683793) : Math.sqrt(a))));
+    return ((dp < 0) ? ((-k) * v) : (k * v));
+  },
+  Slope(law, k, dp) {
+    if ((law === 2)) return ((dp > (-150)) ? (k / 150) : 0);
+    let a = Math.abs(dp);
+    if ((law === 1)) return (k * (((a < 0.001) ? 10.746078283213178 : ((0.65625 * HBDraft.Pow65(a)) / a))));
+    return (k * (((a < 0.001) ? 31.622776601683793 : (0.5 / Math.sqrt(a)))));
+  },
+  Drive(s, m, d) {
+    let mode = m[15];
+    let outer = d[38], wind = ((mode === 3) ? Math.max(d[14], HBDraft.Dynamic(3)) : d[14]), ro = HBDraft.Density(outer);
+    for (let k = 0; (k < m[12]); k++) {
+      let p = (5824 + Math.imul(k, 5) | 0), q = (15392 + Math.imul(k, 5) | 0), a = m[(p + 0 | 0)], b = m[(p + 1 | 0)];
+      let ra = ((mode === 3) ? ro : HBDraft.Density(d[(HBDraft.Row(a) + 6 | 0)])), rb = ((mode === 3) ? ro : HBDraft.Density(d[(HBDraft.Row(b) + 6 | 0)]));
+      let w = (d[((2592 + Math.imul(m[(p + 2 | 0)], 20) | 0) + 4 | 0)] * wind);
+      let dp = ((((((rb - ra)) * 9.81) * d[(q + 0 | 0)]) + (((a === 0) ? w : 0))) - (((b === 0) ? w : 0)));
+      if ((d[(q + 4 | 0)] > 0)) dp = (dp + ((((ro - (((s[16] === 2) ? HBDraft.Density(120) : ra)))) * 9.81) * d[(q + 4 | 0)]));
+      d[(q + 2 | 0)] = dp;
+    }
+  },
+  Along(s, m, d, step) {
+    let sum = 0;
+    for (let k = 0; (k < m[12]); k++) {
+      let p = (5824 + Math.imul(k, 5) | 0), q = (15392 + Math.imul(k, 5) | 0), a = m[(p + 0 | 0)], b = m[(p + 1 | 0)];
+      if (!HBDraft.On(s, m, p)) continue;
+      let da = ((a === 0) ? 0 : d[(49672 + a | 0)]), db = ((b === 0) ? 0 : d[(49672 + b | 0)]);
+      if ((da === db)) continue;
+      sum = (sum + (HBDraft.Flow(m[(p + 4 | 0)], d[(q + 1 | 0)], (((d[(HBDraft.Row(a) + 7 | 0)] - d[(HBDraft.Row(b) + 7 | 0)]) + d[(q + 2 | 0)]) + (step * ((da - db))))) * ((da - db))));
+    }
+    return sum;
+  },
+  StepFlow(s, m, d) {
+    let n = m[10], sub = m[2];
+    if ((sub === 0)) {
+      HBDraft.Drive(s, m, d);
+      d[39] = 0;
+      m[16] = 0;
+      m[2] = 1;
+      return m[12];
+    }
+    if ((sub === 1)) {
+      for (let i = 0; (i < n); i++) {
+        d[(49592 + i | 0)] = 0;
+        for (let j = 0; (j < n); j++) d[((43192 + Math.imul(i, 80) | 0) + j | 0)] = 0;
+      }
+      for (let k = 0; (k < m[12]); k++) {
+        let p = (5824 + Math.imul(k, 5) | 0), q = (15392 + Math.imul(k, 5) | 0), a = m[(p + 0 | 0)], b = m[(p + 1 | 0)];
+        d[(q + 3 | 0)] = 0;
+        if (!HBDraft.On(s, m, p)) continue;
+        let dp = ((d[(HBDraft.Row(a) + 7 | 0)] - d[(HBDraft.Row(b) + 7 | 0)]) + d[(q + 2 | 0)]), v = HBDraft.Flow(m[(p + 4 | 0)], d[(q + 1 | 0)], dp), g = HBDraft.Slope(m[(p + 4 | 0)], d[(q + 1 | 0)], dp);
+        d[(q + 3 | 0)] = v;
+        d[(49592 + a | 0)] = (d[(49592 + a | 0)] - v);
+        d[(49592 + b | 0)] = (d[(49592 + b | 0)] + v);
+        d[((43192 + Math.imul(a, 80) | 0) + a | 0)] = (d[((43192 + Math.imul(a, 80) | 0) + a | 0)] + g);
+        d[((43192 + Math.imul(b, 80) | 0) + b | 0)] = (d[((43192 + Math.imul(b, 80) | 0) + b | 0)] + g);
+        d[((43192 + Math.imul(a, 80) | 0) + b | 0)] = (d[((43192 + Math.imul(a, 80) | 0) + b | 0)] - g);
+        d[((43192 + Math.imul(b, 80) | 0) + a | 0)] = (d[((43192 + Math.imul(b, 80) | 0) + a | 0)] - g);
+      }
+      let worst = 0;
+      for (let i = 1; (i < n); i++) worst = Math.max(worst, Math.abs(d[(49592 + i | 0)]));
+      if ((m[15] === 0)) d[12] = worst;
+      m[16] = (m[16] + 1 | 0);
+      if (((worst < 1E-10) || (m[16] > 80))) {
+        if ((worst >= 1E-07)) m[25] = (m[25] + 1 | 0);
+        HBDraft.Settle(s, m, d);
+        return (Math.imul(m[12], 2) + Math.imul(n, n) | 0);
+      }
+      for (let i = 1; (i < n); i++) d[((43192 + Math.imul(i, 80) | 0) + i | 0)] = (d[((43192 + Math.imul(i, 80) | 0) + i | 0)] + 1E-09);
+      m[2] = 2;
+      m[28] = 1;
+      return (Math.imul(m[12], 2) + Math.imul(n, n) | 0);
+    }
+    if ((sub === 2)) {
+      let used = HBDraft.Eliminate(m, d);
+      if ((m[28] >= n)) m[2] = 3;
+      return used;
+    }
+    if ((sub === 3)) {
+      HBDraft.Substitute(m, d);
+      d[17] = HBDraft.Along(s, m, d, 0);
+      d[18] = 0;
+      d[19] = 1;
+      d[20] = 1;
+      m[19] = 0;
+      m[2] = 4;
+      return (Math.imul(n, n) + m[12] | 0);
+    }
+    let at = d[20], phi = HBDraft.Along(s, m, d, at), goal = (0.3 * Math.abs(d[17]));
+    m[19] = (m[19] + 1 | 0);
+    if ((((phi <= goal) && (((phi >= (-goal)) || ((d[19] === at) && (at >= 1))))) || (m[19] > 40))) {
+      for (let i = 1; (i < n); i++) d[(HBDraft.Row(i) + 7 | 0)] = (d[(HBDraft.Row(i) + 7 | 0)] + (at * d[(49672 + i | 0)]));
+      m[2] = 1;
+      return m[12];
+    }
+    if ((phi > 0)) d[19] = at;
+    else d[18] = at;
+    d[20] = (((d[18] + d[19])) * 0.5);
+    return m[12];
+  },
+  Eliminate(m, d) {
+    let n = m[10], i = m[28], ri = (43192 + Math.imul(i, 80) | 0);
+    for (let k = 1; (k < i); k++) {
+      let rk = (43192 + Math.imul(k, 80) | 0);
+      if ((d[(ri + k | 0)] === 0)) continue;
+      let w = (d[(ri + k | 0)] / d[(rk + k | 0)]);
+      for (let j = (k + 1 | 0); (j < n); j++) d[(ri + j | 0)] = (d[(ri + j | 0)] - (w * d[(rk + j | 0)]));
+      d[(ri + k | 0)] = 0;
+      d[(49592 + i | 0)] = (d[(49592 + i | 0)] - (w * d[(49592 + k | 0)]));
+    }
+    m[28] = (i + 1 | 0);
+    return ((Math.imul(i, n) / 2 | 0) + 1 | 0);
+  },
+  Substitute(m, d) {
+    let n = m[10];
+    for (let i = (n - 1 | 0); (i >= 1); i--) {
+      let v = d[(49592 + i | 0)];
+      for (let j = (i + 1 | 0); (j < n); j++) v = (v - (d[((43192 + Math.imul(i, 80) | 0) + j | 0)] * d[(49672 + j | 0)]));
+      d[(49672 + i | 0)] = (v / d[((43192 + Math.imul(i, 80) | 0) + i | 0)]);
+    }
+  },
+  Move(d, from, to, kg) {
+    d[((36792 + Math.imul(from, 80) | 0) + to | 0)] = (d[((36792 + Math.imul(from, 80) | 0) + to | 0)] + kg);
+  },
+  Between(d, from, to) {
+    return ((d[((36792 + Math.imul(from, 80) | 0) + to | 0)] * 3600) / 1.2);
+  },
+  Conducts(d, a, b) {
+    return d[((30392 + Math.imul(a, 80) | 0) + b | 0)];
+  },
+  Settle(s, m, d) {
+    let n = m[10], mode = m[15];
+    for (let i = 0; (i < n); i++) for (let j = 0; (j < n); j++) d[((36792 + Math.imul(i, 80) | 0) + j | 0)] = 0;
+    for (let k = 0; (k < m[11]); k++) {
+      let q = (2592 + Math.imul(k, 20) | 0);
+      d[(q + 17 | 0)] = 0;
+      d[(q + 11 | 0)] = 0;
+      if ((mode === 0)) {
+        d[(q + 7 | 0)] = 0;
+        d[(q + 8 | 0)] = 0;
+        d[(q + 9 | 0)] = 0;
+      }
+    }
+    for (let k = 0; (k < m[12]); k++) {
+      let p = (5824 + Math.imul(k, 5) | 0), a = m[(p + 0 | 0)], b = m[(p + 1 | 0)], q = (2592 + Math.imul(m[(p + 2 | 0)], 20) | 0);
+      let v = d[((15392 + Math.imul(k, 5) | 0) + 3 | 0)];
+      if ((v > 0)) HBDraft.Move(d, a, b, v);
+      else if ((v < 0)) HBDraft.Move(d, b, a, (-v));
+      d[(q + 17 | 0)] = (d[(q + 17 | 0)] + v);
+      d[(q + 11 | 0)] = (d[(q + 11 | 0)] + Math.abs(v));
+      if ((mode !== 0)) continue;
+      if ((v > 0)) {
+        d[(q + 7 | 0)] = (d[(q + 7 | 0)] + v);
+        d[(q + 9 | 0)] = (d[(q + 9 | 0)] + 0.125);
+      }
+      else d[(q + 8 | 0)] = (d[(q + 8 | 0)] - v);
+    }
+    for (let z = 1; (z < n); z++) d[(HBDraft.Row(z) + 29 | 0)] = 0;
+    for (let k = 0; (k < m[11]); k++) HBDraft.Mix(s, m, d, k);
+    if ((mode === 0)) {
+      HBDraft.Next(m, 11);
+      m[18] = 0;
+      return;
+    }
+    for (let z = 1; (z < n); z++) {
+      let q = HBDraft.Row(z);
+      let all = (-d[(q + 29 | 0)]), volume = (d[(q + 1 | 0)] * d[(q + 2 | 0)]);
+      for (let j = 0; (j < n); j++) all = (all + d[((36792 + Math.imul(j, 80) | 0) + z | 0)]);
+      let ach = (((all * 3600) / 1.2) / volume);
+      if ((mode === 1)) d[(q + 23 | 0)] = (d[(q + 7 | 0)] - ((((HBDraft.Density(d[(q + 6 | 0)]) - HBDraft.Density(d[38]))) * 9.81) * ((d[(q + 3 | 0)] + 0.4))));
+      else if ((mode === 2)) d[(q + 20 | 0)] = ach;
+      else {
+        d[(q + 22 | 0)] = ach;
+        d[25] = (d[25] + (((d[(36792 + z | 0)] * 3600) / 1.2) / d[1]));
+      }
+    }
+    if ((mode === 2)) HBDraft.Breath(m, d);
+    if ((mode === 3)) {
+      for (let k = 0; (k < m[11]); k++) d[((2592 + Math.imul(k, 20) | 0) + 14 | 0)] = ((d[((2592 + Math.imul(k, 20) | 0) + 17 | 0)] * 3600) / 1.2);
+      for (let z = 1; (z < n); z++) d[(HBDraft.Row(z) + 7 | 0)] = d[(HBDraft.Row(z) + 24 | 0)];
+      HBDraft.Finish(m, d);
+      HBDraft.Next(m, 12);
+      return;
+    }
+    m[15] = (mode + 1 | 0);
+    HBDraft.Next(m, 10);
+  },
+  Mix(s, m, d, k) {
+    let l = (704 + Math.imul(k, 8) | 0), q = (2592 + Math.imul(k, 20) | 0), kind = m[(l + 0 | 0)], a = m[(l + 2 | 0)], b = m[(l + 3 | 0)], mode = m[15];
+    let through = d[(q + 11 | 0)], net = Math.abs(d[(q + 17 | 0)]), more = 0;
+    d[(q + 11 | 0)] = 0;
+    if (((kind === 7) && (mode !== 3))) {
+      let ta = d[(HBDraft.Row(a) + 6 | 0)], tb = d[(HBDraft.Row(b) + 6 | 0)];
+      if ((ta <= tb)) return;
+      let wide = (1.1283791670955126 * Math.sqrt(d[(q + 0 | 0)]));
+      more = Math.max(0, (((((0.055 * wide) * wide) * Math.sqrt((((9.81 * wide) * ((ta - tb))) / ((ta + 273.15))))) * 1.2) - net));
+    }
+    else if (((a !== 0) && (b !== 0))) {
+      if (((kind > 4) || ((kind !== 4) && (((m[(l + 4 | 0)] === 0) || (mode === 2)))))) return;
+      more = Math.max(0, ((((0.5 * d[(q + 0 | 0)]) * 0.05) * 1.2) - net));
+      HBDraft.Move(d, a, b, more);
+      HBDraft.Move(d, b, a, more);
+      d[(HBDraft.Row(a) + 29 | 0)] = (d[(HBDraft.Row(a) + 29 | 0)] + more);
+      d[(HBDraft.Row(b) + 29 | 0)] = (d[(HBDraft.Row(b) + 29 | 0)] + more);
+      return;
+    }
+    else if ((((kind <= 4) && (((a === 0) || (b === 0)))) && ((((mode === 0) && (m[(l + 4 | 0)] === 1)) || ((mode === 3) && (kind === 3)))))) {
+      let wind2 = ((((mode === 3) ? Math.max(d[14], HBDraft.Dynamic(3)) : d[14])) / 0.6), dt = ((mode === 3) ? 0 : Math.abs((d[(HBDraft.Row(a) + 6 | 0)] - d[(HBDraft.Row(b) + 6 | 0)])));
+      let least = (((0.5 * d[(q + 0 | 0)]) * Math.sqrt((((0.001 * wind2) + ((0.0035 * d[(q + 2 | 0)]) * dt)) + 0.01))) * 1.2);
+      more = Math.max(0, (least - (((through + net)) * 0.5)));
+    }
+    if ((more <= 0)) return;
+    HBDraft.Move(d, a, b, more);
+    HBDraft.Move(d, b, a, more);
+    d[(q + 11 | 0)] = more;
+    if ((mode === 0)) {
+      d[(q + 7 | 0)] = (d[(q + 7 | 0)] + more);
+      d[(q + 8 | 0)] = (d[(q + 8 | 0)] + more);
+    }
+  },
+  Gain(s, m, d, z) {
+    let q = HBDraft.Row(z);
+    let t = d[(q + 6 | 0)], sum = ((d[(q + 8 | 0)] + d[(q + 9 | 0)]) + (d[(q + 18 | 0)] * (((s[18] * 0.1) - t))));
+    for (let j = 0; (j < m[10]); j++) if ((j !== z)) sum = (sum + (((d[((30392 + Math.imul(z, 80) | 0) + j | 0)] + (1006 * d[((36792 + Math.imul(j, 80) | 0) + z | 0)]))) * ((d[(HBDraft.Row(j) + 6 | 0)] - t))));
+    return sum;
+  },
+  StepHeat(s, m, d) {
+    let n = m[10], sub = m[2];
+    if ((sub === 0)) {
+      for (let z = 1; (z < n); z++) {
+        let q = HBDraft.Row(z), r = (43192 + Math.imul(z, 80) | 0), state = m[((64 + Math.imul(z, 8) | 0) + 3 | 0)];
+        for (let j = 1; (j < n); j++) d[(r + j | 0)] = 0;
+        if ((m[18] === 0)) d[(q + 24 | 0)] = d[(q + 6 | 0)];
+        if (((state === 1) || (state === 3))) {
+          d[(r + z | 0)] = 1;
+          d[(49592 + z | 0)] = (s[((state === 1) ? 1 : 2)] * 0.1);
+          continue;
+        }
+        let own = d[(q + 18 | 0)], rhs = (((d[(q + 8 | 0)] + d[(q + 9 | 0)]) + ((d[(q + 18 | 0)] * s[18]) * 0.1)) + (((state === 2) ? d[(q + 10 | 0)] : ((state === 4) ? (-d[(q + 11 | 0)]) : 0))));
+        for (let j = 0; (j < n); j++) {
+          if ((j === z)) continue;
+          let g = (d[((30392 + Math.imul(z, 80) | 0) + j | 0)] + (1006 * d[((36792 + Math.imul(j, 80) | 0) + z | 0)]));
+          own = (own + g);
+          if ((j === 0)) rhs = (rhs + (g * d[38]));
+          else d[(r + j | 0)] = (-g);
+        }
+        if ((own === 0)) {
+          own = 1;
+          rhs = d[(q + 6 | 0)];
+        }
+        d[(r + z | 0)] = own;
+        d[(49592 + z | 0)] = rhs;
+      }
+      m[2] = 1;
+      m[28] = 1;
+      return Math.imul(n, n);
+    }
+    if ((sub === 1)) {
+      let used = HBDraft.Eliminate(m, d);
+      if ((m[28] >= n)) m[2] = 2;
+      return used;
+    }
+    HBDraft.Substitute(m, d);
+    for (let z = 1; (z < n); z++) d[(HBDraft.Row(z) + 6 | 0)] = d[(49672 + z | 0)];
+    let again = false;
+    for (let z = 1; (z < n); z++) {
+      let q = HBDraft.Row(z), i = ((64 + Math.imul(z, 8) | 0) + 3 | 0), state = m[i];
+      let t = d[(q + 6 | 0)], low = (s[1] * 0.1), high = (s[2] * 0.1), need = (-HBDraft.Gain(s, m, d, z));
+      if ((state === 0)) {
+        if (((d[(q + 10 | 0)] > 0) && (t < (low - 1E-06)))) state = 1;
+        else if (((d[(q + 11 | 0)] > 0) && (t > (high + 1E-06)))) state = 3;
+      }
+      else if ((state === 1)) {
+        if ((need < (-0.0001))) state = 0;
+        else if ((need > (d[(q + 10 | 0)] + 0.0001))) state = 2;
+      }
+      else if ((state === 2)) {
+        if ((t > (low + 1E-06))) state = 1;
+      }
+      else if ((state === 3)) {
+        if ((need > 0.0001)) state = 0;
+        else if ((need < ((-d[(q + 11 | 0)]) - 0.0001))) state = 4;
+      }
+      else if ((t < (high - 1E-06))) state = 3;
+      if ((state !== m[i])) {
+        m[i] = state;
+        again = true;
+      }
+      d[(q + 12 | 0)] = need;
+    }
+    m[18] = (m[18] + 1 | 0);
+    if ((again && (m[18] < 30))) {
+      m[2] = 0;
+      return Math.imul(n, n);
+    }
+    let change = 0;
+    for (let z = 1; (z < n); z++) change = Math.max(change, Math.abs((d[(HBDraft.Row(z) + 6 | 0)] - d[(HBDraft.Row(z) + 24 | 0)])));
+    m[17] = (m[17] + 1 | 0);
+    if ((change > (d[15] * 0.8))) d[16] = Math.max(0.05, (d[16] * 0.6));
+    d[15] = change;
+    if (((change < 0.01) || (m[17] >= 60))) {
+      if ((change >= 0.3)) m[25] = (m[25] + 1 | 0);
+      HBDraft.Report(s, m, d);
+      m[15] = 1;
+      HBDraft.Next(m, 10);
+      return Math.imul(n, n);
+    }
+    for (let z = 1; (z < n); z++) {
+      let q = HBDraft.Row(z);
+      d[(q + 6 | 0)] = (d[(q + 24 | 0)] + (d[16] * ((d[(q + 6 | 0)] - d[(q + 24 | 0)]))));
+    }
+    HBDraft.Next(m, 10);
+    return Math.imul(n, n);
+  },
+  Report(s, m, d) {
+    let n = m[10];
+    let fresh = 0, volume = d[1], energy = 0;
+    for (let z = 1; (z < n); z++) {
+      let q = HBDraft.Row(z);
+      let t = d[(q + 6 | 0)], all = (-d[(q + 29 | 0)]), in0 = d[(36792 + z | 0)], out0 = d[(36792 + Math.imul(z, 80) | 0)], room = (d[(q + 1 | 0)] * d[(q + 2 | 0)]);
+      for (let j = 0; (j < n); j++) all = (all + d[((36792 + Math.imul(j, 80) | 0) + z | 0)]);
+      d[(q + 15 | 0)] = ((in0 * 3600) / 1.2);
+      d[(q + 16 | 0)] = (((all * 3600) / 1.2) / room);
+      d[(q + 28 | 0)] = ((out0 * 3600) / 1.2);
+      d[(q + 13 | 0)] = ((d[(30392 + Math.imul(z, 80) | 0)] * ((t - d[38]))) + (d[(q + 18 | 0)] * ((t - (s[18] * 0.1)))));
+      d[(q + 14 | 0)] = ((1006 * in0) * ((t - d[38])));
+      d[5] = (d[5] + d[(q + 13 | 0)]);
+      d[6] = (d[6] + ((1006 * out0) * ((t - d[38]))));
+      if ((d[(q + 12 | 0)] > 0)) d[3] = (d[3] + d[(q + 12 | 0)]);
+      else d[4] = (d[4] - d[(q + 12 | 0)]);
+      if ((m[((64 + Math.imul(z, 8) | 0) + 3 | 0)] === 0)) {
+        energy = Math.max(energy, Math.abs(d[(q + 12 | 0)]));
+        d[(q + 12 | 0)] = 0;
+      }
+      if (((z === 1) || (t < d[22]))) d[22] = t;
+      if (((z === 1) || (t > d[23]))) d[23] = t;
+      fresh = (fresh + ((in0 * 3600) / 1.2));
+      d[(q + 24 | 0)] = d[(q + 7 | 0)];
+    }
+    d[0] = (fresh / volume);
+    d[13] = energy;
+    for (let k = 0; (k < m[11]); k++) {
+      let l = (704 + Math.imul(k, 8) | 0), q = (2592 + Math.imul(k, 20) | 0);
+      d[(q + 7 | 0)] = ((d[(q + 7 | 0)] * 3600) / 1.2);
+      d[(q + 8 | 0)] = ((d[(q + 8 | 0)] * 3600) / 1.2);
+      let area = d[(q + 0 | 0)], part = d[(q + 9 | 0)];
+      if (((m[(l + 4 | 0)] === 0) || (area <= 0))) continue;
+      if ((m[(l + 0 | 0)] > 4)) part = ((d[(q + 7 | 0)] >= d[(q + 8 | 0)]) ? 1 : 0);
+      let ab = ((part > 0) ? ((d[(q + 7 | 0)] / 3600) / ((area * part))) : 0), ba = ((part < 1) ? ((d[(q + 8 | 0)] / 3600) / ((area * ((1 - part))))) : 0);
+      d[(q + 10 | 0)] = Math.max(ab, ba);
+      if (((m[(l + 0 | 0)] <= 4) && (d[(q + 10 | 0)] > d[21]))) d[21] = d[(q + 10 | 0)];
+    }
+  },
+  Breath(m, d) {
+    let n = m[10];
+    for (let z = 1; (z < n); z++) {
+      let r = (43192 + Math.imul(z, 80) | 0);
+      let own = ((d[(HBDraft.Row(z) + 1 | 0)] * d[(HBDraft.Row(z) + 2 | 0)]) / 28800);
+      for (let j = 0; (j < n); j++) {
+        if ((j === z)) continue;
+        let v = (d[((36792 + Math.imul(j, 80) | 0) + z | 0)] / 1.2);
+        own = (own + v);
+        d[(r + j | 0)] = (-v);
+      }
+      d[(r + z | 0)] = own;
+      d[(49592 + z | 0)] = ((((d[(HBDraft.Row(z) + 19 | 0)] * 12) / 3600) / 1000) * 1000000);
+    }
+    m[28] = 1;
+    while ((m[28] < n)) HBDraft.Eliminate(m, d);
+    HBDraft.Substitute(m, d);
+    for (let z = 1; (z < n); z++) d[(HBDraft.Row(z) + 21 | 0)] = (420 + d[(49672 + z | 0)]);
+  },
+  Finish(m, d) {
+    for (let k = 0; (k < m[11]); k++) {
+      let l = (704 + Math.imul(k, 8) | 0), a = m[(l + 2 | 0)], b = m[(l + 3 | 0)];
+      if (((m[(l + 0 | 0)] !== 3) || ((a !== 0) && (b !== 0)))) continue;
+      d[((2592 + Math.imul(k, 20) | 0) + 13 | 0)] = (((d[(HBDraft.Row((a + b | 0)) + 6 | 0)] - d[38])) * d[((2592 + Math.imul(k, 20) | 0) + 13 | 0)]);
+    }
+  },
+  Text(code) {
+    if ((code === 1)) return "No closed room yet. Close the outer walls, then air and warmth can be worked out.";
+    if ((code === 2)) return "This house is very large: some rooms or openings were left out.";
+    return "";
+  },
+  KindName(kind) {
+    switch (kind) {
+      case 0:
+        return "Door";
+      case 1:
+        return "Front door";
+      case 2:
+        return "Back door";
+      case 3:
+        return "Window";
+      case 4:
+        return "Open doorway";
+      case 5:
+        return "Cracks in the wall";
+      case 6:
+        return "Cracks in the ceiling";
+      case 7:
+        return "Stair or opening in the floor";
+      case 8:
+        return "Exhaust fan";
+      default:
+        return "Chimney";
+    }
+  },
+  UseName(use) {
+    switch (use) {
+      case 1:
+        return "Bedroom";
+      case 2:
+        return "Bathroom";
+      case 3:
+        return "Kitchen";
+      case 4:
+        return "Living room";
+      case 5:
+        return "Dining room";
+      case 6:
+        return "Study";
+      case 7:
+        return "Utility room";
+      case 8:
+        return "Hall";
+      case 9:
+        return "Closet";
+      case 10:
+        return "Garage";
+      case 11:
+        return "Nursery";
+      default:
+        return "Room";
+    }
+  },
+};
+
+export const HBDraftAir = {
+  F_COLD: 0,
+  F_VX: 24576,
+  F_VY: 49152,
+  F_SPEED: 73728,
+  F_DR: 98304,
+  DOUBLES: 147456,
+  F_SRC: 122880,
+  F_PHI: 0,
+  NewDoubles() {
+    return new Float64Array(147456);
+  },
+  REACH: 4,
+  TURBULENCE: 40,
+  RULE: 0,
+  SEV: 1,
+  ID: 2,
+  OTHER: 3,
+  ZONE: 4,
+  VALUE: 5,
+  VALUE2: 6,
+  LEVEL: 7,
+  FSTRIDE: 8,
+  MAX_FOUND: 80,
+  GOOD: 0,
+  NOTE: 1,
+  WARN: 2,
+  BAD: 3,
+  BED_DRAUGHT: 1,
+  SEAT_DRAUGHT: 2,
+  COLD_ROOM: 3,
+  STILL_AIR: 4,
+  NO_CROSS: 5,
+  STUFFY: 6,
+  STAIR_CHIMNEY: 7,
+  ENTRY_LIVING: 8,
+  HEATER_FAR: 9,
+  NO_MAKEUP: 10,
+  SMOKE_BACK: 11,
+  COLD_GLASS: 12,
+  NO_WINDOW: 13,
+  NOT_CLOSED: 14,
+  LEAKY: 15,
+  HOT_ROOM: 16,
+  GOOD_CROSS: 20,
+  GOOD_HEATER: 21,
+  GOOD_LOBBY: 22,
+  GOOD_CALM: 23,
+  NewFound() {
+    return new Int32Array(640);
+  },
+  Rating(speed, celsius) {
+    if (((speed <= 0.05) || (celsius >= 34))) return 0;
+    let a = Math.sqrt((speed - 0.05)), power = (a * Math.sqrt(Math.sqrt(a)));
+    return Math.min(100, ((((34 - Math.max(5, celsius))) * power) * ((((0.37 * speed) * 40) + 3.14))));
+  },
+  Step(t, s, m, d, c, f, budget) {
+    let ph = m[0];
+    if ((ph === 12)) return ((m[2] === 0) ? HBDraftAir.StepList(m, d, c, f, budget) : HBDraftAir.StepSources(m, d, c, f));
+    if ((ph === 13)) return ((m[2] === 0) ? HBDraftAir.StepSpread(m, c, f, budget) : HBDraftAir.StepSpeeds(m, d, c, f, budget));
+    return ((m[2] === 0) ? HBDraftAir.StepJets(m, d, c, f) : HBDraftAir.StepRating(m, d, c, f, budget));
+  },
+  StepList(m, d, c, f, budget) {
+    let n = Math.imul(Math.imul(m[4], m[5]), m[9]), i = m[1], stop = Math.min(n, (i + budget | 0)), used = (stop - i | 0);
+    if ((i === 0)) {
+      m[13] = 0;
+      for (let z = 0; (z < m[10]); z++) {
+        d[(HBDraft.Row(z) + 27 | 0)] = 0;
+        d[(HBDraft.Row(z) + 26 | 0)] = 0;
+      }
+    }
+    for (; (i < stop); i++) {
+      f[(0 + i | 0)] = 0;
+      f[(24576 + i | 0)] = 0;
+      f[(49152 + i | 0)] = 0;
+      f[(73728 + i | 0)] = 0;
+      f[(98304 + i | 0)] = 0;
+      f[(122880 + i | 0)] = 0;
+      if ((c[i] > 0)) {
+        c[(49152 + m[13] | 0)] = i;
+        m[13] = (m[13] + 1 | 0);
+      }
+    }
+    m[1] = i;
+    if ((i >= n)) {
+      m[2] = 1;
+      m[1] = 0;
+    }
+    return (used + 1 | 0);
+  },
+  Source(d, f, cell, zone, flow) {
+    f[(122880 + cell | 0)] = (f[(122880 + cell | 0)] + flow);
+    d[(HBDraft.Row(zone) + 27 | 0)] = (d[(HBDraft.Row(zone) + 27 | 0)] + flow);
+  },
+  StepSources(m, d, c, f) {
+    let k = m[1], size = m[8], per = Math.imul(m[4], m[5]);
+    if ((k >= m[11])) {
+      for (let i = 0; (i < m[13]); i++) {
+        let o = c[(49152 + i | 0)], z = c[o];
+        f[(122880 + o | 0)] = (f[(122880 + o | 0)] - (d[(HBDraft.Row(z) + 27 | 0)] / m[((64 + Math.imul(z, 8) | 0) + 2 | 0)]));
+      }
+      m[22] = 0;
+      HBDraft.Next(m, 13);
+      return m[13];
+    }
+    m[1] = (k + 1 | 0);
+    let l = (704 + Math.imul(k, 8) | 0), q = (2592 + Math.imul(k, 20) | 0), kind = m[(l + 0 | 0)], level = m[(l + 7 | 0)];
+    let net = (((d[(q + 7 | 0)] - d[(q + 8 | 0)])) / 3600);
+    if ((((net === 0) || (kind === 5)) || (kind === 6))) return 1;
+    let a = m[(l + 2 | 0)], b = m[(l + 3 | 0)];
+    let x = m[(l + 5 | 0)], y = m[(l + 6 | 0)];
+    if ((kind === 7)) {
+      let share = ((((net * size) * size) * 1E-06) / d[(q + 0 | 0)]);
+      for (let i = Math.imul(level, per); (i < Math.imul(((level + 1 | 0)), per)); i++) if ((((c[i] === b) && (((c[(24576 + i | 0)] & 4)) !== 0)) && (c[(i - per | 0)] === a))) {
+        HBDraftAir.Source(d, f, i, b, share);
+        HBDraftAir.Source(d, f, (i - per | 0), a, (-share));
+      }
+      return per;
+    }
+    if ((kind > 4)) {
+      let i = HBDraft.CellAt(m, level, x, y);
+      if (((i >= 0) && (c[i] === a))) HBDraftAir.Source(d, f, i, a, (-net));
+      return 2;
+    }
+    let nx = d[(q + 5 | 0)], ny = d[(q + 6 | 0)], wide = (d[(q + 1 | 0)] * 1000), off = (size * 1.1);
+    let n = (Math.trunc(Math.ceil(((wide * 2) / size))) | 0);
+    for (let j = 0; (j < n); j++) {
+      let at = ((((((j + 0.5)) / n) - 0.5)) * wide), px = (x - (ny * at)), py = (y + (nx * at));
+      let ia = HBDraft.CellAt(m, level, (px - (nx * off)), (py - (ny * off))), ib = HBDraft.CellAt(m, level, (px + (nx * off)), (py + (ny * off)));
+      if ((((a > 0) && (ia >= 0)) && (c[ia] === a))) HBDraftAir.Source(d, f, ia, a, ((-net) / n));
+      if ((((b > 0) && (ib >= 0)) && (c[ib] === b))) HBDraftAir.Source(d, f, ib, b, (net / n));
+    }
+    return Math.imul(n, 2);
+  },
+  StepSpread(m, c, f, budget) {
+    let nx = m[4], n = m[13], k = m[1], stop = Math.min(n, (k + Math.max(1, (budget / 2 | 0)) | 0)), used = (stop - k | 0);
+    let w = (2 / ((1 + (3.2 / Math.sqrt((m[27] + 1 | 0)))))), most = ((k === 0) ? 0 : f[0]);
+    for (; (k < stop); k++) {
+      let i = c[(49152 + k | 0)], z = c[i], bits = c[(24576 + i | 0)], sides = 0;
+      let sum = f[(122880 + i | 0)];
+      if (((((bits & 1)) === 0) && (c[(i + 1 | 0)] === z))) {
+        sum = (sum + f[((0 + i | 0) + 1 | 0)]);
+        sides++;
+      }
+      if (((((bits & 2)) === 0) && (c[(i + nx | 0)] === z))) {
+        sum = (sum + f[((0 + i | 0) + nx | 0)]);
+        sides++;
+      }
+      if (((((c[((24576 + i | 0) - 1 | 0)] & 1)) === 0) && (c[(i - 1 | 0)] === z))) {
+        sum = (sum + f[((0 + i | 0) - 1 | 0)]);
+        sides++;
+      }
+      if (((((c[((24576 + i | 0) - nx | 0)] & 2)) === 0) && (c[(i - nx | 0)] === z))) {
+        sum = (sum + f[((0 + i | 0) - nx | 0)]);
+        sides++;
+      }
+      if ((sides === 0)) continue;
+      let by = (w * (((sum / sides) - f[(0 + i | 0)])));
+      f[(0 + i | 0)] = (f[(0 + i | 0)] + by);
+      by = Math.abs(by);
+      if ((by > most)) most = by;
+    }
+    f[0] = most;
+    m[1] = k;
+    if ((k < n)) return (Math.imul(used, 2) + 1 | 0);
+    m[1] = 0;
+    m[22] = (m[22] + 1 | 0);
+    if (((most < 0.0001) || (m[22] >= 200))) m[2] = 1;
+    return (Math.imul(used, 2) + 1 | 0);
+  },
+  StepSpeeds(m, d, c, f, budget) {
+    let nx = m[4], n = m[13], k = m[1], stop = Math.min(n, (k + budget | 0)), used = (stop - k | 0);
+    for (; (k < stop); k++) {
+      let i = c[(49152 + k | 0)], z = c[i], bits = c[(24576 + i | 0)];
+      let p = f[(0 + i | 0)], vx = 0, vy = 0;
+      if (((((bits & 1)) === 0) && (c[(i + 1 | 0)] === z))) vx = (vx + (p - f[((0 + i | 0) + 1 | 0)]));
+      if (((((c[((24576 + i | 0) - 1 | 0)] & 1)) === 0) && (c[(i - 1 | 0)] === z))) vx = (vx + (f[((0 + i | 0) - 1 | 0)] - p));
+      if (((((bits & 2)) === 0) && (c[(i + nx | 0)] === z))) vy = (vy + (p - f[((0 + i | 0) + nx | 0)]));
+      if (((((c[((24576 + i | 0) - nx | 0)] & 2)) === 0) && (c[(i - nx | 0)] === z))) vy = (vy + (f[((0 + i | 0) - nx | 0)] - p));
+      let face = ((Math.imul(2, m[8]) * 0.001) * d[(HBDraft.Row(z) + 2 | 0)]);
+      f[(24576 + i | 0)] = (vx / face);
+      f[(49152 + i | 0)] = (vy / face);
+      f[(73728 + i | 0)] = ((((vx * vx) + (vy * vy))) / ((face * face)));
+    }
+    m[1] = k;
+    if ((k < n)) return (used + 1 | 0);
+    for (let j = 0; (j < n); j++) f[(0 + c[(49152 + j | 0)] | 0)] = 0;
+    f[0] = 0;
+    HBDraft.Next(m, 14);
+    return (used + n | 0);
+  },
+  Stream(m, d, k, zone, far, side) {
+    let l = (704 + Math.imul(k, 8) | 0), q = (2592 + Math.imul(k, 20) | 0), kind = m[(l + 0 | 0)];
+    if (((kind > 4) || (far <= 0))) return 0;
+    let half = (d[(q + 1 | 0)] * 0.5), wing = Math.abs(side);
+    if ((m[(l + 4 | 0)] === 0)) {
+      let drop = (d[(q + 13 | 0)] * d[(q + 2 | 0)]);
+      if ((((kind !== 3) || (drop <= 0)) || (d[(q + 12 | 0)] === 1))) return 0;
+      let v = ((Math.sqrt(drop) * (((far < 0.4) ? 0.055 : ((far < 2) ? (0.095 / ((far + 1.32))) : 0.028)))) * HBDraftAir.Fade(far));
+      wing = (wing - (half + (0.1 * far)));
+      return ((wing > 0.5) ? 0 : ((wing > 0) ? (v * ((1 - (wing / 0.5)))) : v));
+    }
+    let into = (m[(l + 3 | 0)] === zone);
+    let flow = (d[(q + ((into ? 7 : 8)) | 0)] / 3600), part = (into ? d[(q + 9 | 0)] : (1 - d[(q + 9 | 0)]));
+    if ((flow <= 0)) return 0;
+    let area = (d[(q + 0 | 0)] * Math.max(0.1, part)), v0 = (flow / area), core = (4 * Math.sqrt(area));
+    let off = (((wing - (half * Math.max(0, (1 - (far / core)))))) / ((0.1 + (0.2 * far))));
+    if ((off < 0)) off = 0;
+    return ((v0 * Math.min(1, (core / far))) / ((((1 + (off * off))) * ((1 + (off * off))))));
+  },
+  Fade(far) {
+    return ((far < 2) ? 1 : Math.max(0, (((4 - far)) * 0.5)));
+  },
+  Chill(m, d, k, zone, far, v) {
+    let l = (704 + Math.imul(k, 8) | 0), q = (2592 + Math.imul(k, 20) | 0), a = m[(l + 2 | 0)], b = m[(l + 3 | 0)];
+    if ((m[(l + 4 | 0)] === 0)) {
+      let middle = HBDraftAir.Stream(m, d, k, zone, far, 0);
+      return ((middle <= 0) ? 0 : ((((((0.3 - (0.034 * far))) * d[(q + 13 | 0)]) * HBDraftAir.Fade(far)) * v) / middle));
+    }
+    let from = d[(HBDraft.Row(((a === zone) ? b : a)) + 6 | 0)];
+    return (Math.max(0, (d[(HBDraft.Row(zone) + 6 | 0)] - from)) * Math.min(1, (v / Math.max(0.05, d[(q + 10 | 0)]))));
+  },
+  Sees(m, c, level, zone, x0, y0, x1, y1) {
+    let dx = (x1 - x0), dy = (y1 - y0);
+    let n = (Math.trunc(((Math.sqrt(((dx * dx) + (dy * dy))) / ((m[8] * 0.9))))) | 0);
+    for (let j = 1; (j < n); j++) if ((HBDraft.ZoneAt(m, c, level, (x0 + ((dx * j) / n)), (y0 + ((dy * j) / n))) !== zone)) return false;
+    return true;
+  },
+  StepJets(m, d, c, f) {
+    let e = m[1], k = (e / 2 | 0), used = 1;
+    if ((k >= m[11])) {
+      m[2] = 1;
+      m[1] = 0;
+      return 1;
+    }
+    m[1] = (e + 1 | 0);
+    let l = (704 + Math.imul(k, 8) | 0), q = (2592 + Math.imul(k, 20) | 0), z = m[(l + ((((e % 2 | 0) === 0) ? 2 : 3)) | 0)], level = m[(l + 7 | 0)], size = m[8];
+    if ((((z <= 0) || (m[(l + 0 | 0)] > 4)) || (HBDraftAir.Stream(m, d, k, z, 0.01, 0) < 0.02))) return 1;
+    let x = m[(l + 5 | 0)], y = m[(l + 6 | 0)], nx = d[(q + 5 | 0)], ny = d[(q + 6 | 0)];
+    if (((e % 2 | 0) === 0)) {
+      nx = (-nx);
+      ny = (-ny);
+    }
+    let reach = 500, half = (d[(q + 1 | 0)] * 500);
+    while (((reach < 12000) && (HBDraftAir.Stream(m, d, k, z, (reach * 0.001), 0) >= 0.02))) reach = (reach + 500);
+    let box = ((reach + half) + 400);
+    for (let py = (y - box); (py <= (y + box)); py = (py + size)) for (let px = (x - box); (px <= (x + box)); px = (px + size)) {
+      let i = HBDraft.CellAt(m, level, px, py);
+      used++;
+      if (((i < 0) || (c[i] !== z))) continue;
+      let cx = ((m[6] + ((((i % m[4] | 0) + 0.5)) * size)) - x), cy = ((m[7] + (((((i / m[4] | 0) - Math.imul(level, m[5]) | 0) + 0.5)) * size)) - y);
+      let far = ((((cx * nx) + (cy * ny))) * 0.001), side = ((((cy * nx) - (cx * ny))) * 0.001), v = HBDraftAir.Stream(m, d, k, z, far, side);
+      if (((v < 0.01) || ((far * 1000) > reach))) continue;
+      let seen = 0;
+      for (let j = (-1); (j <= 1); j++) {
+        let at = Math.max(((-half) * 0.8), Math.min((half * 0.8), ((side * 1000) + ((j * half) * 0.5))));
+        if (HBDraftAir.Sees(m, c, level, z, ((x - (ny * at)) + (nx * size)), ((y + (nx * at)) + (ny * size)), (x + cx), (y + cy))) seen++;
+      }
+      if ((seen === 0)) continue;
+      v = ((v * seen) / 3);
+      f[(73728 + i | 0)] = (f[(73728 + i | 0)] + (v * v));
+      f[(24576 + i | 0)] = (f[(24576 + i | 0)] + (nx * v));
+      f[(49152 + i | 0)] = (f[(49152 + i | 0)] + (ny * v));
+      f[(0 + i | 0)] = Math.max(f[(0 + i | 0)], HBDraftAir.Chill(m, d, k, z, far, v));
+      used = (used + 30 | 0);
+    }
+    return used;
+  },
+  StepRating(m, d, c, f, budget) {
+    let n = m[13], k = m[1], stop = Math.min(n, (k + budget | 0)), used = (stop - k | 0);
+    for (; (k < stop); k++) {
+      let i = c[(49152 + k | 0)], q = HBDraft.Row(c[i]);
+      let v = Math.sqrt(f[(73728 + i | 0)]), dr = HBDraftAir.Rating(v, (d[(q + 6 | 0)] - f[(0 + i | 0)]));
+      f[(73728 + i | 0)] = v;
+      f[(98304 + i | 0)] = dr;
+      if ((dr >= 20)) d[(q + 26 | 0)] = (d[(q + 26 | 0)] + (100 / m[((64 + Math.imul(c[i], 8) | 0) + 2 | 0)]));
+    }
+    m[1] = k;
+    if ((k >= n)) {
+      HBDraft.Next(m, 15);
+      m[1] = 8;
+      m[21] = 0;
+    }
+    return (used + 1 | 0);
+  },
+  Add(m, found, rule, sev, id, other, zone, value, value2) {
+    let n = m[21];
+    if ((n >= 80)) return;
+    m[21] = (n + 1 | 0);
+    let o = Math.imul(n, 8), level = ((zone > 0) ? m[((64 + Math.imul(zone, 8) | 0) + 0 | 0)] : 0);
+    while (((o > 0) && (found[((o - 8 | 0) + 1 | 0)] < sev))) {
+      for (let i = 0; (i < 8); i++) found[(o + i | 0)] = found[((o - 8 | 0) + i | 0)];
+      o = (o - 8 | 0);
+    }
+    found[o] = rule;
+    found[(o + 1 | 0)] = sev;
+    found[(o + 2 | 0)] = id;
+    found[(o + 3 | 0)] = other;
+    found[(o + 4 | 0)] = zone;
+    found[(o + 5 | 0)] = HBGrid.Round((value * 10));
+    found[(o + 6 | 0)] = HBGrid.Round((value2 * 10));
+    found[(o + 7 | 0)] = m[(32 + Math.imul(level, 4) | 0)];
+  },
+  Lived(use, area) {
+    return (((((((use === 1) || (use === 11)) || (use === 4)) || (use === 5)) || (use === 3)) || (use === 6)) || ((use === 0) && (area >= 7)));
+  },
+  Chilly(s) {
+    return (s[0] <= (s[1] - 60 | 0));
+  },
+  StepAdvice(t, s, m, d, c, f, found) {
+    let o = m[1];
+    if ((o < HBStore.At(t[0]))) {
+      m[1] = (o + 12 | 0);
+      if ((t[(o + 1 | 0)] !== 6)) return 1;
+      HBDraftAir.Furniture(t, s, m, d, c, f, found, o);
+      return 40;
+    }
+    if ((m[2] === 0)) {
+      HBDraftAir.RoomAdvice(s, m, d, found);
+      m[2] = 1;
+      return (Math.imul(m[10], m[11]) + 1 | 0);
+    }
+    HBDraftAir.HouseAdvice(s, m, d, found);
+    HBDraft.Next(m, 16);
+    return Math.imul(m[11], 3);
+  },
+  Furniture(t, s, m, d, c, f, found, o) {
+    let type = t[(o + 6 | 0)], level = HBDraft.LevelIndex(m, t[(o + 2 | 0)]);
+    let bed = (((type === 0) || (type === 25)) || (type === 26));
+    let seat = ((((((type === 3) || (type === 29)) || (type === 18)) || (type === 1)) || (type === 4)) || (type === 43));
+    let x = t[(o + 3 | 0)], y = t[(o + 4 | 0)];
+    let zone = HBDraft.ZoneAt(m, c, level, x, y);
+    if ((zone <= 0)) return;
+    if ((type === 38)) {
+      HBDraftAir.Heater(s, m, d, found, t[o], zone, x, y);
+      return;
+    }
+    if (((!bed && !seat) || !HBDraftAir.Chilly(s))) return;
+    let cos = HBStore.Cos(t[(o + 5 | 0)]), sin = HBStore.Sin(t[(o + 5 | 0)]), worst = 0, bx = x, by = y;
+    for (let u = 0; (u < 3); u++) for (let v = 0; (v < 3); v++) {
+      let sum = 0;
+      for (let j = 0; (j < 4); j++) {
+        let a = (((((((u + ((j % 2 | 0)) | 0) + 0.5)) / 4) - 0.5)) * t[(o + 8 | 0)]), b = (((((((v + (j / 2 | 0) | 0) + 0.5)) / 4) - 0.5)) * t[(o + 7 | 0)]);
+        let i = HBDraft.CellAt(m, level, ((x + (cos * a)) - (sin * b)), ((y + (sin * a)) + (cos * b)));
+        if (((i >= 0) && (c[i] === zone))) sum = (sum + (f[(98304 + i | 0)] * 0.25));
+      }
+      if ((sum <= worst)) continue;
+      let ma = ((((((u + 1 | 0)) / 4) - 0.5)) * t[(o + 8 | 0)]), mb = ((((((v + 1 | 0)) / 4) - 0.5)) * t[(o + 7 | 0)]);
+      worst = sum;
+      bx = ((x + (cos * ma)) - (sin * mb));
+      by = ((y + (sin * ma)) + (cos * mb));
+    }
+    if ((worst < 15)) return;
+    let cause = 0;
+    let most = 0;
+    for (let k = 0; (k < m[11]); k++) {
+      let l = (704 + Math.imul(k, 8) | 0), q = (2592 + Math.imul(k, 20) | 0);
+      if ((((m[(l + 0 | 0)] > 4) || (m[(l + 7 | 0)] !== level)) || ((m[(l + 2 | 0)] !== zone) && (m[(l + 3 | 0)] !== zone)))) continue;
+      let way = ((m[(l + 3 | 0)] === zone) ? 1 : (-1)), nx = (d[(q + 5 | 0)] * way), ny = (d[(q + 6 | 0)] * way), dx = (bx - m[(l + 5 | 0)]), dy = (by - m[(l + 6 | 0)]);
+      let v = HBDraftAir.Stream(m, d, k, zone, ((((dx * nx) + (dy * ny))) * 0.001), ((((dy * nx) - (dx * ny))) * 0.001));
+      if ((v > most)) {
+        most = v;
+        cause = m[(l + 1 | 0)];
+      }
+    }
+    HBDraftAir.Add(m, found, (bed ? 1 : 2), ((worst >= 30) ? 3 : ((worst >= 20) ? 2 : 1)), t[o], cause, zone, worst, most);
+  },
+  Heater(s, m, d, found, id, zone, x, y) {
+    if (!HBDraftAir.Chilly(s)) return;
+    let cold = 0;
+    let most = 0;
+    for (let k = 0; (k < m[11]); k++) {
+      let l = (704 + Math.imul(k, 8) | 0), q = (2592 + Math.imul(k, 20) | 0);
+      if ((((m[(l + 0 | 0)] !== 3) || ((m[(l + 2 | 0)] + m[(l + 3 | 0)] | 0) !== zone)) || ((m[(l + 2 | 0)] !== 0) && (m[(l + 3 | 0)] !== 0)))) continue;
+      let dx = (m[(l + 5 | 0)] - x), dy = (m[(l + 6 | 0)] - y), reach = (500 + (d[(q + 1 | 0)] * 500));
+      if ((((dx * dx) + (dy * dy)) < (reach * reach))) {
+        HBDraftAir.Add(m, found, 21, 0, id, m[(l + 1 | 0)], zone, 0, 0);
+        return;
+      }
+      let v = ((d[(q + 12 | 0)] === 1) ? 0 : (0.055 * Math.sqrt(Math.max(0, (d[(q + 13 | 0)] * d[(q + 2 | 0)])))));
+      if ((v > most)) {
+        most = v;
+        cold = m[(l + 1 | 0)];
+      }
+    }
+    if ((most > 0.12)) HBDraftAir.Add(m, found, 9, 1, id, cold, zone, most, 0);
+  },
+  RoomAdvice(s, m, d, found) {
+    let set = (s[1] * 0.1);
+    let heating = (s[14] !== 1), chilly = HBDraftAir.Chilly(s);
+    for (let z = 1; (z < m[10]); z++) {
+      let i = (64 + Math.imul(z, 8) | 0), q = HBDraft.Row(z), use = m[(i + 1 | 0)], windows = 0, id = 0;
+      let area = d[(q + 0 | 0)], t = d[(q + 6 | 0)];
+      let lived = HBDraftAir.Lived(use, area);
+      for (let k = 0; (k < m[11]); k++) {
+        let l = (704 + Math.imul(k, 8) | 0);
+        if ((((m[(l + 0 | 0)] !== 3) || ((m[(l + 2 | 0)] + m[(l + 3 | 0)] | 0) !== z)) || ((m[(l + 2 | 0)] !== 0) && (m[(l + 3 | 0)] !== 0)))) continue;
+        windows++;
+        id = m[(l + 1 | 0)];
+      }
+      if ((((heating && chilly) && ((lived || (use === 2)))) && (t < (set - 1)))) HBDraftAir.Add(m, found, 3, ((t < (set - 4)) ? 3 : ((t < (set - 2)) ? 2 : 1)), 0, 0, z, t, set);
+      if (((!chilly && lived) && (t > 28))) HBDraftAir.Add(m, found, 16, ((t > 31) ? 3 : 2), id, 0, z, t, 0);
+      if (((lived && (windows === 0)) && (area > 0))) HBDraftAir.Add(m, found, 13, (((use === 1) || (use === 11)) ? 2 : 1), 0, 0, z, 0, 0);
+      else if ((lived && (d[(q + 22 | 0)] < 5))) HBDraftAir.Add(m, found, 4, 1, id, 0, z, d[(q + 22 | 0)], windows);
+      if (((((use === 1) || (use === 11))) && (d[(q + 21 | 0)] > 1200))) HBDraftAir.Add(m, found, 6, ((d[(q + 21 | 0)] > 2500) ? 3 : ((d[(q + 21 | 0)] > 1600) ? 2 : 1)), m[(i + 7 | 0)], 0, z, d[(q + 21 | 0)], d[(q + 20 | 0)]);
+    }
+  },
+  HouseAdvice(s, m, d, found) {
+    let chilly = HBDraftAir.Chilly(s), flue = (((m[24] & 2)) !== 0);
+    let inlet = (-1), outlet = (-1), glass = (-1), fan = (-1);
+    let glassMost = 0.15;
+    for (let k = 0; (k < m[11]); k++) {
+      let l = (704 + Math.imul(k, 8) | 0), q = (2592 + Math.imul(k, 20) | 0), kind = m[(l + 0 | 0)], a = m[(l + 2 | 0)], b = m[(l + 3 | 0)], id = m[(l + 1 | 0)];
+      let outer = ((a === 0) || (b === 0));
+      if (((kind === 3) && outer)) {
+        let air = ((a === 0) ? d[(q + 14 | 0)] : (-d[(q + 14 | 0)]));
+        if (((air > 0) && (((inlet < 0) || (air > Math.abs(d[((2592 + Math.imul(inlet, 20) | 0) + 14 | 0)])))))) inlet = k;
+        if (((air < 0) && (((outlet < 0) || ((-air) > Math.abs(d[((2592 + Math.imul(outlet, 20) | 0) + 14 | 0)])))))) outlet = k;
+        let v = (((m[(l + 4 | 0)] === 1) || (d[(q + 12 | 0)] === 1)) ? 0 : (0.055 * Math.sqrt(Math.max(0, (d[(q + 13 | 0)] * d[(q + 2 | 0)])))));
+        if ((v > glassMost)) {
+          glassMost = v;
+          glass = k;
+        }
+      }
+      if ((((kind === 1) && outer) && chilly)) {
+        let z = (a + b | 0), use = m[((64 + Math.imul(z, 8) | 0) + 1 | 0)];
+        let stairs = false;
+        for (let j = 0; (j < m[11]); j++) if (((m[(704 + Math.imul(j, 8) | 0)] === 7) && (m[((704 + Math.imul(j, 8) | 0) + 2 | 0)] === z))) stairs = true;
+        if ((HBDraftAir.Lived(use, d[(HBDraft.Row(z) + 0 | 0)]) || stairs)) HBDraftAir.Add(m, found, 8, 1, id, 0, z, d[(HBDraft.Row(z) + 0 | 0)], 0);
+        else HBDraftAir.Add(m, found, 22, 0, id, 0, z, 0, 0);
+      }
+      if ((((kind === 7) && chilly) && (d[(q + 7 | 0)] > 100))) HBDraftAir.Add(m, found, 7, ((d[(q + 7 | 0)] > 300) ? 2 : 1), id, 0, a, d[(q + 7 | 0)], (d[(HBDraft.Row(b) + 6 | 0)] - d[(HBDraft.Row(a) + 6 | 0)]));
+      if (((kind === 8) && (((fan < 0) || (d[(HBDraft.Row(a) + 23 | 0)] < d[(HBDraft.Row(m[((704 + Math.imul(fan, 8) | 0) + 2 | 0)]) + 23 | 0)]))))) fan = k;
+      if ((kind === 9)) {
+        flue = true;
+        if (((m[(l + 4 | 0)] === 1) && (d[(q + 8 | 0)] > 1))) HBDraftAir.Add(m, found, 11, 3, id, 0, a, d[(q + 8 | 0)], 0);
+      }
+    }
+    if ((fan >= 0)) {
+      let l = (704 + Math.imul(fan, 8) | 0), z = m[(l + 2 | 0)];
+      let suck = (-d[(HBDraft.Row(z) + 23 | 0)]);
+      if ((suck > ((flue ? 5 : 15)))) HBDraftAir.Add(m, found, 10, (flue ? 3 : ((suck > 30) ? 2 : 1)), m[(l + 1 | 0)], 0, z, suck, 0);
+    }
+    if (((glass >= 0) && chilly)) {
+      let l = (704 + Math.imul(glass, 8) | 0);
+      HBDraftAir.Add(m, found, 12, 1, m[(l + 1 | 0)], 0, (m[(l + 2 | 0)] + m[(l + 3 | 0)] | 0), glassMost, 0);
+    }
+    if ((d[10] > 5)) HBDraftAir.Add(m, found, 15, ((d[10] > 10) ? 2 : 1), 0, 0, 0, d[10], 0);
+    if ((((m[26] * m[8]) * m[8]) > 6000000)) HBDraftAir.Add(m, found, 14, 1, 0, 0, 0, (((m[26] * m[8]) * m[8]) * 1E-06), 0);
+    if ((((inlet >= 0) && (outlet >= 0)) && (d[25] >= 8))) {
+      let l = (704 + Math.imul(inlet, 8) | 0);
+      HBDraftAir.Add(m, found, 20, 0, m[(l + 1 | 0)], m[((704 + Math.imul(outlet, 8) | 0) + 1 | 0)], (m[(l + 2 | 0)] + m[(l + 3 | 0)] | 0), d[25], 0);
+    }
+    else if (((inlet >= 0) || (outlet >= 0))) HBDraftAir.Add(m, found, 5, 2, m[((704 + Math.imul((((inlet >= 0) ? inlet : outlet)), 8) | 0) + 1 | 0)], 0, 0, d[25], 0);
+    let calm = chilly;
+    for (let i = 0; (i < m[21]); i++) if (((found[Math.imul(i, 8)] === 1) || (found[Math.imul(i, 8)] === 2))) calm = false;
+    if (calm) HBDraftAir.Add(m, found, 23, 0, 0, 0, 0, 0, 0);
+  },
+  Text(rule) {
+    switch (rule) {
+      case 1:
+        return "The bed stands in a draught";
+      case 2:
+        return "People sit in a draught here";
+      case 3:
+        return "This room stays cold";
+      case 4:
+        return "Air hardly moves here, even with the windows open";
+      case 5:
+        return "Open windows do not blow the house through";
+      case 6:
+        return "Stuffy by morning with the door shut";
+      case 7:
+        return "The stair works like a chimney";
+      case 8:
+        return "The front door lets the cold straight in";
+      case 9:
+        return "The radiator is not under the cold window";
+      case 10:
+        return "The fan pulls more than the house lets in";
+      case 11:
+        return "Air comes down the chimney";
+      case 12:
+        return "Cold air slides down this window";
+      case 13:
+        return "No window in this room";
+      case 14:
+        return "Part of the floor has no walls round it";
+      case 15:
+        return "The house is leaky";
+      case 16:
+        return "This room gets hot";
+      case 20:
+        return "Open windows blow the house through";
+      case 21:
+        return "The radiator stops the cold air from the window";
+      case 22:
+        return "The front door has a hall of its own";
+      case 23:
+        return "No bed or seat stands in a draught";
+      default:
+        return "";
+    }
+  },
+  Fix(rule) {
+    switch (rule) {
+      case 1:
+        return "Move the bed out of the stream, away from the window or door, or put a radiator under the window.";
+      case 2:
+        return "Move it out of the stream, shut the door it comes from, or warm the window from below.";
+      case 3:
+        return "Give the room a heater of its own, a smaller window or better insulation.";
+      case 4:
+        return "Add a window in another outer wall, or a door opposite the window.";
+      case 5:
+        return "Put windows on opposite sides of the house, with doors between them.";
+      case 6:
+        return "Leave the door ajar, add a grille over it, or give the room its own supply of fresh air.";
+      case 7:
+        return "Put a door at the foot or the head of the stair, and seal the ceiling upstairs first.";
+      case 8:
+        return "Wall off a small lobby: two doors, and only one of them open at a time.";
+      case 9:
+        return "Put it under the window: the warm air going up stops the cold air coming down.";
+      case 10:
+        return "Add an air inlet near the fan, or open a window when it runs. With a fire or a gas furnace in the house, fumes can come back in.";
+      case 11:
+        return "Do not light it like this. Shut the damper, or bring outdoor air to the fire.";
+      case 12:
+        return "Put a radiator under it, choose a lower window or better glass, and keep beds and seats a few steps away.";
+      case 13:
+        return "Add a window in an outer wall, or open the room to one that has a window.";
+      case 14:
+        return "Close the walls if this is meant to be indoors. A porch is fine as it is.";
+      case 15:
+        return "Seal the ceiling, the sills and the windows. It is the cheapest warmth there is.";
+      case 16:
+        return "Shade the windows to the south and west, or open windows on two sides at night.";
+      case 20:
+        return "Air comes in at one window and leaves at another across the house.";
+      case 22:
+        return "Cold air stays there when somebody comes in.";
+      default:
+        return "";
+    }
+  },
+  Unit(rule) {
+    switch (rule) {
+      case 1:
+      case 2:
+        return 1;
+      case 3:
+      case 16:
+        return 2;
+      case 4:
+      case 5:
+      case 20:
+      case 15:
+        return 3;
+      case 6:
+        return 4;
+      case 7:
+      case 11:
+        return 5;
+      case 8:
+      case 14:
+        return 6;
+      case 9:
+      case 12:
+        return 7;
+      case 10:
+        return 8;
+      default:
+        return 0;
     }
   },
 };
@@ -1122,8 +4797,18 @@ export const HBEdit = {
       else {
         t[3] = ops[((p + 1 | 0) + 3 | 0)];
         t[4] = ops[((p + 2 | 0) + 3 | 0)];
+        t[6] = ops[((p + 3 | 0) + 3 | 0)];
+        t[7] = ops[((p + 4 | 0) + 3 | 0)];
       }
     }
+  },
+  AddHeader(ops, grid, size, north, wants) {
+    let r = HBEdit.Add(ops, 3, 0, 0, 0);
+    if ((r < 0)) return;
+    ops[(r + 3 | 0)] = grid;
+    ops[((r + 3 | 0) + 1 | 0)] = size;
+    ops[((r + 3 | 0) + 2 | 0)] = north;
+    ops[((r + 3 | 0) + 3 | 0)] = wants;
   },
   Named(named, names, id) {
     for (let i = 0; (i < names); i++) if ((named[Math.imul(i, 2)] === id)) return named[(Math.imul(i, 2) + 1 | 0)];
@@ -1207,16 +4892,20 @@ export const HBEdit = {
       let p = (1 + Math.imul(i, 13) | 0), u = (1 + Math.imul((((n - 1 | 0) - i | 0)), 13) | 0);
       for (let k = 0; (k < 13); k++) undo[(u + k | 0)] = 0;
       if ((ops[p] === 3)) {
-        let gk = ops[((p + 1 | 0) + 3 | 0)], gs = ops[((p + 2 | 0) + 3 | 0)];
-        if (((((gk < 0) || (gk > 1)) || (gs < 10)) || (gs > 2000))) {
+        let gk = ops[((p + 1 | 0) + 3 | 0)], gs = ops[((p + 2 | 0) + 3 | 0)], gn = ops[((p + 3 | 0) + 3 | 0)], gw = ops[((p + 4 | 0) + 3 | 0)];
+        if (((((((((gk < 0) || (gk > 1)) || (gs < 10)) || (gs > 2000)) || (gn < 0)) || (gn > 359)) || (gw < 0)) || (gw > 3))) {
           code = 10;
           break;
         }
         undo[u] = 3;
         undo[((u + 1 | 0) + 3 | 0)] = t[3];
         undo[((u + 2 | 0) + 3 | 0)] = t[4];
+        undo[((u + 3 | 0) + 3 | 0)] = t[6];
+        undo[((u + 4 | 0) + 3 | 0)] = t[7];
         t[3] = gk;
         t[4] = gs;
+        t[6] = gn;
+        t[7] = gw;
         done++;
         continue;
       }
@@ -1266,6 +4955,8 @@ export const HBEdit = {
         else {
           t[3] = undo[((u + 1 | 0) + 3 | 0)];
           t[4] = undo[((u + 2 | 0) + 3 | 0)];
+          t[6] = undo[((u + 3 | 0) + 3 | 0)];
+          t[7] = undo[((u + 4 | 0) + 3 | 0)];
         }
       }
       t[1] = next;
@@ -1289,7 +4980,7 @@ export const HBEdit = {
       for (let j = (i + 1 | 0); (j < ops[0]); j++) if (((ops[((1 + Math.imul(j, 13) | 0) + 1 | 0)] === ops[(p + 1 | 0)]) && (((ops[(1 + Math.imul(j, 13) | 0)] === 3)) === ((ops[p] === 3))))) last = false;
       if (!last) continue;
       if ((ops[p] === 3)) {
-        if (((t[3] !== ops[((p + 1 | 0) + 3 | 0)]) || (t[4] !== ops[((p + 2 | 0) + 3 | 0)]))) return false;
+        if (((((t[3] !== ops[((p + 1 | 0) + 3 | 0)]) || (t[4] !== ops[((p + 2 | 0) + 3 | 0)])) || (t[6] !== ops[((p + 3 | 0) + 3 | 0)])) || (t[7] !== ops[((p + 4 | 0) + 3 | 0)]))) return false;
         continue;
       }
       let o = HBStore.Find(t, ops[(p + 1 | 0)]);
@@ -1310,10 +5001,7 @@ export const HBEdit = {
       pos++;
       if ((ops[p] === 1)) pos = HBPack.WriteRecord(b, pos, ops, (p + 1 | 0), 0);
       else if ((ops[p] === 2)) pos = HBPack.WriteInt(b, pos, ops[(p + 1 | 0)]);
-      else {
-        pos = HBPack.WriteInt(b, pos, ops[((p + 1 | 0) + 3 | 0)]);
-        pos = HBPack.WriteInt(b, pos, ops[((p + 2 | 0) + 3 | 0)]);
-      }
+      else for (let f = 1; (f <= 4); f++) pos = HBPack.WriteInt(b, pos, ops[((p + f | 0) + 3 | 0)]);
     }
     let exact = new Uint8Array(pos);
     copy(b, 0, exact, 0, pos);
@@ -1341,12 +5029,11 @@ export const HBEdit = {
         ops[(p + 1 | 0)] = r[0];
       }
       else if ((ops[p] === 3)) {
-        pos = HBPack.ReadInt(b, pos, r);
-        if ((pos < 0)) return none;
-        ops[((p + 1 | 0) + 3 | 0)] = r[0];
-        pos = HBPack.ReadInt(b, pos, r);
-        if ((pos < 0)) return none;
-        ops[((p + 2 | 0) + 3 | 0)] = r[0];
+        for (let f = 1; (f <= 4); f++) {
+          pos = HBPack.ReadInt(b, pos, r);
+          if ((pos < 0)) return none;
+          ops[((p + f | 0) + 3 | 0)] = r[0];
+        }
       }
       else return none;
     }
@@ -1377,84 +5064,150 @@ export const HBFixtures = {
   HOT: 37,
   COLD: 38,
   BRASS: 41,
-  TANK: 42,
   SHADOW: 44,
   YELLOW: 45,
   PANEL: 48,
   GLASS: 4,
+  LINEN: 27,
+  BOOK: 46,
+  POT: 36,
+  FABRIC: 25,
+  CREAM: 40,
+  TAPER: 5,
   Box(b, n, shape, mat, x0, y0, z0, x1, y1, z1) {
     return HBProps.Box(b, n, shape, mat, x0, y0, z0, x1, y1, z1);
   },
   Rod(b, n, mat, x0, y0, z0, x1, y1, z1, thick) {
     return HBProps.Rod(b, n, mat, x0, y0, z0, x1, y1, z1, thick);
   },
-  Parts(type, w, d, h, b) {
+  Twin(b, n, shape, mat, x0, y0, z0, x1, y1, z1) {
+    return HBProps.Twin(b, n, shape, mat, x0, y0, z0, x1, y1, z1);
+  },
+  Parts(type, look, w, d, h, b) {
     switch (type) {
       case 2:
-        return HBFixtures.Stove(b, w, d, h);
+        return HBFixtures.Stove(b, look, w, d, h);
       case 5:
-        return HBFixtures.Cabinet(b, w, d, h);
+        return HBFixtures.Cabinet(b, look, w, d, h);
+      case 33:
+        return HBFixtures.UpperCabinet(b, look, w, d, h);
+      case 32:
+        return HBFixtures.Island(b, look, w, d, h);
       case 6:
-        return HBFixtures.Fridge(b, w, d, h);
-      case 7:
-        return HBFixtures.Sink(b, w, d, h);
-      case 8:
-        return HBFixtures.Toilet(b, w, d, h);
-      case 9:
-        return HBFixtures.Shower(b, w, d, h);
-      case 10:
-        return HBFixtures.Bath(b, w, d, h);
-      case 12:
-        return HBFixtures.WaterHeater(b, w, d, h);
-      case 13:
-        return HBFixtures.Washer(b, w, d, h, false);
-      case 14:
-        return HBFixtures.Washer(b, w, d, h, true);
+        return ((look === 0) ? HBFixtures.Fridge(b, w, d, h) : HBFixtures.OtherFridge(b, look, w, d, h));
+      case 34:
+        return HBFixtures.Microwave(b, look, w, d, h);
+      case 35:
+        return HBFixtures.RangeHood(b, look, w, d, h);
       case 15:
-        return HBFixtures.Dishwasher(b, w, d, h);
+        return ((look === 0) ? HBFixtures.Dishwasher(b, w, d, h) : HBFixtures.OtherDishwasher(b, look, w, d, h));
+      case 7:
+        return ((look === 5) ? HBFixtures.Pedestal(b, w, d, h) : ((look === 6) ? HBFixtures.Tub(b, w, d, h) : HBFixtures.Sink(b, look, w, d, h)));
+      case 8:
+        return ((look === 0) ? HBFixtures.Toilet(b, w, d, h) : HBFixtures.OtherToilet(b, look, w, d, h));
+      case 9:
+        return ((look === 0) ? HBFixtures.Shower(b, w, d, h) : HBFixtures.OtherShower(b, look, w, d, h));
+      case 10:
+        return (((look === 0) || (look === 4)) ? HBFixtures.Bath(b, look, w, d, h) : HBFixtures.OtherBath(b, look, w, d, h));
       default:
-        return HBFixtures.Box(b, 0, 0, 7, ((-d | 0) / 2 | 0), ((-w | 0) / 2 | 0), 0, (d / 2 | 0), (w / 2 | 0), h);
+        return HBMachines.Parts(type, look, w, d, h, b);
     }
   },
-  Tap(b, n, x, z, tall, reach) {
-    n = HBFixtures.Rod(b, n, 24, x, 0, z, x, 0, (z + tall | 0), 34);
-    n = HBFixtures.Rod(b, n, 24, (x - 14 | 0), 0, (z + tall | 0), (x + reach | 0), 0, (z + tall | 0), 30);
-    n = HBFixtures.Rod(b, n, 24, ((x + reach | 0) - 12 | 0), 0, (z + tall | 0), ((x + reach | 0) - 12 | 0), 0, ((z + tall | 0) - 60 | 0), 28);
-    n = HBFixtures.Box(b, n, 2, 37, (x - 22 | 0), (-122), z, (x + 22 | 0), (-78), (z + 50 | 0));
-    return HBFixtures.Box(b, n, 2, 38, (x - 22 | 0), 78, z, (x + 22 | 0), 122, (z + 50 | 0));
+  Tap(b, n, x, y, z, tall, reach) {
+    n = HBFixtures.Rod(b, n, 24, x, y, z, x, y, (z + tall | 0), 34);
+    n = HBFixtures.Rod(b, n, 24, (x - 14 | 0), y, (z + tall | 0), (x + reach | 0), y, (z + tall | 0), 30);
+    n = HBFixtures.Rod(b, n, 24, ((x + reach | 0) - 12 | 0), y, (z + tall | 0), ((x + reach | 0) - 12 | 0), y, ((z + tall | 0) - 60 | 0), 28);
+    n = HBFixtures.Box(b, n, 2, 37, (x - 22 | 0), (y - 122 | 0), z, (x + 22 | 0), (y - 78 | 0), (z + 50 | 0));
+    return HBFixtures.Box(b, n, 2, 38, (x - 22 | 0), (y + 78 | 0), z, (x + 22 | 0), (y + 122 | 0), (z + 50 | 0));
   },
-  Stove(b, w, d, h) {
-    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+  Burner(b, n, kind, x, y, z, r) {
+    if ((kind === 1)) {
+      n = HBFixtures.Box(b, n, 2, 23, (x - (Math.imul(r, 5) / 10 | 0) | 0), (y - (Math.imul(r, 5) / 10 | 0) | 0), z, (x + (Math.imul(r, 5) / 10 | 0) | 0), (y + (Math.imul(r, 5) / 10 | 0) | 0), (z + 18 | 0));
+      n = HBFixtures.Box(b, n, 2, 38, (x - (Math.imul(r, 6) / 10 | 0) | 0), (y - (Math.imul(r, 6) / 10 | 0) | 0), z, (x + (Math.imul(r, 6) / 10 | 0) | 0), (y + (Math.imul(r, 6) / 10 | 0) | 0), (z + 12 | 0));
+      n = HBFixtures.Box(b, n, 0, 23, ((x - r | 0) - 25 | 0), (y - 8 | 0), (z + 22 | 0), ((x + r | 0) + 25 | 0), (y + 8 | 0), (z + 36 | 0));
+      return HBFixtures.Box(b, n, 0, 23, (x - 8 | 0), ((y - r | 0) - 25 | 0), (z + 22 | 0), (x + 8 | 0), ((y + r | 0) + 25 | 0), (z + 36 | 0));
+    }
+    if ((kind === 2)) {
+      n = HBFixtures.Box(b, n, 2, 22, (x - r | 0), (y - r | 0), z, (x + r | 0), (y + r | 0), (z + 2 | 0));
+      return HBFixtures.Box(b, n, 2, 23, ((x - r | 0) + 7 | 0), ((y - r | 0) + 7 | 0), z, ((x + r | 0) - 7 | 0), ((y + r | 0) - 7 | 0), (z + 4 | 0));
+    }
+    n = HBFixtures.Box(b, n, 2, 22, (x - r | 0), (y - r | 0), z, (x + r | 0), (y + r | 0), (z + 8 | 0));
+    n = HBFixtures.Box(b, n, 2, 23, ((x - r | 0) + 14 | 0), ((y - r | 0) + 14 | 0), z, ((x + r | 0) - 14 | 0), ((y + r | 0) - 14 | 0), (z + 12 | 0));
+    return HBFixtures.Box(b, n, 2, 37, (x - (r / 2 | 0) | 0), (y - (r / 2 | 0) | 0), z, (x + (r / 2 | 0) | 0), (y + (r / 2 | 0) | 0), (z + 15 | 0));
+  },
+  Oven(b, n, D, y0, y1, z0, z1) {
+    n = HBFixtures.Box(b, n, 0, 24, (D - 32 | 0), y0, z0, (D - 8 | 0), y1, z1);
+    n = HBFixtures.Box(b, n, 0, 33, (D - 12 | 0), (y0 + 78 | 0), (z0 + (Math.imul(((z1 - z0 | 0)), 18) / 100 | 0) | 0), (D - 3 | 0), (y1 - 78 | 0), (z1 - (Math.imul(((z1 - z0 | 0)), 32) / 100 | 0) | 0));
+    return HBFixtures.Rod(b, n, 21, (D + 28 | 0), (y0 + 48 | 0), (z1 - 50 | 0), (D + 28 | 0), (y1 - 48 | 0), (z1 - 50 | 0), 32);
+  },
+  Stove(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, heat = (((look === 1) || (look === 4)) ? 1 : ((look === 2) ? 2 : 0));
     n = HBFixtures.Box(b, n, 0, 23, ((-D | 0) + 20 | 0), ((-W | 0) + 10 | 0), 0, (D - 60 | 0), (W - 10 | 0), 90);
     n = HBFixtures.Box(b, n, 0, 22, (-D | 0), (-W | 0), 80, (D - 30 | 0), W, (h - 20 | 0));
     n = HBFixtures.Box(b, n, 0, 23, (-D | 0), (-W | 0), (h - 20 | 0), (D - 10 | 0), W, h);
-    n = HBFixtures.Box(b, n, 0, 22, (-D | 0), (-W | 0), h, ((-D | 0) + 50 | 0), W, (h + 170 | 0));
-    n = HBFixtures.Box(b, n, 0, 33, ((-D | 0) + 45 | 0), (-110), (h + 50 | 0), ((-D | 0) + 56 | 0), 110, (h + 130 | 0));
-    for (let i = 0; (i < 4); i++) {
-      let x = ((i < 2) ? (((-D | 0) / 2 | 0) + 50 | 0) : ((D / 2 | 0) - 20 | 0)), y = (((i % 2 | 0) === 0) ? ((-W | 0) / 2 | 0) : (W / 2 | 0)), r = (((i === 0) || (i === 3)) ? 95 : 120);
-      n = HBFixtures.Box(b, n, 2, 22, (x - r | 0), (y - r | 0), h, (x + r | 0), (y + r | 0), (h + 8 | 0));
-      n = HBFixtures.Box(b, n, 2, 23, ((x - r | 0) + 14 | 0), ((y - r | 0) + 14 | 0), h, ((x + r | 0) - 14 | 0), ((y + r | 0) - 14 | 0), (h + 12 | 0));
-      n = HBFixtures.Box(b, n, 2, 37, (x - (r / 2 | 0) | 0), (y - (r / 2 | 0) | 0), h, (x + (r / 2 | 0) | 0), (y + (r / 2 | 0) | 0), (h + 15 | 0));
+    if ((look === 4)) {
+      n = HBFixtures.Box(b, n, 0, 24, (-D | 0), (-W | 0), h, ((-D | 0) + 35 | 0), W, (h + 70 | 0));
+      let cols = ((w > 1100) ? 4 : 3);
+      for (let i = 0; (i < Math.imul(cols, 2)); i++) n = HBFixtures.Burner(b, n, 1, (((i % 2 | 0) === 0) ? (((-D | 0) / 2 | 0) + 30 | 0) : ((D / 2 | 0) - 30 | 0)), ((-W | 0) + (Math.imul(w, ((Math.imul((i / 2 | 0), 2) + 1 | 0))) / (Math.imul(cols, 2)) | 0) | 0), h, 95);
+      n = HBFixtures.Box(b, n, 0, 24, (D - 40 | 0), (-W | 0), (h - 135 | 0), (D + 10 | 0), W, (h - 18 | 0));
+      for (let i = 0; (i <= Math.imul(cols, 2)); i++) {
+        let y = ((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / ((Math.imul(cols, 4) + 2 | 0)) | 0) | 0);
+        n = HBFixtures.Rod(b, n, 37, D, y, (h - 78 | 0), (D + 45 | 0), y, (h - 78 | 0), 54);
+      }
+      if ((w <= 1100)) return HBFixtures.Oven(b, n, D, ((-W | 0) + 12 | 0), (W - 12 | 0), 150, (h - 150 | 0));
+      n = HBFixtures.Oven(b, n, D, ((-W | 0) + 12 | 0), ((Math.imul(W, 25) / 100 | 0) - 5 | 0), 150, (h - 150 | 0));
+      return HBFixtures.Oven(b, n, D, ((Math.imul(W, 25) / 100 | 0) + 5 | 0), (W - 12 | 0), 150, (h - 150 | 0));
     }
-    for (let i = 0; (i < 5); i++) {
+    if ((look !== 2)) {
+      n = HBFixtures.Box(b, n, 0, 22, (-D | 0), (-W | 0), h, ((-D | 0) + 50 | 0), W, (h + 170 | 0));
+      n = HBFixtures.Box(b, n, 0, 33, ((-D | 0) + 45 | 0), (-110), (h + 50 | 0), ((-D | 0) + 56 | 0), 110, (h + 130 | 0));
+    }
+    else n = HBFixtures.Box(b, n, 0, 33, ((-D | 0) + 15 | 0), ((-W | 0) + 15 | 0), (h - 5 | 0), (D - 25 | 0), (W - 15 | 0), (h + 1 | 0));
+    for (let i = 0; (i < 4); i++) n = HBFixtures.Burner(b, n, heat, ((i < 2) ? (((-D | 0) / 2 | 0) + 50 | 0) : ((D / 2 | 0) - 20 | 0)), (((i % 2 | 0) === 0) ? ((-W | 0) / 2 | 0) : (W / 2 | 0)), h, (((i === 0) || (i === 3)) ? 95 : 120));
+    if ((look === 2)) {
+      n = HBFixtures.Box(b, n, 0, 33, (D - 32 | 0), ((-W | 0) + 12 | 0), (h - 105 | 0), (D - 8 | 0), (W - 12 | 0), (h - 25 | 0));
+      n = HBFixtures.Box(b, n, 0, 30, (D - 12 | 0), (-70), (h - 82 | 0), (D - 4 | 0), 70, (h - 48 | 0));
+    }
+    else for (let i = 0; (i < 5); i++) {
       let y = ((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / 10 | 0) | 0);
-      n = HBFixtures.Rod(b, n, 23, (D - 30 | 0), y, (h - 75 | 0), (D + 8 | 0), y, (h - 75 | 0), 52);
+      n = HBFixtures.Rod(b, n, ((look === 1) ? 24 : 23), (D - 30 | 0), y, (h - 75 | 0), (D + 8 | 0), y, (h - 75 | 0), 52);
     }
-    n = HBFixtures.Box(b, n, 0, 24, (D - 32 | 0), ((-W | 0) + 12 | 0), 270, (D - 8 | 0), (W - 12 | 0), (h - 140 | 0));
-    n = HBFixtures.Box(b, n, 0, 33, (D - 12 | 0), ((-W | 0) + 90 | 0), 350, (D - 3 | 0), (W - 90 | 0), (h - 270 | 0));
-    n = HBFixtures.Rod(b, n, 21, (D + 28 | 0), ((-W | 0) + 60 | 0), (h - 190 | 0), (D + 28 | 0), (W - 60 | 0), (h - 190 | 0), 32);
+    if ((look === 3)) {
+      n = HBFixtures.Oven(b, n, D, ((-W | 0) + 12 | 0), (W - 12 | 0), (Math.imul(h, 60) / 100 | 0), (h - 125 | 0));
+      return HBFixtures.Oven(b, n, D, ((-W | 0) + 12 | 0), (W - 12 | 0), 105, ((Math.imul(h, 60) / 100 | 0) - 15 | 0));
+    }
+    n = HBFixtures.Oven(b, n, D, ((-W | 0) + 12 | 0), (W - 12 | 0), 270, (h - 140 | 0));
     return HBFixtures.Box(b, n, 0, 24, (D - 32 | 0), ((-W | 0) + 12 | 0), 105, (D - 8 | 0), (W - 12 | 0), 255);
   },
-  Cabinet(b, w, d, h) {
+  Cabinet(b, look, w, d, h) {
     let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, count = HBGrid.Round((w / 480));
+    if ((look === 3)) return HBFixtures.OpenCabinet(b, w, d, h);
     if ((count < 1)) count = 1;
     let kitchen = ((d >= 500) && (h < 1200));
-    let front = (D - ((kitchen ? 40 : 20)) | 0), skin = (kitchen ? 32 : 19), side = (kitchen ? 32 : 20);
+    let front = (D - ((kitchen ? 40 : 20)) | 0), skin = ((look === 2) ? 21 : (kitchen ? 32 : 19)), side = ((look === 2) ? 21 : (kitchen ? 32 : 20));
     n = HBFixtures.Box(b, n, 0, 44, (-D | 0), ((-W | 0) + 10 | 0), 0, (front - 50 | 0), (W - 10 | 0), 100);
     n = HBFixtures.Box(b, n, 0, 44, (-D | 0), ((-W | 0) + 1 | 0), 95, (front - 5 | 0), (W - 1 | 0), (h - 38 | 0));
     n = HBFixtures.Box(b, n, 0, side, (-D | 0), (-W | 0), 95, (front - 8 | 0), ((-W | 0) + 16 | 0), (h - 38 | 0));
     n = HBFixtures.Box(b, n, 0, side, (-D | 0), (W - 16 | 0), 95, (front - 8 | 0), W, (h - 38 | 0));
-    n = HBFixtures.Box(b, n, 0, (kitchen ? 31 : 20), (-D | 0), (-W | 0), (h - 40 | 0), D, W, h);
+    n = HBFixtures.Box(b, n, 0, ((look === 2) ? 19 : (kitchen ? 31 : 20)), (-D | 0), (-W | 0), (h - 40 | 0), D, W, h);
+    if ((look === 2)) {
+      let rows = ((h > 1200) ? 3 : 2);
+      for (let i = 0; (i < count); i++) for (let k = 0; (k < rows); k++) n = HBFixtures.Box(b, n, 0, skin, (front - 5 | 0), (((-W | 0) + (Math.imul(w, i) / count | 0) | 0) + 3 | 0), ((100 + (Math.imul(((h - 170 | 0)), k) / rows | 0) | 0) + (((k === 0) ? 0 : 22)) | 0), (front + 14 | 0), (((-W | 0) + (Math.imul(w, ((i + 1 | 0))) / count | 0) | 0) - 3 | 0), (100 + (Math.imul(((h - 170 | 0)), ((k + 1 | 0))) / rows | 0) | 0));
+      return n;
+    }
+    if ((look === 1)) {
+      let rows = ((h > 1200) ? 6 : 4), z = 105;
+      for (let k = 0; (k < rows); k++) {
+        let tall = (Math.imul(Math.imul(((h - 155 | 0)), (((k < (rows / 2 | 0)) ? 30 : 20))), 2) / (Math.imul(rows, 50)) | 0);
+        for (let i = 0; (i < count); i++) {
+          let a = (((-W | 0) + (Math.imul(w, i) / count | 0) | 0) + 6 | 0), e = (((-W | 0) + (Math.imul(w, ((i + 1 | 0))) / count | 0) | 0) - 6 | 0);
+          n = HBFixtures.Box(b, n, 0, skin, (front - 5 | 0), a, z, (front + 14 | 0), e, ((z + tall | 0) - 10 | 0));
+          n = HBFixtures.Rod(b, n, 24, (front + 32 | 0), ((((a + e | 0)) / 2 | 0) - 100 | 0), ((z + tall | 0) - 60 | 0), (front + 32 | 0), ((((a + e | 0)) / 2 | 0) + 100 | 0), ((z + tall | 0) - 60 | 0), 18);
+        }
+        z = (z + tall | 0);
+      }
+      return n;
+    }
     if ((h > 1200)) return HBFurniture.Fronts(b, n, skin, front, (-W | 0), W, 105, (h - 50 | 0), count, true);
     let split = (h - 220 | 0);
     n = HBFurniture.Fronts(b, n, skin, front, (-W | 0), W, 105, (split - 8 | 0), count, false);
@@ -1464,6 +5217,127 @@ export const HBFixtures = {
       n = HBFixtures.Rod(b, n, 24, (front + 32 | 0), ((((a + e | 0)) / 2 | 0) - 80 | 0), z, (front + 32 | 0), ((((a + e | 0)) / 2 | 0) + 80 | 0), z, 18);
     }
     return n;
+  },
+  OpenCabinet(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, shelves = ((h > 1200) ? 5 : 2), bays = (((w / 900 | 0) < 1) ? 1 : (w / 900 | 0));
+    n = HBFixtures.Box(b, n, 0, ((d >= 500) ? 31 : 20), (-D | 0), (-W | 0), (h - 40 | 0), D, W, h);
+    n = HBFixtures.Box(b, n, 0, 48, (-D | 0), (-W | 0), 60, ((-D | 0) + 15 | 0), W, (h - 38 | 0));
+    for (let i = 0; (i <= bays); i++) {
+      let y = ((-W | 0) + (Math.imul(((w - 30 | 0)), i) / bays | 0) | 0);
+      n = HBFixtures.Box(b, n, 0, 19, (-D | 0), y, 0, (D - 20 | 0), (y + 30 | 0), (h - 38 | 0));
+    }
+    for (let k = 0; (k < shelves); k++) {
+      let z = (80 + (Math.imul(((h - 130 | 0)), k) / shelves | 0) | 0);
+      n = HBFixtures.Box(b, n, 0, 19, (-D | 0), ((-W | 0) + 10 | 0), z, (D - 25 | 0), (W - 10 | 0), (z + 25 | 0));
+      let count = (w / 330 | 0);
+      for (let i = 0; ((i < count) && (n < 90)); i++) {
+        let y = (((-W | 0) + 40 | 0) + (Math.imul(((w - 80 | 0)), ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(count, 2)) | 0) | 0), r = (95 + (((Math.imul(i, 31) + Math.imul(k, 17) | 0)) % 40 | 0) | 0), tall = ((((h - 130 | 0)) / shelves | 0) - 90 | 0), c = (((i + Math.imul(k, 2) | 0)) % 4 | 0);
+        if ((c === 0)) n = HBFixtures.Box(b, n, 2, 22, (-r | 0), (y - r | 0), (z + 25 | 0), r, (y + r | 0), ((z + 25 | 0) + (Math.imul(tall, 70) / 100 | 0) | 0));
+        else if ((c === 1)) for (let q = 0; (q < 3); q++) n = HBFixtures.Box(b, n, 2, 21, (-r | 0), (y - r | 0), ((z + 25 | 0) + Math.imul(q, 30) | 0), r, (y + r | 0), ((z + 47 | 0) + Math.imul(q, 30) | 0));
+        else if ((c === 2)) n = HBFixtures.Box(b, n, 3, 40, ((-D | 0) + 60 | 0), (y - 130 | 0), (z + 25 | 0), (D - 50 | 0), (y + 130 | 0), ((z + 25 | 0) + (Math.imul(tall, 65) / 100 | 0) | 0));
+        else n = HBFixtures.Box(b, n, 2, (((i % 2 | 0) === 0) ? 36 : 25), (-r | 0), (y - r | 0), (z + 25 | 0), r, (y + r | 0), ((z + 25 | 0) + (Math.imul(tall, 45) / 100 | 0) | 0));
+      }
+    }
+    return n;
+  },
+  UpperCabinet(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, count = HBGrid.Round((w / 480));
+    if ((count < 1)) count = 1;
+    if ((look === 2)) {
+      let shelves = ((h > 850) ? 3 : 2);
+      for (let k = 0; (k < shelves); k++) {
+        let z = ((Math.imul(((h - 260 | 0)), k) / ((shelves - 1 | 0)) | 0) + 60 | 0);
+        n = HBFixtures.Box(b, n, 0, 19, (-D | 0), (-W | 0), z, D, W, (z + 35 | 0));
+        n = HBFixtures.Twin(b, n, 0, 23, (-D | 0), (W - 150 | 0), (z - 60 | 0), ((-D | 0) + 12 | 0), (W - 125 | 0), z);
+        n = HBFixtures.Twin(b, n, 0, 23, (-D | 0), (W - 150 | 0), (z - 12 | 0), (D - 40 | 0), (W - 125 | 0), z);
+        let items = (w / 260 | 0);
+        for (let i = 0; ((i < items) && (n < 90)); i++) {
+          let y = (((-W | 0) + 60 | 0) + (Math.imul(((w - 120 | 0)), ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(items, 2)) | 0) | 0), c = (((Math.imul(i, 2) + k | 0)) % 5 | 0);
+          if ((c === 0)) for (let q = 0; (q < 4); q++) n = HBFixtures.Box(b, n, 2, ((q === 3) ? 30 : 21), (-95), (y - 95 | 0), ((z + 35 | 0) + Math.imul(q, 16) | 0), 95, (y + 95 | 0), ((z + 46 | 0) + Math.imul(q, 16) | 0));
+          else if ((c === 1)) n = HBFixtures.Box(b, n, 5, 36, (-55), (y - 55 | 0), (z + 35 | 0), 55, (y + 55 | 0), (z + 170 | 0));
+          else if ((c === 2)) {
+            n = HBFixtures.Box(b, n, 2, 37, (-45), (y - 95 | 0), (z + 35 | 0), 45, (y - 5 | 0), (z + 130 | 0));
+            n = HBFixtures.Box(b, n, 2, 45, (-45), (y + 5 | 0), (z + 35 | 0), 45, (y + 95 | 0), (z + 130 | 0));
+          }
+          else if ((c === 3)) {
+            n = HBFixtures.Box(b, n, 2, 4, (-50), (y - 50 | 0), (z + 35 | 0), 50, (y + 50 | 0), (z + 190 | 0));
+            n = HBFixtures.Box(b, n, 2, 19, (-52), (y - 52 | 0), (z + 188 | 0), 52, (y + 52 | 0), (z + 210 | 0));
+          }
+          else n = HBFixtures.Box(b, n, 4, 47, (-90), (y - 90 | 0), (z + 35 | 0), 90, (y + 90 | 0), (z + 210 | 0));
+        }
+      }
+      return n;
+    }
+    n = HBFixtures.Box(b, n, 0, 32, (-D | 0), (-W | 0), 0, ((look === 1) ? ((-D | 0) + 15 | 0) : (D - 20 | 0)), W, (h - 30 | 0));
+    n = HBFixtures.Box(b, n, 0, 32, (-D | 0), (-W | 0), (h - 45 | 0), D, W, h);
+    if ((look === 1)) {
+      n = HBFixtures.Box(b, n, 0, 32, (-D | 0), (-W | 0), 0, (D - 20 | 0), W, 20);
+      n = HBFixtures.Twin(b, n, 0, 32, (-D | 0), (W - 18 | 0), 0, (D - 20 | 0), W, (h - 30 | 0));
+      for (let k = 1; (k < 3); k++) n = HBFixtures.Box(b, n, 0, 48, ((-D | 0) + 10 | 0), ((-W | 0) + 15 | 0), (Math.imul(((h - 40 | 0)), k) / 3 | 0), (D - 40 | 0), (W - 15 | 0), ((Math.imul(((h - 40 | 0)), k) / 3 | 0) + 15 | 0));
+    }
+    for (let i = 0; (i < count); i++) {
+      let a = (((-W | 0) + (Math.imul(w, i) / count | 0) | 0) + 5 | 0), e = (((-W | 0) + (Math.imul(w, ((i + 1 | 0))) / count | 0) | 0) - 5 | 0), z1 = (h - 50 | 0), at = ((((i % 2 | 0) === 0) && (count > 1)) ? (e - 28 | 0) : (a + 28 | 0));
+      if ((look === 1)) {
+        n = HBFixtures.Box(b, n, 0, 32, (D - 22 | 0), a, 5, (D - 2 | 0), (a + 55 | 0), z1);
+        n = HBFixtures.Box(b, n, 0, 32, (D - 22 | 0), (e - 55 | 0), 5, (D - 2 | 0), e, z1);
+        n = HBFixtures.Box(b, n, 0, 32, (D - 22 | 0), (a + 55 | 0), 5, (D - 2 | 0), (e - 55 | 0), 60);
+        n = HBFixtures.Box(b, n, 0, 32, (D - 22 | 0), (a + 55 | 0), (z1 - 55 | 0), (D - 2 | 0), (e - 55 | 0), z1);
+        n = HBFixtures.Box(b, n, 0, 4, (D - 15 | 0), (a + 55 | 0), 60, (D - 9 | 0), (e - 55 | 0), (z1 - 55 | 0));
+        for (let k = 0; (k < 3); k++) n = HBFixtures.Box(b, n, 2, ((k === 1) ? 25 : 21), (-60), (((((a + e | 0)) / 2 | 0) - 90 | 0) + Math.imul(k, 8) | 0), (20 + (Math.imul(((h - 40 | 0)), k) / 3 | 0) | 0), 60, ((((a + e | 0)) / 2 | 0) + 70 | 0), (110 + (Math.imul(((h - 40 | 0)), k) / 3 | 0) | 0));
+      }
+      else {
+        n = HBFixtures.Box(b, n, 0, 32, (D - 22 | 0), a, 5, (D - 2 | 0), e, z1);
+        n = HBFixtures.Box(b, n, 0, 44, (D - 5 | 0), (a + 52 | 0), 57, (D - 1 | 0), (e - 52 | 0), (z1 - 52 | 0));
+        n = HBFixtures.Box(b, n, 0, 32, (D - 6 | 0), (a + 56 | 0), 61, D, (e - 56 | 0), (z1 - 56 | 0));
+      }
+      n = HBFixtures.Rod(b, n, 24, (D + 16 | 0), at, 40, (D + 16 | 0), at, ((170 < (h / 2 | 0)) ? 170 : (h / 2 | 0)), 16);
+    }
+    return n;
+  },
+  Island(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, over = ((d > 850) ? 280 : 60), count = HBGrid.Round((w / 600)), skin = 55, z = (h - 40 | 0);
+    if ((count < 2)) count = 2;
+    n = HBFixtures.Box(b, n, 0, 44, (((-D | 0) + over | 0) + 30 | 0), ((-W | 0) + 60 | 0), 0, (D - 100 | 0), (W - 60 | 0), 100);
+    n = HBFixtures.Box(b, n, 0, skin, ((-D | 0) + over | 0), ((-W | 0) + 30 | 0), 95, (D - 45 | 0), (W - 30 | 0), ((look === 1) ? (z - 170 | 0) : z));
+    if ((look === 1)) {
+      n = HBFixtures.Twin(b, n, 0, skin, ((-D | 0) + over | 0), (W - 60 | 0), 95, (D - 45 | 0), (W - 30 | 0), z);
+      n = HBFixtures.Box(b, n, 0, skin, ((-D | 0) + over | 0), ((-W | 0) + 30 | 0), 95, (((-D | 0) + over | 0) + 25 | 0), (W - 30 | 0), z);
+      n = HBFixtures.Box(b, n, 0, skin, (D - 70 | 0), ((-W | 0) + 30 | 0), 95, (D - 45 | 0), (W - 30 | 0), z);
+    }
+    for (let i = 0; (i < count); i++) {
+      let a = ((((-W | 0) + 30 | 0) + (Math.imul(((w - 60 | 0)), i) / count | 0) | 0) + 6 | 0), e = ((((-W | 0) + 30 | 0) + (Math.imul(((w - 60 | 0)), ((i + 1 | 0))) / count | 0) | 0) - 6 | 0), m = (((a + e | 0)) / 2 | 0);
+      let stack = ((i % 2 | 0) === 0);
+      n = HBFixtures.Box(b, n, 0, skin, (D - 50 | 0), a, (h - 225 | 0), (D - 28 | 0), e, (h - 50 | 0));
+      n = HBFixtures.Rod(b, n, 41, (D - 8 | 0), (m - 90 | 0), (h - 137 | 0), (D - 8 | 0), (m + 90 | 0), (h - 137 | 0), 18);
+      if (stack) {
+        n = HBFixtures.Box(b, n, 0, skin, (D - 50 | 0), a, 420, (D - 28 | 0), e, (h - 237 | 0));
+        n = HBFixtures.Rod(b, n, 41, (D - 8 | 0), (m - 90 | 0), (h - 300 | 0), (D - 8 | 0), (m + 90 | 0), (h - 300 | 0), 18);
+        n = HBFixtures.Box(b, n, 0, skin, (D - 50 | 0), a, 108, (D - 28 | 0), e, 408);
+        n = HBFixtures.Rod(b, n, 41, (D - 8 | 0), (m - 90 | 0), 345, (D - 8 | 0), (m + 90 | 0), 345, 18);
+      }
+      else {
+        n = HBFixtures.Box(b, n, 0, skin, (D - 50 | 0), a, 108, (D - 28 | 0), (m - 4 | 0), (h - 237 | 0));
+        n = HBFixtures.Box(b, n, 0, skin, (D - 50 | 0), (m + 4 | 0), 108, (D - 28 | 0), e, (h - 237 | 0));
+        n = HBFixtures.Rod(b, n, 41, (D - 8 | 0), (m - 35 | 0), (h - 420 | 0), (D - 8 | 0), (m - 35 | 0), (h - 270 | 0), 18);
+        n = HBFixtures.Rod(b, n, 41, (D - 8 | 0), (m + 35 | 0), (h - 420 | 0), (D - 8 | 0), (m + 35 | 0), (h - 270 | 0), 18);
+      }
+    }
+    if ((over > 200)) n = HBFixtures.Twin(b, n, 0, skin, ((-D | 0) + 40 | 0), (W - 90 | 0), 0, ((-D | 0) + 100 | 0), (W - 30 | 0), z);
+    if ((look === 1)) {
+      n = HBFixtures.Basin(b, n, 21, 24, D, (-D | 0), W, 0, 330, (D - 480 | 0), (D - 110 | 0), h, true);
+      return HBFixtures.Tap(b, n, (D - 550 | 0), 0, h, 260, 230);
+    }
+    n = HBFixtures.Box(b, n, 0, 21, (-D | 0), (-W | 0), z, D, W, h);
+    if ((look === 2)) {
+      n = HBFixtures.Box(b, n, 0, 33, (D - 590 | 0), (-380), h, (D - 80 | 0), 380, (h + 6 | 0));
+      for (let i = 0; (i < 4); i++) n = HBFixtures.Burner(b, n, 2, ((i < 2) ? (D - 450 | 0) : (D - 210 | 0)), (((i % 2 | 0) === 0) ? (-200) : 200), (h + 6 | 0), (((i === 0) || (i === 3)) ? 85 : 110));
+      return HBFixtures.Box(b, n, 0, 30, (D - 118 | 0), (-70), h, (D - 92 | 0), 70, (h + 8 | 0));
+    }
+    n = HBFixtures.Box(b, n, 0, 19, (-60), (Math.imul((-W | 0), 60) / 100 | 0), h, 220, ((Math.imul((-W | 0), 60) / 100 | 0) + 420 | 0), (h + 25 | 0));
+    n = HBFixtures.Box(b, n, 4, 37, 40, ((Math.imul((-W | 0), 60) / 100 | 0) + 90 | 0), (h + 25 | 0), 120, ((Math.imul((-W | 0), 60) / 100 | 0) + 170 | 0), (h + 100 | 0));
+    n = HBFixtures.Box(b, n, 2, 25, (-110), ((Math.imul(W, 45) / 100 | 0) - 150 | 0), h, 190, ((Math.imul(W, 45) / 100 | 0) + 150 | 0), (h + 70 | 0));
+    n = HBFixtures.Box(b, n, 4, 45, (-50), ((Math.imul(W, 45) / 100 | 0) - 90 | 0), (h + 35 | 0), 60, ((Math.imul(W, 45) / 100 | 0) + 20 | 0), (h + 135 | 0));
+    return HBFixtures.Box(b, n, 4, 47, 20, ((Math.imul(W, 45) / 100 | 0) - 20 | 0), (h + 35 | 0), 130, ((Math.imul(W, 45) / 100 | 0) + 90 | 0), (h + 135 | 0));
   },
   Fridge(b, w, d, h) {
     let W = (w / 2 | 0), D = (d / 2 | 0), split = (Math.imul(h, 36) / 100 | 0), n = 0;
@@ -1480,6 +5354,120 @@ export const HBFixtures = {
     n = HBFixtures.Box(b, n, 0, 45, (D - 5 | 0), (W - 190 | 0), (Math.imul(h, 74) / 100 | 0), (D + 3 | 0), (W - 110 | 0), (Math.imul(h, 79) / 100 | 0));
     return HBFixtures.Box(b, n, 0, 21, (D - 5 | 0), (W - 270 | 0), (Math.imul(h, 60) / 100 | 0), (D + 3 | 0), (W - 130 | 0), (Math.imul(h, 71) / 100 | 0));
   },
+  OtherFridge(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    n = HBFixtures.Box(b, n, 0, 44, (-D | 0), ((-W | 0) + 4 | 0), 0, (D - 60 | 0), (W - 4 | 0), (h - 6 | 0));
+    if ((look === 4)) {
+      n = HBFixtures.Box(b, n, 0, 23, (-D | 0), (-W | 0), 0, (D - 60 | 0), W, h);
+      n = HBFixtures.Box(b, n, 0, 24, (D - 40 | 0), (-W | 0), 90, D, ((-W | 0) + 45 | 0), h);
+      n = HBFixtures.Box(b, n, 0, 24, (D - 40 | 0), (W - 45 | 0), 90, D, W, h);
+      n = HBFixtures.Box(b, n, 0, 24, (D - 40 | 0), ((-W | 0) + 45 | 0), 90, D, (W - 45 | 0), 135);
+      n = HBFixtures.Box(b, n, 0, 24, (D - 40 | 0), ((-W | 0) + 45 | 0), (h - 45 | 0), D, (W - 45 | 0), h);
+      n = HBFixtures.Box(b, n, 0, 4, (D - 25 | 0), ((-W | 0) + 45 | 0), 135, (D - 15 | 0), (W - 45 | 0), (h - 45 | 0));
+      let rows = HBGrid.Round((((h - 200 | 0)) / 130)), cols = (w / 110 | 0);
+      if ((rows > 8)) rows = 8;
+      for (let k = 0; (k < rows); k++) {
+        let z = (145 + (Math.imul(((h - 200 | 0)), k) / rows | 0) | 0);
+        n = HBFixtures.Box(b, n, 0, 19, (D - 58 | 0), ((-W | 0) + 50 | 0), z, (D - 45 | 0), (W - 50 | 0), (z + 22 | 0));
+        for (let i = 0; (i < cols); i++) {
+          let y = (((-W | 0) + 50 | 0) + (Math.imul(((w - 100 | 0)), ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(cols, 2)) | 0) | 0);
+          n = HBFixtures.Rod(b, n, (((((i + k | 0)) % 3 | 0) === 0) ? 45 : (((((i + k | 0)) % 3 | 0) === 1) ? 46 : 47)), (D - 60 | 0), y, (z + 60 | 0), (D - 46 | 0), y, (z + 60 | 0), 66);
+        }
+      }
+      return HBFixtures.Rod(b, n, 24, (D + 32 | 0), ((-W | 0) + 22 | 0), (Math.imul(h, 35) / 100 | 0), (D + 32 | 0), ((-W | 0) + 22 | 0), (Math.imul(h, 75) / 100 | 0), 24);
+    }
+    n = HBFixtures.Box(b, n, 0, 22, (-D | 0), (-W | 0), 40, (D - 80 | 0), W, h);
+    if ((look === 1)) {
+      let at = (Math.imul((-w | 0), 8) / 100 | 0);
+      n = HBFixtures.Box(b, n, 0, 24, (D - 64 | 0), ((-W | 0) + 4 | 0), 70, D, (at - 5 | 0), h);
+      n = HBFixtures.Box(b, n, 0, 24, (D - 64 | 0), (at + 5 | 0), 70, D, (W - 4 | 0), h);
+      n = HBFixtures.Rod(b, n, 31, (D + 40 | 0), (at - 45 | 0), (Math.imul(h, 25) / 100 | 0), (D + 40 | 0), (at - 45 | 0), (Math.imul(h, 85) / 100 | 0), 30);
+      n = HBFixtures.Rod(b, n, 31, (D + 40 | 0), (at + 45 | 0), (Math.imul(h, 25) / 100 | 0), (D + 40 | 0), (at + 45 | 0), (Math.imul(h, 85) / 100 | 0), 30);
+      n = HBFixtures.Box(b, n, 0, 33, (D - 5 | 0), ((-W | 0) + 70 | 0), (Math.imul(h, 52) / 100 | 0), (D + 4 | 0), (at - 95 | 0), (Math.imul(h, 73) / 100 | 0));
+      n = HBFixtures.Box(b, n, 0, 44, (D - 4 | 0), ((-W | 0) + 90 | 0), (Math.imul(h, 53) / 100 | 0), (D + 7 | 0), (at - 115 | 0), (Math.imul(h, 65) / 100 | 0));
+      return HBFixtures.Box(b, n, 0, 30, D, ((-W | 0) + 90 | 0), (Math.imul(h, 67) / 100 | 0), (D + 8 | 0), (at - 115 | 0), (Math.imul(h, 71) / 100 | 0));
+    }
+    let split = ((look === 2) ? (Math.imul(h, 68) / 100 | 0) : (Math.imul(h, 32) / 100 | 0)), skin = ((look === 2) ? 21 : 24);
+    n = HBFixtures.Box(b, n, 0, skin, (D - 64 | 0), ((-W | 0) + 4 | 0), 70, D, (W - 4 | 0), (split - 6 | 0));
+    n = HBFixtures.Box(b, n, 0, skin, (D - 64 | 0), ((-W | 0) + 4 | 0), (split + 6 | 0), D, (W - 4 | 0), h);
+    if ((look === 2)) {
+      n = HBFixtures.Rod(b, n, 22, (D + 36 | 0), ((-W | 0) + 55 | 0), (split - 480 | 0), (D + 36 | 0), ((-W | 0) + 55 | 0), (split - 60 | 0), 28);
+      n = HBFixtures.Rod(b, n, 22, (D + 36 | 0), ((-W | 0) + 55 | 0), (split + 60 | 0), (D + 36 | 0), ((-W | 0) + 55 | 0), (h - 120 | 0), 28);
+      n = HBFixtures.Box(b, n, 0, 45, (D - 5 | 0), (W - 250 | 0), (Math.imul(h, 52) / 100 | 0), (D + 3 | 0), (W - 170 | 0), (Math.imul(h, 57) / 100 | 0));
+      return HBFixtures.Box(b, n, 0, 37, (D - 5 | 0), (W - 150 | 0), (Math.imul(h, 48) / 100 | 0), (D + 3 | 0), (W - 90 | 0), (Math.imul(h, 52) / 100 | 0));
+    }
+    n = HBFixtures.Rod(b, n, 31, (D + 40 | 0), ((-W | 0) + 60 | 0), (split + 100 | 0), (D + 40 | 0), ((-W | 0) + 60 | 0), (h - 350 | 0), 30);
+    n = HBFixtures.Rod(b, n, 31, (D + 40 | 0), ((-W | 0) + 120 | 0), (split - 80 | 0), (D + 40 | 0), (W - 120 | 0), (split - 80 | 0), 30);
+    return HBFixtures.Box(b, n, 0, 33, (D - 5 | 0), ((W / 2 | 0) - 60 | 0), (Math.imul(h, 82) / 100 | 0), (D + 4 | 0), ((W / 2 | 0) + 60 | 0), (Math.imul(h, 87) / 100 | 0));
+  },
+  Microwave(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, split = (Math.imul(W, 45) / 100 | 0);
+    n = HBFixtures.Box(b, n, 0, ((look === 0) ? 22 : 24), (-D | 0), (-W | 0), ((look === 0) ? 15 : 0), (D - 20 | 0), W, h);
+    if ((look === 0)) n = HBFurniture.Legs(b, n, 23, ((-D | 0) + 40 | 0), ((-W | 0) + 40 | 0), (D - 60 | 0), (W - 40 | 0), 20, 30);
+    n = HBFixtures.Box(b, n, 0, 23, (D - 24 | 0), ((-W | 0) + 8 | 0), 20, (D - 4 | 0), split, (h - 10 | 0));
+    n = HBFixtures.Box(b, n, 0, 33, (D - 8 | 0), ((-W | 0) + 55 | 0), 65, D, (split - 45 | 0), (h - 55 | 0));
+    n = HBFixtures.Box(b, n, 2, 34, (-20), ((-W | 0) + 100 | 0), 75, (D - 25 | 0), (split - 90 | 0), 85);
+    n = HBFixtures.Box(b, n, 0, 22, (D - 24 | 0), (split + 6 | 0), 20, (D - 4 | 0), (W - 8 | 0), (h - 10 | 0));
+    n = HBFixtures.Box(b, n, 0, 30, (D - 8 | 0), (split + 30 | 0), (Math.imul(h, 78) / 100 | 0), D, (W - 30 | 0), (Math.imul(h, 90) / 100 | 0));
+    for (let i = 0; (i < 9); i++) {
+      let y = ((split + 32 | 0) + (Math.imul((((W - split | 0) - 64 | 0)), ((i % 3 | 0))) / 3 | 0) | 0), z = ((Math.imul(h, 30) / 100 | 0) + (Math.imul(((Math.imul(h, 40) / 100 | 0)), ((i / 3 | 0))) / 3 | 0) | 0);
+      n = HBFixtures.Box(b, n, 0, 21, (D - 8 | 0), y, z, (D - 1 | 0), ((y + ((((W - split | 0) - 64 | 0)) / 3 | 0) | 0) - 7 | 0), (z + (Math.imul(h, 10) / 100 | 0) | 0));
+    }
+    n = HBFixtures.Rod(b, n, 21, (D + 22 | 0), (split - 12 | 0), 60, (D + 22 | 0), (split - 12 | 0), (h - 50 | 0), 20);
+    if ((look === 0)) return n;
+    n = HBFixtures.Box(b, n, 0, 44, ((-D | 0) + 60 | 0), ((-W | 0) + 60 | 0), (-6), (D - 80 | 0), (W - 60 | 0), 2);
+    n = HBFixtures.Twin(b, n, 0, 34, (D - 90 | 0), 100, (-8), (D - 40 | 0), 200, 0);
+    for (let i = 0; (i < 6); i++) n = HBFixtures.Box(b, n, 0, 44, (D - 21 | 0), (((-W | 0) + 40 | 0) + (Math.imul(((w - 80 | 0)), i) / 6 | 0) | 0), (h - 8 | 0), (D - 3 | 0), ((((-W | 0) + 40 | 0) + (Math.imul(((w - 80 | 0)), ((i + 1 | 0))) / 6 | 0) | 0) - 25 | 0), (h - 2 | 0));
+    return n;
+  },
+  RangeHood(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 1)) {
+      n = HBFixtures.Box(b, n, 0, 24, (-D | 0), (-W | 0), (Math.imul(h, 45) / 100 | 0), (D - 120 | 0), W, h);
+      n = HBFixtures.Box(b, n, 0, 24, (-D | 0), (-W | 0), 0, D, W, (Math.imul(h, 48) / 100 | 0));
+      n = HBFixtures.Box(b, n, 0, 44, ((-D | 0) + 50 | 0), ((-W | 0) + 50 | 0), (-5), (D - 60 | 0), (W - 50 | 0), 3);
+      n = HBFixtures.Twin(b, n, 0, 34, (D - 60 | 0), (Math.imul(W, 40) / 100 | 0), (-7), (D - 20 | 0), (Math.imul(W, 70) / 100 | 0), 1);
+      for (let i = 0; (i < 4); i++) n = HBFixtures.Box(b, n, 0, 23, (D - 8 | 0), ((-80) + Math.imul(i, 42) | 0), (Math.imul(h, 18) / 100 | 0), (D + 3 | 0), ((-56) + Math.imul(i, 42) | 0), (Math.imul(h, 32) / 100 | 0));
+      return n;
+    }
+    let mat = ((look === 2) ? 19 : 24), low = (Math.imul(h, 14) / 100 | 0);
+    n = HBFixtures.Box(b, n, 0, ((look === 2) ? 20 : 24), (-D | 0), (-W | 0), 0, D, W, low);
+    let steps = 10, top = ((look === 2) ? (Math.imul(h, 85) / 100 | 0) : (Math.imul(h, 45) / 100 | 0));
+    for (let i = 0; (i < steps); i++) {
+      let z0 = (low + (Math.imul(((top - low | 0)), i) / steps | 0) | 0), z1 = (low + (Math.imul(((top - low | 0)), ((i + 1 | 0))) / steps | 0) | 0), y = (W - (Math.imul(Math.imul(((W - 160 | 0)), ((i + 1 | 0))), 10) / ((Math.imul(steps, 10) + 4 | 0)) | 0) | 0), x = (D - (Math.imul(Math.imul(((Math.imul(D, 2) - 300 | 0)), ((i + 1 | 0))), 10) / ((Math.imul(steps, 10) + 4 | 0)) | 0) | 0);
+      if ((look === 2)) {
+        y = (W - (Math.imul((Math.imul(W, 45) / 100 | 0), ((i + 1 | 0))) / steps | 0) | 0);
+        x = (D - (Math.imul((Math.imul(D, 60) / 100 | 0), ((i + 1 | 0))) / steps | 0) | 0);
+      }
+      n = HBFixtures.Box(b, n, 0, mat, (-D | 0), (-y | 0), z0, x, y, (z1 + 1 | 0));
+    }
+    n = HBFixtures.Box(b, n, 0, mat, (-D | 0), ((look === 2) ? (Math.imul((-W | 0), 55) / 100 | 0) : (-160)), (top - 5 | 0), ((look === 2) ? (D - (Math.imul(D, 60) / 100 | 0) | 0) : ((-D | 0) + 300 | 0)), ((look === 2) ? (Math.imul(W, 55) / 100 | 0) : 160), h);
+    if ((look === 2)) n = HBFixtures.Box(b, n, 0, 20, (-D | 0), (Math.imul((-W | 0), 60) / 100 | 0), (h - 45 | 0), (D - (Math.imul(D, 50) / 100 | 0) | 0), (Math.imul(W, 60) / 100 | 0), h);
+    n = HBFixtures.Box(b, n, 0, 44, ((-D | 0) + 50 | 0), ((-W | 0) + 50 | 0), (-5), (D - 60 | 0), (W - 50 | 0), 3);
+    n = HBFixtures.Twin(b, n, 0, 34, (D - 60 | 0), (Math.imul(W, 40) / 100 | 0), (-7), (D - 20 | 0), (Math.imul(W, 70) / 100 | 0), 1);
+    if ((look === 0)) for (let i = 0; (i < 4); i++) n = HBFixtures.Box(b, n, 0, 23, (D - 8 | 0), ((-80) + Math.imul(i, 42) | 0), (Math.imul(low, 35) / 100 | 0), (D + 3 | 0), ((-56) + Math.imul(i, 42) | 0), (Math.imul(low, 70) / 100 | 0));
+    return n;
+  },
+  OtherDishwasher(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    n = HBFixtures.Box(b, n, 0, 44, (-D | 0), ((-W | 0) + 10 | 0), 0, (D - 90 | 0), (W - 10 | 0), 105);
+    n = HBFixtures.Box(b, n, 0, 44, (-D | 0), ((-W | 0) + 1 | 0), 95, (D - 45 | 0), (W - 1 | 0), (h - 38 | 0));
+    n = HBFixtures.Box(b, n, 0, 31, (-D | 0), (-W | 0), (h - 40 | 0), D, W, h);
+    if ((look === 1)) {
+      n = HBFixtures.Box(b, n, 0, 32, (D - 48 | 0), ((-W | 0) + 5 | 0), 105, (D - 26 | 0), (W - 5 | 0), (h - 48 | 0));
+      n = HBFixtures.Box(b, n, 0, 44, (D - 28 | 0), ((-W | 0) + 62 | 0), 162, (D - 25 | 0), (W - 62 | 0), (h - 205 | 0));
+      n = HBFixtures.Box(b, n, 0, 32, (D - 30 | 0), ((-W | 0) + 66 | 0), 166, (D - 23 | 0), (W - 66 | 0), (h - 209 | 0));
+      n = HBFixtures.Rod(b, n, 24, (D + 2 | 0), (-110), (h - 120 | 0), (D + 2 | 0), 110, (h - 120 | 0), 18);
+      return HBFixtures.Box(b, n, 0, 12, (D - 20 | 0), (-20), 0, (D + 30 | 0), 20, 3);
+    }
+    for (let i = 0; (i < 2); i++) {
+      let z0 = ((i === 0) ? 110 : ((((h + 60 | 0)) / 2 | 0) + 6 | 0)), z1 = ((i === 0) ? (((h + 60 | 0)) / 2 | 0) : (h - 48 | 0));
+      n = HBFixtures.Box(b, n, 0, 24, (D - 48 | 0), ((-W | 0) + 6 | 0), z0, (D - 26 | 0), (W - 6 | 0), z1);
+      n = HBFixtures.Rod(b, n, 22, (D + 10 | 0), ((-W | 0) + 60 | 0), (z1 - 60 | 0), (D + 10 | 0), (W - 60 | 0), (z1 - 60 | 0), 30);
+      n = HBFixtures.Box(b, n, 0, 47, (D - 28 | 0), (W - 90 | 0), (z1 - 130 | 0), (D - 22 | 0), (W - 60 | 0), (z1 - 110 | 0));
+    }
+    return n;
+  },
   Dishwasher(b, w, d, h) {
     let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
     n = HBFixtures.Box(b, n, 0, 44, (-D | 0), ((-W | 0) + 10 | 0), 0, (D - 90 | 0), (W - 10 | 0), 105);
@@ -1493,33 +5481,102 @@ export const HBFixtures = {
     n = HBFixtures.Rod(b, n, 30, (D - 28 | 0), (-60), (Math.imul(h, 42) / 100 | 0), (D - 16 | 0), (-60), (Math.imul(h, 42) / 100 | 0), 120);
     return HBFixtures.Box(b, n, 0, 30, (D - 28 | 0), 80, (Math.imul(h, 34) / 100 | 0), (D - 18 | 0), 150, (Math.imul(h, 50) / 100 | 0));
   },
-  Sink(b, w, d, h) {
-    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+  Basin(b, n, top, bowl, x1, x0, W, y, half, a, e, h, sides) {
     let DEEP = 150, T = 40;
-    let kitchen = (w > 700);
-    let skin = (kitchen ? 32 : 19), top = (kitchen ? 31 : 29), bowl = (kitchen ? 24 : 29);
+    let low = (h - 150 | 0), mid = (((a + e | 0)) / 2 | 0);
+    if (sides) {
+      n = HBFixtures.Box(b, n, 0, top, x0, (-W | 0), (h - 40 | 0), a, W, h);
+      n = HBFixtures.Box(b, n, 0, top, e, (-W | 0), (h - 40 | 0), x1, W, h);
+      n = HBFixtures.Box(b, n, 0, top, a, (-W | 0), (h - 40 | 0), e, (y - half | 0), h);
+      n = HBFixtures.Box(b, n, 0, top, a, (y + half | 0), (h - 40 | 0), e, W, h);
+    }
+    n = HBFixtures.Box(b, n, 0, bowl, a, (y - half | 0), (low - 15 | 0), e, (y + half | 0), low);
+    n = HBFixtures.Box(b, n, 0, bowl, (a - 14 | 0), ((y - half | 0) - 14 | 0), low, a, ((y + half | 0) + 14 | 0), (h + 10 | 0));
+    n = HBFixtures.Box(b, n, 0, bowl, e, ((y - half | 0) - 14 | 0), low, (e + 14 | 0), ((y + half | 0) + 14 | 0), (h + 10 | 0));
+    n = HBFixtures.Box(b, n, 0, bowl, a, ((y - half | 0) - 14 | 0), low, e, (y - half | 0), (h + 10 | 0));
+    n = HBFixtures.Box(b, n, 0, bowl, a, (y + half | 0), low, e, ((y + half | 0) + 14 | 0), (h + 10 | 0));
+    return HBFixtures.Box(b, n, 2, 44, (mid - 30 | 0), (y - 30 | 0), low, (mid + 30 | 0), (y + 30 | 0), (low + 5 | 0));
+  },
+  Vessel(b, n, x, y, h) {
+    n = HBFixtures.Box(b, n, 2, 29, (x - 150 | 0), (y - 200 | 0), (h - 5 | 0), (x + 150 | 0), (y + 200 | 0), (h + 110 | 0));
+    n = HBFixtures.Box(b, n, 2, 48, (x - 130 | 0), (y - 180 | 0), h, (x + 130 | 0), (y + 180 | 0), (h + 113 | 0));
+    n = HBFixtures.Box(b, n, 2, 30, (x - 115 | 0), (y - 160 | 0), h, (x + 115 | 0), (y + 160 | 0), (h + 115 | 0));
+    return HBFixtures.Box(b, n, 2, 24, (x - 20 | 0), (y - 20 | 0), h, (x + 20 | 0), (y + 20 | 0), (h + 119 | 0));
+  },
+  Sink(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    let kitchen = (((look === 1) || (look === 2)) || (((look === 0) && (w > 700)))), vessel = ((look === 3) || (look === 4));
+    let skin = ((look === 2) ? 21 : (kitchen ? 32 : (vessel ? 20 : 19))), top = ((look === 2) ? 19 : (kitchen ? 31 : 29)), bowl = ((kitchen && (look !== 2)) ? 24 : 29);
     n = HBFixtures.Box(b, n, 0, 44, (-D | 0), ((-W | 0) + 10 | 0), 0, (D - 90 | 0), (W - 10 | 0), 100);
-    n = HBFixtures.Box(b, n, 0, 44, (-D | 0), ((-W | 0) + 1 | 0), 95, (D - 45 | 0), (W - 1 | 0), ((h - 150 | 0) - 20 | 0));
-    n = HBFixtures.Box(b, n, 0, skin, (-D | 0), (-W | 0), 95, (D - 48 | 0), ((-W | 0) + 16 | 0), (h - 38 | 0));
-    n = HBFixtures.Box(b, n, 0, skin, (-D | 0), (W - 16 | 0), 95, (D - 48 | 0), W, (h - 38 | 0));
-    n = HBFixtures.Box(b, n, 0, skin, (D - 50 | 0), ((-W | 0) + 6 | 0), (h - 165 | 0), (D - 26 | 0), (W - 6 | 0), (h - 46 | 0));
-    n = HBFurniture.Fronts(b, n, skin, (D - 40 | 0), (-W | 0), W, 105, (h - 175 | 0), ((w < 500) ? 1 : 2), false);
-    let half = (((w - 160 | 0) < 560) ? (((w - 160 | 0)) / 2 | 0) : 280), x0 = ((-D | 0) + 130 | 0), x1 = (D - 70 | 0), low = (h - 150 | 0), mid = (((x0 + x1 | 0)) / 2 | 0), tap = ((-D | 0) + 60 | 0);
-    n = HBFixtures.Box(b, n, 0, top, (-D | 0), (-W | 0), (h - 40 | 0), x0, W, h);
-    n = HBFixtures.Box(b, n, 0, top, x1, (-W | 0), (h - 40 | 0), D, W, h);
-    n = HBFixtures.Box(b, n, 0, top, x0, (-W | 0), (h - 40 | 0), x1, (-half | 0), h);
-    n = HBFixtures.Box(b, n, 0, top, x0, half, (h - 40 | 0), x1, W, h);
-    n = HBFixtures.Box(b, n, 0, bowl, x0, (-half | 0), (low - 15 | 0), x1, half, low);
-    n = HBFixtures.Box(b, n, 0, bowl, (x0 - 14 | 0), ((-half | 0) - 14 | 0), low, x0, (half + 14 | 0), (h + 10 | 0));
-    n = HBFixtures.Box(b, n, 0, bowl, x1, ((-half | 0) - 14 | 0), low, (x1 + 14 | 0), (half + 14 | 0), (h + 10 | 0));
-    n = HBFixtures.Box(b, n, 0, bowl, x0, ((-half | 0) - 14 | 0), low, x1, (-half | 0), (h + 10 | 0));
-    n = HBFixtures.Box(b, n, 0, bowl, x0, half, low, x1, (half + 14 | 0), (h + 10 | 0));
-    n = HBFixtures.Box(b, n, 2, 44, (mid - 30 | 0), (-30), low, (mid + 30 | 0), 30, (low + 5 | 0));
-    n = HBFixtures.Tap(b, n, tap, h, 230, (mid - tap | 0));
+    n = HBFixtures.Box(b, n, 0, 44, (-D | 0), ((-W | 0) + 1 | 0), 95, (D - 45 | 0), (W - 1 | 0), (h - 170 | 0));
+    n = HBFixtures.Twin(b, n, 0, skin, (-D | 0), (W - 16 | 0), 95, (D - 48 | 0), W, (h - 38 | 0));
+    let doors = ((w < 500) ? 1 : ((w > 1300) ? 4 : 2));
+    if ((look !== 2)) n = HBFixtures.Box(b, n, 0, skin, (D - 50 | 0), ((-W | 0) + 6 | 0), (h - 165 | 0), (D - 26 | 0), (W - 6 | 0), (h - 46 | 0));
+    n = HBFurniture.Fronts(b, n, skin, (D - 40 | 0), (-W | 0), W, 105, (h - (((look === 2) ? 275 : 175)) | 0), doors, false);
+    let x0 = ((-D | 0) + 130 | 0), x1 = (D - 70 | 0), half = (((w - 160 | 0) < 560) ? (((w - 160 | 0)) / 2 | 0) : 280);
+    if (vessel) {
+      n = HBFixtures.Box(b, n, 0, 21, (-D | 0), (-W | 0), (h - 40 | 0), D, W, h);
+      n = HBFixtures.Box(b, n, 0, 21, (-D | 0), (-W | 0), h, ((-D | 0) + 15 | 0), W, (h + 90 | 0));
+      let count = ((look === 4) ? 2 : 1);
+      for (let i = 0; (i < count); i++) {
+        let y = ((count === 1) ? 0 : ((i === 0) ? ((-W | 0) / 2 | 0) : (W / 2 | 0)));
+        n = HBFixtures.Vessel(b, n, 30, y, h);
+        n = HBFixtures.Rod(b, n, 24, ((-D | 0) + 70 | 0), y, h, ((-D | 0) + 70 | 0), y, (h + 230 | 0), 32);
+        n = HBFixtures.Rod(b, n, 24, ((-D | 0) + 60 | 0), y, (h + 225 | 0), ((-D | 0) + 200 | 0), y, (h + 215 | 0), 28);
+        n = HBFixtures.Rod(b, n, 24, ((-D | 0) + 70 | 0), y, (h + 230 | 0), ((-D | 0) + 100 | 0), y, (h + 290 | 0), 16);
+      }
+      return n;
+    }
+    if ((look === 1)) {
+      half = (((((w - 170 | 0)) / 2 | 0) < 370) ? (((w - 170 | 0)) / 2 | 0) : 370);
+      n = HBFixtures.Basin(b, n, top, bowl, D, (-D | 0), W, 0, half, x0, x1, h, true);
+      n = HBFixtures.Box(b, n, 0, bowl, x0, (-12), (h - 150 | 0), x1, 12, (h - 10 | 0));
+      n = HBFixtures.Box(b, n, 2, 44, ((((x0 + x1 | 0)) / 2 | 0) - 30 | 0), ((half / 2 | 0) - 30 | 0), (h - 150 | 0), ((((x0 + x1 | 0)) / 2 | 0) + 30 | 0), ((half / 2 | 0) + 30 | 0), (h - 144 | 0));
+      n = HBFixtures.Tap(b, n, ((-D | 0) + 60 | 0), 0, h, 330, (((((x0 + x1 | 0)) / 2 | 0) + D | 0) - 60 | 0));
+      return HBFixtures.Rod(b, n, 45, ((-D | 0) + 60 | 0), (half - 40 | 0), h, ((-D | 0) + 60 | 0), (half - 40 | 0), (h + 160 | 0), 55);
+    }
+    if ((look === 2)) {
+      half = (((w - 90 | 0)) / 2 | 0);
+      x1 = (D - 20 | 0);
+      n = HBFixtures.Box(b, n, 0, top, (-D | 0), (-W | 0), (h - 40 | 0), x0, W, h);
+      n = HBFixtures.Twin(b, n, 0, top, x0, (half + 10 | 0), (h - 40 | 0), D, W, h);
+      n = HBFixtures.Basin(b, n, top, 29, D, (-D | 0), W, 0, half, x0, x1, (h - 8 | 0), false);
+      n = HBFixtures.Box(b, n, 0, 29, (D - 40 | 0), ((-half | 0) - 14 | 0), (h - 260 | 0), (D + 14 | 0), (half + 14 | 0), (h + 2 | 0));
+      n = HBFixtures.Rod(b, n, 41, ((-D | 0) + 60 | 0), 0, h, ((-D | 0) + 60 | 0), 0, (h + 330 | 0), 36);
+      n = HBFixtures.Rod(b, n, 41, ((-D | 0) + 50 | 0), 0, (h + 325 | 0), ((-D | 0) + 260 | 0), 0, (h + 325 | 0), 30);
+      n = HBFixtures.Rod(b, n, 41, ((-D | 0) + 250 | 0), 0, (h + 325 | 0), ((-D | 0) + 250 | 0), 0, (h + 240 | 0), 30);
+      return HBFixtures.Twin(b, n, 2, 41, ((-D | 0) + 38 | 0), 80, h, ((-D | 0) + 82 | 0), 124, (h + 60 | 0));
+    }
+    n = HBFixtures.Basin(b, n, top, bowl, D, (-D | 0), W, 0, half, x0, x1, h, true);
+    n = HBFixtures.Tap(b, n, ((-D | 0) + 60 | 0), 0, h, 230, (((((x0 + x1 | 0)) / 2 | 0) + D | 0) - 60 | 0));
     if (kitchen) return HBFixtures.Rod(b, n, 47, ((-D | 0) + 60 | 0), (half - 10 | 0), h, ((-D | 0) + 60 | 0), (half - 10 | 0), (h + 170 | 0), 55);
     n = HBFixtures.Box(b, n, 0, 19, (-D | 0), ((-W | 0) + 20 | 0), (h + 300 | 0), ((-D | 0) + 22 | 0), (W - 20 | 0), (h + 1000 | 0));
-    n = HBFixtures.Box(b, n, 0, 30, ((-D | 0) + 18 | 0), ((-W | 0) + 55 | 0), (h + 335 | 0), ((-D | 0) + 26 | 0), (W - 55 | 0), (h + 965 | 0));
+    n = HBFixtures.Box(b, n, 0, 56, ((-D | 0) + 18 | 0), ((-W | 0) + 55 | 0), (h + 335 | 0), ((-D | 0) + 26 | 0), (W - 55 | 0), (h + 965 | 0));
     return HBFixtures.Rod(b, n, 34, ((-D | 0) + 60 | 0), ((-W | 0) + 80 | 0), (h + 1050 | 0), ((-D | 0) + 60 | 0), (W - 80 | 0), (h + 1050 | 0), 50);
+  },
+  Pedestal(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    n = HBFixtures.Box(b, n, 2, 29, ((-D | 0) + 90 | 0), (-110), 0, (D - 140 | 0), 110, 50);
+    n = HBFixtures.Box(b, n, 5, 29, ((-D | 0) + 100 | 0), (-100), 40, (D - 150 | 0), 100, (h - 330 | 0));
+    n = HBFixtures.Box(b, n, 5, 29, ((-D | 0) + 115 | 0), (-85), 200, (D - 165 | 0), 85, (h - 140 | 0));
+    n = HBFixtures.Box(b, n, 4, 29, ((-D | 0) + 40 | 0), ((-W | 0) + 50 | 0), (h - 260 | 0), (D - 40 | 0), (W - 50 | 0), (h + 20 | 0));
+    n = HBFixtures.Box(b, n, 3, 29, (-D | 0), (-W | 0), (h - 130 | 0), (D - 90 | 0), W, h);
+    n = HBFixtures.Box(b, n, 2, 29, ((-D | 0) + 60 | 0), ((-W | 0) + 20 | 0), (h - 130 | 0), D, (W - 20 | 0), h);
+    n = HBFixtures.Box(b, n, 2, 48, ((-D | 0) + 125 | 0), ((-W | 0) + 80 | 0), (h - 40 | 0), (D - 45 | 0), (W - 80 | 0), (h + 3 | 0));
+    n = HBFixtures.Box(b, n, 2, 30, ((-D | 0) + 145 | 0), ((-W | 0) + 105 | 0), (h - 40 | 0), (D - 65 | 0), (W - 105 | 0), (h + 6 | 0));
+    return HBFixtures.Tap(b, n, ((-D | 0) + 65 | 0), 0, h, 150, 170);
+  },
+  Tub(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    n = HBFurniture.Legs(b, n, 22, ((-D | 0) + 40 | 0), ((-W | 0) + 40 | 0), (D - 40 | 0), (W - 40 | 0), (h - 330 | 0), 45);
+    n = HBFixtures.Box(b, n, 0, 21, ((-D | 0) + 15 | 0), ((-W | 0) + 15 | 0), (h - 360 | 0), (D - 15 | 0), (W - 15 | 0), (h - 320 | 0));
+    n = HBFixtures.Twin(b, n, 0, 21, (-D | 0), (W - 35 | 0), (h - 350 | 0), D, W, h);
+    n = HBFixtures.Box(b, n, 0, 21, (-D | 0), ((-W | 0) + 35 | 0), (h - 350 | 0), ((-D | 0) + 80 | 0), (W - 35 | 0), h);
+    n = HBFixtures.Box(b, n, 0, 21, (D - 35 | 0), ((-W | 0) + 35 | 0), (h - 350 | 0), D, (W - 35 | 0), h);
+    n = HBFixtures.Box(b, n, 0, 30, ((-D | 0) + 80 | 0), ((-W | 0) + 35 | 0), (h - 330 | 0), (D - 35 | 0), (W - 35 | 0), (h - 150 | 0));
+    n = HBFixtures.Rod(b, n, 44, 0, 0, (h - 355 | 0), 0, 0, (h - 480 | 0), 60);
+    n = HBFixtures.Rod(b, n, 44, 0, 0, (h - 475 | 0), ((-D | 0) + 10 | 0), 0, (h - 475 | 0), 60);
+    return HBFixtures.Tap(b, n, ((-D | 0) + 40 | 0), 0, h, 180, 220);
   },
   Toilet(b, w, d, h) {
     let W = (w / 2 | 0), D = (d / 2 | 0), seat = (Math.imul(h, 54) / 100 | 0), bowl = (Math.imul(W, 80) / 100 | 0), n = 0;
@@ -1534,6 +5591,116 @@ export const HBFixtures = {
     n = HBFixtures.Box(b, n, 2, 22, ((-D | 0) + 240 | 0), (Math.imul((-bowl | 0), 62) / 100 | 0), (seat - 5 | 0), (D - 75 | 0), (Math.imul(bowl, 62) / 100 | 0), (seat + 3 | 0));
     n = HBFixtures.Box(b, n, 2, 30, ((-D | 0) + 262 | 0), (Math.imul((-bowl | 0), 52) / 100 | 0), (seat - 5 | 0), (D - 95 | 0), (Math.imul(bowl, 52) / 100 | 0), (seat + 5 | 0));
     return HBFixtures.Rod(b, n, 21, ((-D | 0) + 200 | 0), 0, (seat + (Math.imul(bowl, 95) / 100 | 0) | 0), ((-D | 0) + 222 | 0), 0, (seat + (Math.imul(bowl, 95) / 100 | 0) | 0), (Math.imul(bowl, 2) - 20 | 0));
+  },
+  Bowl(b, n, x0, x1, half, z, foot) {
+    if (foot) {
+      n = HBFixtures.Box(b, n, 2, 29, x0, (Math.imul((-half | 0), 70) / 100 | 0), 0, (x1 - 90 | 0), (Math.imul(half, 70) / 100 | 0), (z - 100 | 0));
+      n = HBFixtures.Box(b, n, 3, 29, (x0 - 60 | 0), (Math.imul((-half | 0), 68) / 100 | 0), 0, (x0 + 160 | 0), (Math.imul(half, 68) / 100 | 0), (z - 30 | 0));
+    }
+    n = HBFixtures.Box(b, n, 2, 29, x0, (-half | 0), (z - 150 | 0), x1, half, (z - 28 | 0));
+    n = HBFixtures.Box(b, n, 2, 22, (x0 + 12 | 0), ((-half | 0) + 12 | 0), (z - 30 | 0), (x1 - 12 | 0), (half - 12 | 0), (z - 20 | 0));
+    n = HBFixtures.Box(b, n, 2, 29, (x0 + 6 | 0), ((-half | 0) + 4 | 0), (z - 20 | 0), (x1 - 4 | 0), (half - 4 | 0), z);
+    n = HBFixtures.Box(b, n, 2, 22, (x0 + 65 | 0), (Math.imul((-half | 0), 62) / 100 | 0), (z - 5 | 0), (x1 - 75 | 0), (Math.imul(half, 62) / 100 | 0), (z + 3 | 0));
+    return HBFixtures.Box(b, n, 2, 30, (x0 + 85 | 0), (Math.imul((-half | 0), 52) / 100 | 0), (z - 5 | 0), (x1 - 95 | 0), (Math.imul(half, 52) / 100 | 0), (z + 5 | 0));
+  },
+  OtherToilet(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, z = 420;
+    if ((look === 1)) {
+      n = HBFixtures.Box(b, n, 3, 29, (-D | 0), (Math.imul((-W | 0), 85) / 100 | 0), 0, (D - 170 | 0), (Math.imul(W, 85) / 100 | 0), (z - 40 | 0));
+      n = HBFixtures.Box(b, n, 3, 29, (-D | 0), (-W | 0), (z - 110 | 0), ((-D | 0) + 210 | 0), W, (Math.imul(h, 92) / 100 | 0));
+      n = HBFixtures.Box(b, n, 2, 24, ((-D | 0) + 80 | 0), (-28), ((Math.imul(h, 92) / 100 | 0) - 5 | 0), ((-D | 0) + 136 | 0), 28, ((Math.imul(h, 92) / 100 | 0) + 10 | 0));
+      n = HBFixtures.Bowl(b, n, ((-D | 0) + 170 | 0), D, (Math.imul(W, 82) / 100 | 0), z, false);
+      return HBFixtures.Rod(b, n, 21, ((-D | 0) + 212 | 0), 0, (z + (Math.imul(W, 75) / 100 | 0) | 0), ((-D | 0) + 228 | 0), 0, (z + (Math.imul(W, 75) / 100 | 0) | 0), (Math.imul(W, 150) / 100 | 0));
+    }
+    if ((look === 2)) {
+      n = HBFixtures.Box(b, n, 0, 48, (-D | 0), (-W | 0), 0, ((-D | 0) + 30 | 0), W, (h + 350 | 0));
+      n = HBFixtures.Bowl(b, n, ((-D | 0) + 25 | 0), D, (Math.imul(W, 95) / 100 | 0), z, false);
+      n = HBFixtures.Box(b, n, 3, 29, ((-D | 0) + 20 | 0), (Math.imul((-W | 0), 80) / 100 | 0), (z - 230 | 0), (D - 170 | 0), (Math.imul(W, 80) / 100 | 0), (z - 40 | 0));
+      n = HBFixtures.Box(b, n, 0, 24, ((-D | 0) + 25 | 0), (-120), (h + 130 | 0), ((-D | 0) + 38 | 0), 120, (h + 280 | 0));
+      n = HBFixtures.Box(b, n, 0, 21, ((-D | 0) + 30 | 0), (-100), (h + 150 | 0), ((-D | 0) + 44 | 0), 5, (h + 260 | 0));
+      return HBFixtures.Box(b, n, 0, 21, ((-D | 0) + 30 | 0), 15, (h + 150 | 0), ((-D | 0) + 44 | 0), 100, (h + 260 | 0));
+    }
+    n = HBFixtures.Box(b, n, 2, 29, ((-D | 0) + 60 | 0), (Math.imul((-W | 0), 70) / 100 | 0), 0, (D - 70 | 0), (Math.imul(W, 70) / 100 | 0), (h - 60 | 0));
+    n = HBFixtures.Box(b, n, 3, 29, (-D | 0), (Math.imul((-W | 0), 95) / 100 | 0), 60, ((-D | 0) + 260 | 0), (Math.imul(W, 95) / 100 | 0), h);
+    n = HBFixtures.Box(b, n, 2, 29, ((-D | 0) + 40 | 0), (-W | 0), (h - 150 | 0), D, W, h);
+    n = HBFixtures.Box(b, n, 2, 22, ((-D | 0) + 150 | 0), ((-W | 0) + 45 | 0), (h - 20 | 0), (D - 45 | 0), (W - 45 | 0), (h + 3 | 0));
+    n = HBFixtures.Box(b, n, 2, 30, ((-D | 0) + 165 | 0), ((-W | 0) + 60 | 0), (h - 20 | 0), (D - 60 | 0), (W - 60 | 0), (h + 5 | 0));
+    return HBFixtures.Tap(b, n, ((-D | 0) + 70 | 0), 0, h, 110, 130);
+  },
+  ShowerHead(b, n, x, y, h) {
+    let valve = (h / 2 | 0);
+    n = HBFixtures.Rod(b, n, 24, (x + 30 | 0), y, valve, (x + 30 | 0), y, (h - 90 | 0), 30);
+    n = HBFixtures.Rod(b, n, 24, (x + 30 | 0), y, (h - 90 | 0), (x + 280 | 0), y, (h - 90 | 0), 28);
+    n = HBFixtures.Box(b, n, 2, 24, (x + 170 | 0), (y - 115 | 0), (h - 135 | 0), (x + 400 | 0), (y + 115 | 0), (h - 100 | 0));
+    n = HBFixtures.Rod(b, n, 24, x, y, valve, (x + 50 | 0), y, valve, 110);
+    n = HBFixtures.Box(b, n, 4, 37, (x + 40 | 0), (y - 80 | 0), (valve - 25 | 0), (x + 90 | 0), (y - 30 | 0), (valve + 25 | 0));
+    return HBFixtures.Box(b, n, 4, 38, (x + 40 | 0), (y + 30 | 0), (valve - 25 | 0), (x + 90 | 0), (y + 80 | 0), (valve + 25 | 0));
+  },
+  Tiles(b, n, D, W, z0, h, mat) {
+    n = HBFixtures.Box(b, n, 0, mat, (-D | 0), (-W | 0), z0, ((-D | 0) + 20 | 0), W, h);
+    for (let i = 1; (i < 6); i++) n = HBFixtures.Box(b, n, 0, 21, ((-D | 0) + 15 | 0), (-W | 0), (z0 + (Math.imul(((h - z0 | 0)), i) / 6 | 0) | 0), ((-D | 0) + 23 | 0), W, ((z0 + (Math.imul(((h - z0 | 0)), i) / 6 | 0) | 0) + 7 | 0));
+    for (let i = 1; (i < 4); i++) n = HBFixtures.Box(b, n, 0, 21, ((-D | 0) + 15 | 0), (((-W | 0) + (Math.imul(Math.imul(W, 2), i) / 4 | 0) | 0) - 4 | 0), z0, ((-D | 0) + 22 | 0), (((-W | 0) + (Math.imul(Math.imul(W, 2), i) / 4 | 0) | 0) + 4 | 0), h);
+    return n;
+  },
+  OtherShower(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 1)) {
+      n = HBFixtures.Box(b, n, 0, 31, (-D | 0), (-W | 0), 0, D, W, 12);
+      n = HBFixtures.Box(b, n, 0, 24, ((-D | 0) + 60 | 0), ((-W | 0) + 60 | 0), 10, ((-D | 0) + 120 | 0), (W - 60 | 0), 16);
+      n = HBFixtures.Tiles(b, n, D, W, 10, h, 53);
+      n = HBFixtures.Box(b, n, 0, 4, (D - 16 | 0), (-W | 0), 12, (D - 4 | 0), (Math.imul(W, 20) / 100 | 0), (h - 40 | 0));
+      n = HBFixtures.Box(b, n, 0, 23, (D - 20 | 0), (Math.imul(W, 20) / 100 | 0), 12, D, ((Math.imul(W, 20) / 100 | 0) + 16 | 0), (h - 40 | 0));
+      n = HBFixtures.Box(b, n, 0, 23, (D - 20 | 0), (-W | 0), (h - 42 | 0), D, ((Math.imul(W, 20) / 100 | 0) + 16 | 0), (h - 26 | 0));
+      n = HBFixtures.Rod(b, n, 23, (D - 10 | 0), (Math.imul(W, 20) / 100 | 0), (h - 34 | 0), (-D | 0), (Math.imul(W, 20) / 100 | 0), (h - 34 | 0), 18);
+      n = HBFixtures.ShowerHead(b, n, ((-D | 0) + 20 | 0), ((-W | 0) / 2 | 0), h);
+      return HBFixtures.Box(b, n, 0, 44, ((-D | 0) + 18 | 0), (Math.imul(W, 30) / 100 | 0), (Math.imul(h, 55) / 100 | 0), ((-D | 0) + 26 | 0), (Math.imul(W, 75) / 100 | 0), (Math.imul(h, 70) / 100 | 0));
+    }
+    if ((look === 2)) {
+      let cut = ((w < d) ? (w / 2 | 0) : (d / 2 | 0));
+      n = HBFixtures.Box(b, n, 0, 29, (-D | 0), (-W | 0), 0, (D - cut | 0), W, 90);
+      for (let i = 0; (i < 5); i++) n = HBFixtures.Box(b, n, 0, 29, ((D - cut | 0) + (Math.imul(cut, i) / 5 | 0) | 0), (-W | 0), 0, ((D - cut | 0) + (Math.imul(cut, ((i + 1 | 0))) / 5 | 0) | 0), (W - (Math.imul(cut, ((Math.imul(i, 2) + 1 | 0))) / 10 | 0) | 0), 90);
+      n = HBFixtures.Box(b, n, 2, 44, (-90), (-90), 88, 0, 0, 96);
+      n = HBFixtures.Box(b, n, 0, 30, (-D | 0), (-W | 0), 90, ((-D | 0) + 20 | 0), W, h);
+      n = HBFixtures.Box(b, n, 0, 30, ((-D | 0) + 20 | 0), (-W | 0), 90, D, ((-W | 0) + 20 | 0), h);
+      for (let i = 1; (i < 5); i++) {
+        let z = (90 + (Math.imul(((h - 90 | 0)), i) / 5 | 0) | 0);
+        n = HBFixtures.Box(b, n, 0, 21, ((-D | 0) + 15 | 0), ((-W | 0) + 18 | 0), z, ((-D | 0) + 23 | 0), W, (z + 7 | 0));
+        n = HBFixtures.Box(b, n, 0, 21, ((-D | 0) + 20 | 0), ((-W | 0) + 15 | 0), z, D, ((-W | 0) + 23 | 0), (z + 7 | 0));
+      }
+      n = HBFixtures.Box(b, n, 0, 4, ((-D | 0) + 20 | 0), (W - 22 | 0), 95, (D - cut | 0), (W - 10 | 0), (h - 30 | 0));
+      n = HBFixtures.Box(b, n, 0, 4, (D - 22 | 0), ((-W | 0) + 20 | 0), 95, (D - 10 | 0), (W - cut | 0), (h - 30 | 0));
+      n = HBProps.Slab(b, n, 4, (D - cut | 0), (W - 16 | 0), 95, (D - 16 | 0), (W - cut | 0), (h - 30 | 0), 12);
+      n = HBFixtures.Rod(b, n, 24, (D - cut | 0), (W - 16 | 0), 90, (D - cut | 0), (W - 16 | 0), h, 34);
+      n = HBFixtures.Rod(b, n, 24, (D - 16 | 0), (W - cut | 0), 90, (D - 16 | 0), (W - cut | 0), h, 34);
+      n = HBFixtures.Rod(b, n, 24, (-D | 0), (W - 16 | 0), (h - 18 | 0), (D - cut | 0), (W - 16 | 0), (h - 18 | 0), 34);
+      n = HBFixtures.Rod(b, n, 24, (D - 16 | 0), (-W | 0), (h - 18 | 0), (D - 16 | 0), (W - cut | 0), (h - 18 | 0), 34);
+      n = HBFixtures.Rod(b, n, 24, (D - cut | 0), (W - 16 | 0), (h - 18 | 0), (D - 16 | 0), (W - cut | 0), (h - 18 | 0), 34);
+      n = HBFixtures.Rod(b, n, 23, (D - 60 | 0), ((W - cut | 0) + 90 | 0), (Math.imul(h, 42) / 100 | 0), (D - 60 | 0), ((W - cut | 0) + 90 | 0), (Math.imul(h, 58) / 100 | 0), 26);
+      return HBFixtures.ShowerHead(b, n, ((-D | 0) + 20 | 0), ((-W | 0) / 3 | 0), h);
+    }
+    if ((look === 3)) {
+      n = HBFixtures.Box(b, n, 0, 29, (-D | 0), (-W | 0), 0, D, W, 130);
+      n = HBFixtures.Box(b, n, 0, 22, ((-D | 0) + 70 | 0), ((-W | 0) + 70 | 0), 125, (D - 70 | 0), (W - 70 | 0), 134);
+      n = HBFixtures.Tiles(b, n, D, W, 130, h, 21);
+      n = HBFixtures.Twin(b, n, 0, 21, ((-D | 0) + 20 | 0), (W - 20 | 0), 130, (D - 30 | 0), W, h);
+      n = HBFixtures.Rod(b, n, 24, (D - 30 | 0), (-W | 0), (h - 60 | 0), (D - 30 | 0), W, (h - 60 | 0), 28);
+      for (let i = 0; (i < 7); i++) n = HBFixtures.Box(b, n, 2, (((i % 2 | 0) === 0) ? 25 : 27), (D - 62 | 0), (((-W | 0) + 15 | 0) + (Math.imul(Math.imul(w, i), 8) / 100 | 0) | 0), 150, D, ((((-W | 0) + 15 | 0) + (Math.imul(Math.imul(w, ((i + 1 | 0))), 8) / 100 | 0) | 0) + 25 | 0), (h - 70 | 0));
+      return HBFixtures.ShowerHead(b, n, ((-D | 0) + 20 | 0), 0, h);
+    }
+    n = HBFixtures.Box(b, n, 0, 31, (-D | 0), (-W | 0), 0, D, W, 100);
+    n = HBFixtures.Box(b, n, 0, 48, ((-D | 0) + 20 | 0), ((-W | 0) + 20 | 0), 95, (D - 60 | 0), (W - 20 | 0), 104);
+    n = HBFixtures.Box(b, n, 0, 24, (-60), (-60), 100, 60, 60, 108);
+    n = HBFixtures.Tiles(b, n, D, W, 100, h, 40);
+    n = HBFixtures.Box(b, n, 0, 40, ((-D | 0) + 20 | 0), (-W | 0), 100, (D - 30 | 0), ((-W | 0) + 20 | 0), h);
+    n = HBFixtures.Box(b, n, 0, 40, ((-D | 0) + 20 | 0), ((-W | 0) + 20 | 0), 100, (D - 70 | 0), ((((-W | 0) + 380 | 0) < 0) ? ((-W | 0) + 380 | 0) : 0), 480);
+    n = HBFixtures.Box(b, n, 0, 31, ((-D | 0) + 20 | 0), ((-W | 0) + 20 | 0), 480, (D - 60 | 0), ((((-W | 0) + 390 | 0) < 0) ? ((-W | 0) + 390 | 0) : 10), 510);
+    n = HBFixtures.Box(b, n, 0, 4, (D - 24 | 0), (-W | 0), 100, (D - 12 | 0), 0, (h - 40 | 0));
+    n = HBFixtures.Box(b, n, 0, 4, (D - 24 | 0), 6, 105, (D - 12 | 0), (W - 5 | 0), (h - 40 | 0));
+    n = HBFixtures.Box(b, n, 0, 4, ((-D | 0) + 20 | 0), (W - 17 | 0), 100, (D - 24 | 0), (W - 5 | 0), (h - 40 | 0));
+    n = HBFixtures.Rod(b, n, 24, (D + 20 | 0), 60, (Math.imul(h, 40) / 100 | 0), (D + 20 | 0), 60, (Math.imul(h, 62) / 100 | 0), 26);
+    n = HBFixtures.Twin(b, n, 0, 24, (D - 30 | 0), (W - 30 | 0), (Math.imul(h, 25) / 100 | 0), (D - 6 | 0), (W - 5 | 0), (Math.imul(h, 29) / 100 | 0));
+    n = HBFixtures.ShowerHead(b, n, ((-D | 0) + 20 | 0), (Math.imul(W, 35) / 100 | 0), h);
+    return HBFixtures.Box(b, n, 0, 44, ((-D | 0) + 18 | 0), ((-W | 0) + 80 | 0), (Math.imul(h, 50) / 100 | 0), ((-D | 0) + 26 | 0), (Math.imul((-W | 0), 15) / 100 | 0), (Math.imul(h, 63) / 100 | 0));
   },
   Shower(b, w, d, h) {
     let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, valve = (h / 2 | 0);
@@ -1560,7 +5727,7 @@ export const HBFixtures = {
     n = HBFixtures.Box(b, n, 4, 37, ((-D | 0) + 60 | 0), (-80), (valve - 25 | 0), ((-D | 0) + 110 | 0), (-30), (valve + 25 | 0));
     return HBFixtures.Box(b, n, 4, 38, ((-D | 0) + 60 | 0), 30, (valve - 25 | 0), ((-D | 0) + 110 | 0), 80, (valve + 25 | 0));
   },
-  Bath(b, w, d, h) {
+  Bath(b, look, w, d, h) {
     let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, water = (h - 130 | 0);
     let RIM = 70;
     n = HBFixtures.Box(b, n, 0, 48, ((-D | 0) + 12 | 0), ((-W | 0) + 12 | 0), 0, (D - 12 | 0), ((-W | 0) + 70 | 0), (h - 40 | 0));
@@ -1578,48 +5745,68 @@ export const HBFixtures = {
     n = HBFixtures.Box(b, n, 4, 21, (D - 330 | 0), (-40), (water - 60 | 0), (D - 110 | 0), 200, (water + 40 | 0));
     n = HBFixtures.Box(b, n, 4, 45, 60, 40, (water - 10 | 0), 150, 110, (water + 70 | 0));
     n = HBFixtures.Box(b, n, 4, 45, 115, 52, (water + 45 | 0), 170, 98, (water + 105 | 0));
-    return HBFixtures.Tap(b, n, ((-D | 0) + 65 | 0), (h - 5 | 0), 190, 180);
+    if ((look === 0)) return HBFixtures.Tap(b, n, ((-D | 0) + 65 | 0), 0, (h - 5 | 0), 190, 180);
+    let HIGH = 2050;
+    n = HBFixtures.Box(b, n, 0, 30, (-D | 0), (-W | 0), h, ((-D | 0) + 20 | 0), W, 2050);
+    for (let i = 1; (i < 6); i++) n = HBFixtures.Box(b, n, 0, 21, ((-D | 0) + 15 | 0), (-W | 0), (h + (Math.imul(((2050 - h | 0)), i) / 6 | 0) | 0), ((-D | 0) + 24 | 0), W, ((h + (Math.imul(((2050 - h | 0)), i) / 6 | 0) | 0) + 7 | 0));
+    n = HBFixtures.Box(b, n, 0, 4, ((-D | 0) + 20 | 0), (W - 30 | 0), h, (((-D | 0) + 20 | 0) + (Math.imul(d, 50) / 100 | 0) | 0), (W - 20 | 0), 1990);
+    n = HBFixtures.Rod(b, n, 24, (((-D | 0) + 25 | 0) + (Math.imul(d, 50) / 100 | 0) | 0), (W - 25 | 0), h, (((-D | 0) + 25 | 0) + (Math.imul(d, 50) / 100 | 0) | 0), (W - 25 | 0), 2000, 26);
+    n = HBFixtures.Rod(b, n, 24, ((-D | 0) + 20 | 0), 0, (h + 90 | 0), ((-D | 0) + 190 | 0), 0, (h + 80 | 0), 44);
+    n = HBFixtures.Rod(b, n, 24, ((-D | 0) + 20 | 0), 0, (h + 350 | 0), ((-D | 0) + 60 | 0), 0, (h + 350 | 0), 130);
+    n = HBFixtures.Rod(b, n, 24, ((-D | 0) + 20 | 0), 0, 1960, ((-D | 0) + 230 | 0), 0, 1950, 28);
+    return HBFixtures.Box(b, n, 2, 24, ((-D | 0) + 160 | 0), (-90), 1900, ((-D | 0) + 340 | 0), 90, 1935);
   },
-  WaterHeater(b, w, d, h) {
-    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, top = (Math.imul(h, 86) / 100 | 0);
-    n = HBFurniture.Legs(b, n, 44, (Math.imul((-D | 0), 6) / 10 | 0), (Math.imul((-W | 0), 6) / 10 | 0), (Math.imul(D, 6) / 10 | 0), (Math.imul(W, 6) / 10 | 0), 80, 50);
-    n = HBFixtures.Box(b, n, 2, 44, ((-D | 0) + 15 | 0), ((-W | 0) + 15 | 0), 60, (D - 15 | 0), (W - 15 | 0), 110);
-    n = HBFixtures.Box(b, n, 2, 42, (-D | 0), (-W | 0), 105, D, W, (top - 40 | 0));
-    n = HBFixtures.Box(b, n, 4, 42, (-D | 0), (-W | 0), (top - 130 | 0), D, W, (top + 50 | 0));
-    n = HBFixtures.Box(b, n, 2, 22, ((-D | 0) - 6 | 0), ((-W | 0) - 6 | 0), (Math.imul(h, 24) / 100 | 0), (D + 6 | 0), (W + 6 | 0), ((Math.imul(h, 24) / 100 | 0) + 30 | 0));
-    n = HBFixtures.Box(b, n, 2, 22, ((-D | 0) - 6 | 0), ((-W | 0) - 6 | 0), (Math.imul(h, 68) / 100 | 0), (D + 6 | 0), (W + 6 | 0), ((Math.imul(h, 68) / 100 | 0) + 30 | 0));
-    n = HBFixtures.Rod(b, n, 37, 0, ((-W | 0) / 2 | 0), (top - 40 | 0), 0, ((-W | 0) / 2 | 0), (h + 120 | 0), 50);
-    n = HBFixtures.Rod(b, n, 38, 0, (W / 2 | 0), (top - 40 | 0), 0, (W / 2 | 0), (h + 120 | 0), 50);
-    n = HBFixtures.Box(b, n, 2, 41, (-36), (((-W | 0) / 2 | 0) - 36 | 0), (h - 60 | 0), 36, (((-W | 0) / 2 | 0) + 36 | 0), (h - 20 | 0));
-    n = HBFixtures.Box(b, n, 2, 41, (-36), ((W / 2 | 0) - 36 | 0), (h - 60 | 0), 36, ((W / 2 | 0) + 36 | 0), (h - 20 | 0));
-    n = HBFixtures.Box(b, n, 0, 23, (D - 60 | 0), (-90), (Math.imul(h, 30) / 100 | 0), (D + 45 | 0), 90, (Math.imul(h, 43) / 100 | 0));
-    n = HBFixtures.Rod(b, n, 21, (D + 40 | 0), 20, (Math.imul(h, 37) / 100 | 0), (D + 62 | 0), 20, (Math.imul(h, 37) / 100 | 0), 95);
-    n = HBFixtures.Rod(b, n, 37, (D + 40 | 0), (-60), (Math.imul(h, 40) / 100 | 0), (D + 55 | 0), (-60), (Math.imul(h, 40) / 100 | 0), 28);
-    n = HBFixtures.Box(b, n, 0, 45, (D - 40 | 0), (-80), (Math.imul(h, 50) / 100 | 0), (D + 6 | 0), 80, (Math.imul(h, 62) / 100 | 0));
-    n = HBFixtures.Box(b, n, 0, 37, (D - 40 | 0), (-65), (Math.imul(h, 58) / 100 | 0), (D + 9 | 0), 65, (Math.imul(h, 60) / 100 | 0));
-    n = HBFixtures.Rod(b, n, 41, (D - 40 | 0), 0, 190, (D + 70 | 0), 0, 190, 36);
-    n = HBFixtures.Rod(b, n, 41, 0, (W - 20 | 0), (Math.imul(h, 78) / 100 | 0), 0, (W + 45 | 0), (Math.imul(h, 78) / 100 | 0), 36);
-    return HBFixtures.Rod(b, n, 41, 0, (W + 45 | 0), (Math.imul(h, 78) / 100 | 0), 0, (W + 45 | 0), 160, 32);
-  },
-  Washer(b, w, d, h, dryer) {
-    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, z = (Math.imul(h, 45) / 100 | 0), across = (Math.imul(w, 66) / 100 | 0);
-    n = HBFixtures.Box(b, n, 0, 44, ((-D | 0) + 20 | 0), ((-W | 0) + 20 | 0), 0, (D - 40 | 0), (W - 20 | 0), 60);
-    n = HBFixtures.Box(b, n, 0, 21, (-D | 0), (-W | 0), 40, (D - 20 | 0), W, h);
-    n = HBFixtures.Box(b, n, 0, 44, (D - 25 | 0), ((-W | 0) + 8 | 0), (h - 170 | 0), (D - 12 | 0), (W - 8 | 0), (h - 15 | 0));
-    n = HBFixtures.Rod(b, n, 24, (D - 20 | 0), 0, (h - 92 | 0), (D + 20 | 0), 0, (h - 92 | 0), 95);
-    n = HBFixtures.Box(b, n, 0, 30, (D - 20 | 0), (W / 3 | 0), (h - 125 | 0), (D - 8 | 0), (W - 60 | 0), (h - 60 | 0));
-    n = HBFixtures.Rod(b, n, (dryer ? 22 : 24), (D - 30 | 0), 0, z, (D + 8 | 0), 0, z, across);
-    n = HBFixtures.Rod(b, n, (dryer ? 21 : 33), (D - 20 | 0), 0, z, (D + 20 | 0), 0, z, (Math.imul(across, 7) / 10 | 0));
-    n = HBFixtures.Rod(b, n, 23, (D + 15 | 0), (Math.imul(across, 43) / 100 | 0), (z - 60 | 0), (D + 15 | 0), (Math.imul(across, 43) / 100 | 0), (z + 60 | 0), 24);
-    if (!dryer) {
-      n = HBFixtures.Box(b, n, 0, 21, (D - 20 | 0), ((-W | 0) + 30 | 0), (h - 150 | 0), (D - 5 | 0), ((-W | 0) / 3 | 0), (h - 35 | 0));
-      return HBFixtures.Rod(b, n, 30, D, 0, (z - (across / 9 | 0) | 0), (D + 24 | 0), 0, (z - (across / 9 | 0) | 0), (Math.imul(across, 42) / 100 | 0));
+  OtherBath(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 3)) {
+      let R = ((w < d) ? W : D);
+      n = HBFixtures.Box(b, n, 0, 48, ((-D | 0) + 5 | 0), ((-W | 0) + 5 | 0), 0, (D - R | 0), (W - 5 | 0), (h - 45 | 0));
+      n = HBFixtures.Box(b, n, 0, 48, ((-D | 0) + 5 | 0), ((-W | 0) + 5 | 0), 0, (D - 5 | 0), (W - R | 0), (h - 45 | 0));
+      n = HBFixtures.Box(b, n, 2, 48, ((D - Math.imul(R, 2) | 0) + 5 | 0), ((W - Math.imul(R, 2) | 0) + 5 | 0), 0, (D - 5 | 0), (W - 5 | 0), (h - 45 | 0));
+      n = HBFixtures.Box(b, n, 0, 29, (-D | 0), (-W | 0), (h - 50 | 0), (D - R | 0), W, h);
+      n = HBFixtures.Box(b, n, 0, 29, (-D | 0), (-W | 0), (h - 49 | 0), D, (W - R | 0), (h - 1 | 0));
+      n = HBFixtures.Box(b, n, 2, 29, (D - Math.imul(R, 2) | 0), (W - Math.imul(R, 2) | 0), (h - 50 | 0), D, W, h);
+      n = HBFixtures.Box(b, n, 2, 22, ((-D | 0) + 190 | 0), ((-W | 0) + 190 | 0), (h - 10 | 0), (D - 90 | 0), (W - 90 | 0), (h + 4 | 0));
+      n = HBFixtures.Box(b, n, 2, 30, ((-D | 0) + 210 | 0), ((-W | 0) + 210 | 0), (h - 10 | 0), (D - 110 | 0), (W - 110 | 0), (h + 7 | 0));
+      for (let i = 0; (i < 6); i++) {
+        let x = HBGrid.Round((50 + (HBStore.Cos((Math.imul(i, 60) + 15 | 0)) * ((D - 300 | 0))))), y = HBGrid.Round((50 + (HBStore.Sin((Math.imul(i, 60) + 15 | 0)) * ((W - 300 | 0)))));
+        n = HBFixtures.Box(b, n, 4, 21, (x - 70 | 0), (y - 70 | 0), (h - 20 | 0), (x + 70 | 0), (y + 70 | 0), (h + 28 | 0));
+      }
+      n = HBFixtures.Rod(b, n, 24, ((-D | 0) + 100 | 0), ((-W | 0) + 100 | 0), h, ((-D | 0) + 100 | 0), ((-W | 0) + 100 | 0), (h + 190 | 0), 36);
+      n = HBFixtures.Rod(b, n, 24, ((-D | 0) + 92 | 0), ((-W | 0) + 92 | 0), (h + 185 | 0), ((-D | 0) + 230 | 0), ((-W | 0) + 230 | 0), (h + 170 | 0), 32);
+      n = HBFixtures.Box(b, n, 2, 37, ((-D | 0) + 170 | 0), ((-W | 0) + 50 | 0), h, ((-D | 0) + 215 | 0), ((-W | 0) + 95 | 0), (h + 50 | 0));
+      return HBFixtures.Box(b, n, 2, 38, ((-D | 0) + 50 | 0), ((-W | 0) + 170 | 0), h, ((-D | 0) + 95 | 0), ((-W | 0) + 215 | 0), (h + 50 | 0));
     }
-    for (let i = 0; (i < 3); i++) n = HBFixtures.Box(b, n, 0, 44, (D - 22 | 0), ((-W | 0) + 90 | 0), (75 + Math.imul(i, 22) | 0), (D - 15 | 0), (W - 90 | 0), (84 + Math.imul(i, 22) | 0));
-    for (let i = 0; (i < 3); i++) n = HBFixtures.Box(b, n, 0, 37, (D - 20 | 0), (((-W | 0) + 60 | 0) + Math.imul(i, 45) | 0), (h - 130 | 0), (D - 6 | 0), (((-W | 0) + 80 | 0) + Math.imul(i, 45) | 0), (h - 55 | 0));
-    n = HBFixtures.Rod(b, n, 22, ((-D | 0) + 80 | 0), 0, (h - 30 | 0), ((-D | 0) + 80 | 0), 0, (h + 420 | 0), 120);
-    for (let i = 0; (i < 4); i++) n = HBFixtures.Box(b, n, 2, 24, ((-D | 0) + 14 | 0), (-66), ((h + 40 | 0) + Math.imul(i, 100) | 0), ((-D | 0) + 146 | 0), 66, ((h + 70 | 0) + Math.imul(i, 100) | 0));
-    return n;
+    let claw = (look === 2);
+    let foot = (claw ? 170 : 0);
+    if (claw) {
+      for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+        n = HBFixtures.Twin(b, n, 4, 41, ((Math.imul(Math.imul(k, D), 62) / 100 | 0) - 45 | 0), ((Math.imul(W, 62) / 100 | 0) - 45 | 0), 0, ((Math.imul(Math.imul(k, D), 62) / 100 | 0) + 45 | 0), ((Math.imul(W, 62) / 100 | 0) + 45 | 0), 75);
+        n = HBFixtures.Twin(b, n, 4, 41, ((Math.imul(Math.imul(k, D), 62) / 100 | 0) - 35 | 0), ((Math.imul(W, 58) / 100 | 0) - 35 | 0), 45, ((Math.imul(Math.imul(k, D), 62) / 100 | 0) + 35 | 0), ((Math.imul(W, 58) / 100 | 0) + 35 | 0), 235);
+      }
+      for (let i = 0; (i < 4); i++) {
+        let k = ((i === 0) ? 170 : ((i === 1) ? 105 : ((i === 2) ? 70 : 48)));
+        n = HBFixtures.Box(b, n, 2, 55, ((-D | 0) + Math.imul(k, 2) | 0), ((-W | 0) + k | 0), ((foot - 30 | 0) + (Math.imul(((h - foot | 0)), i) / 6 | 0) | 0), (D - Math.imul(k, 2) | 0), (W - k | 0), (((foot - 30 | 0) + (Math.imul(((h - foot | 0)), ((i + 1 | 0))) / 6 | 0) | 0) + 5 | 0));
+      }
+    }
+    else n = HBFixtures.Box(b, n, 2, 29, ((-D | 0) + 60 | 0), ((-W | 0) + 60 | 0), 0, (D - 60 | 0), (W - 60 | 0), (h - 60 | 0));
+    n = HBFixtures.Box(b, n, 2, (claw ? 55 : 29), ((-D | 0) + 35 | 0), ((-W | 0) + 35 | 0), (claw ? (Math.imul(h, 58) / 100 | 0) : (Math.imul(h, 30) / 100 | 0)), (D - 35 | 0), (W - 35 | 0), (h - 30 | 0));
+    if (!claw) n = HBFixtures.Box(b, n, 2, 29, ((-D | 0) + 15 | 0), ((-W | 0) + 15 | 0), (Math.imul(h, 65) / 100 | 0), (D - 15 | 0), (W - 15 | 0), (h - 15 | 0));
+    n = HBFixtures.Box(b, n, 2, 29, (-D | 0), (-W | 0), (h - 45 | 0), D, W, h);
+    n = HBFixtures.Box(b, n, 2, 22, ((-D | 0) + 65 | 0), ((-W | 0) + 65 | 0), (h - 10 | 0), (D - 65 | 0), (W - 65 | 0), (claw ? (h + 3 | 0) : (h + 2 | 0)));
+    n = HBFixtures.Box(b, n, 2, 30, ((-D | 0) + 85 | 0), ((-W | 0) + 85 | 0), (h - 10 | 0), (D - 85 | 0), (W - 85 | 0), (claw ? (h + 6 | 0) : (h + 5 | 0)));
+    let metal = (claw ? 41 : 24), y0 = (claw ? 0 : ((-W | 0) + 25 | 0)), x0 = (claw ? ((-D | 0) + 30 | 0) : 40);
+    if (claw) {
+      n = HBFixtures.Rod(b, n, metal, x0, 0, h, x0, 0, (h + 230 | 0), 34);
+      n = HBFixtures.Rod(b, n, metal, x0, 0, (h + 220 | 0), (x0 + 220 | 0), 0, (h + 190 | 0), 30);
+      n = HBFixtures.Rod(b, n, metal, x0, (-110), (h + 120 | 0), x0, 110, (h + 120 | 0), 24);
+      return HBFixtures.Twin(b, n, 4, 21, (x0 - 25 | 0), 100, (h + 95 | 0), (x0 + 25 | 0), 150, (h + 145 | 0));
+    }
+    n = HBFixtures.Rod(b, n, metal, x0, y0, 0, x0, y0, (h + 330 | 0), 36);
+    n = HBFixtures.Rod(b, n, metal, x0, y0, (h + 325 | 0), x0, (y0 + 210 | 0), (h + 325 | 0), 32);
+    n = HBFixtures.Rod(b, n, metal, x0, (y0 + 200 | 0), (h + 325 | 0), x0, (y0 + 200 | 0), (h + 260 | 0), 30);
+    n = HBFixtures.Box(b, n, 2, metal, (x0 - 90 | 0), (((y0 - 90 | 0) < (-W | 0)) ? (-W | 0) : (y0 - 90 | 0)), 0, (x0 + 90 | 0), (y0 + 90 | 0), 10);
+    return HBFixtures.Box(b, n, 3, 27, (D - 330 | 0), (W - 110 | 0), (h - 260 | 0), (D - 130 | 0), (W + 8 | 0), (h + 14 | 0));
   },
 };
 
@@ -1999,6 +6186,10 @@ export const HBFlow = {
     let o = m[7], nx = m[0], size = m[4];
     while ((((o < end) && (t[(o + 1 | 0)] !== 6)) && (t[(o + 1 | 0)] !== 5))) o = (o + 12 | 0);
     if ((o >= end)) {
+      if ((((m[10] === 0) && (m[20] >= 0)) && (cls[m[20]] !== 0))) {
+        fix[m[20]] = 1;
+        m[10] = 1;
+      }
       HBFlow.Next(m, 6);
       return 10;
     }
@@ -2028,7 +6219,7 @@ export const HBFlow = {
       y = (y + (s * halfD));
     }
     else {
-      if ((!here || (t[(o + 9 | 0)] < 100))) return 5;
+      if (((!here || (t[(o + 9 | 0)] < 100)) || (HBProps.MountAt(t, o) > 0))) return 5;
       c = HBStore.Cos(t[(o + 5 | 0)]);
       s = HBStore.Sin(t[(o + 5 | 0)]);
       halfW = (t[(o + 7 | 0)] * 0.5);
@@ -2221,7 +6412,7 @@ export const HBFlow = {
     return ((((c >= 0) && (((f[q] * m[4]) * m[4]) >= 1000000)) && (phi[c] >= 0)) && (phi[c] < 1000000));
   },
   StepWays(m, f, cls, right, up, pull, phi, speed) {
-    let nx = m[0], room = m[7], c = (-1), used = 5;
+    let room = m[7], c = (-1), used = 5;
     m[7] = (room + 1 | 0);
     if ((room > (m[18] + 1 | 0))) {
       m[6] = 11;
@@ -2230,6 +6421,10 @@ export const HBFlow = {
     }
     if ((room > m[18])) c = HBFlow.StairFoot(m, phi);
     else if (HBFlow.Fed(m, f, phi, room)) c = ((Math.trunc(f[(Math.imul(room, 7) + 4 | 0)]) | 0) - 1 | 0);
+    return (used + HBFlow.PaintWay(m, cls, right, up, pull, phi, speed, c) | 0);
+  },
+  PaintWay(m, cls, right, up, pull, phi, speed, cell) {
+    let nx = m[0], c = ((((cell >= 0) && (phi[cell] >= 0)) && (phi[cell] < 1000000)) ? cell : (-1)), used = 0;
     while ((c >= 0)) {
       used = (used + 4 | 0);
       HBFlow.Paint(cls, speed, c, 4, 1.4);
@@ -2296,6 +6491,22 @@ export const HBFlow = {
       path[Math.imul(n, 2)] = HBGrid.Round((cx + (q * HBStore.Cos((angle + Math.imul(k, step) | 0)))));
       path[(Math.imul(n, 2) + 1 | 0)] = HBGrid.Round((cy + (q * HBStore.Sin((angle + Math.imul(k, step) | 0)))));
       n++;
+    }
+    HBFlow.Smooth(path, n);
+    return n;
+  },
+  WayTo(m, pull, phi, cell, x, y, path) {
+    if ((((cell < 0) || (phi[cell] < 0)) || (phi[cell] >= 1000000))) return 0;
+    let n = 1;
+    for (let i = cell; (i >= 0); i = HBFlow.ParentOf(pull, i)) n++;
+    if ((n > (path.length / 2 | 0))) return 0;
+    let at = (n - 1 | 0);
+    path[Math.imul(at, 2)] = HBGrid.Round(x);
+    path[(Math.imul(at, 2) + 1 | 0)] = HBGrid.Round(y);
+    for (let i = cell; (i >= 0); i = HBFlow.ParentOf(pull, i)) {
+      at--;
+      path[Math.imul(at, 2)] = HBGrid.Round(HBFlow.CentreX(m, i));
+      path[(Math.imul(at, 2) + 1 | 0)] = HBGrid.Round(HBFlow.CentreY(m, i));
     }
     HBFlow.Smooth(path, n);
     return n;
@@ -2680,44 +6891,68 @@ export const HBFurniture = {
   BRASS: 41,
   SHADOW: 44,
   BOOK: 46,
+  GREY: 53,
+  GLASS: 4,
+  SCREEN: 33,
+  PANEL: 48,
+  MIRROR: 56,
+  STEEL: 22,
   Box(b, n, shape, mat, x0, y0, z0, x1, y1, z1) {
     return HBProps.Box(b, n, shape, mat, x0, y0, z0, x1, y1, z1);
   },
   Rod(b, n, mat, x0, y0, z0, x1, y1, z1, thick) {
     return HBProps.Rod(b, n, mat, x0, y0, z0, x1, y1, z1, thick);
   },
-  Parts(type, w, d, h, b) {
+  Twin(b, n, shape, mat, x0, y0, z0, x1, y1, z1) {
+    return HBProps.Twin(b, n, shape, mat, x0, y0, z0, x1, y1, z1);
+  },
+  Parts(type, look, w, d, h, b) {
     switch (type) {
       case 0:
-        return HBFurniture.Bed(b, w, d, h);
+        return ((look === 4) ? HBFurniture.Daybed(b, w, d, h) : HBFurniture.Bed(b, look, w, d, h));
+      case 25:
+        return HBFurniture.Bunk(b, look, w, d, h);
+      case 26:
+        return HBFurniture.Crib(b, look, w, d, h);
       case 1:
-        return HBFurniture.Desk(b, w, d, h);
-      case 3:
-        return HBFurniture.Sofa(b, w, d, h, ((w < 1500) ? 2 : HBGrid.Round((((w - 340 | 0)) / 640))));
+        return ((look === 0) ? HBFurniture.Desk(b, w, d, h) : HBFurniture.OtherDesk(b, look, w, d, h));
       case 4:
-        return HBFurniture.Table(b, w, d, h);
+        return ((look === 0) ? HBFurniture.Table(b, w, d, h) : HBFurniture.OtherTable(b, look, w, d, h));
       case 11:
-        return HBFurniture.Wardrobe(b, w, d, h);
+        return ((look === 0) ? HBFurniture.Wardrobe(b, w, d, h) : HBFurniture.OtherWardrobe(b, look, w, d, h));
+      case 27:
+        return HBFurniture.Dresser(b, look, w, d, h);
       case 16:
-        return HBFurniture.Nightstand(b, w, d, h);
+        return ((look === 0) ? HBFurniture.Nightstand(b, w, d, h) : HBFurniture.OtherNightstand(b, look, w, d, h));
       case 17:
-        return HBFurniture.Bookshelf(b, w, d, h);
-      case 18:
-        return HBFurniture.Sofa(b, w, d, h, 1);
-      case 19:
-        return HBFurniture.ChairAt(b, 0, 0, 0, 1, h);
+        return ((look === 1) ? HBFurniture.LadderShelf(b, w, d, h) : ((look === 2) ? HBFurniture.Cubes(b, w, d, h) : HBFurniture.Bookshelf(b, w, d, h, (look === 3))));
       case 20:
-        return HBFurniture.CoffeeTable(b, w, d, h);
+        return ((look === 0) ? HBFurniture.CoffeeTable(b, w, d, h) : HBFurniture.OtherCoffeeTable(b, look, w, d, h));
+      case 44:
+        return HBFurniture.Console(b, look, w, d, h);
+      case 45:
+        return HBFurniture.CoatRack(b, look, w, d, h);
       case 21:
-        return HBFurniture.Television(b, w, d, h);
+        return ((look === 0) ? HBFurniture.Television(b, w, d, h) : HBFurniture.Screen(b, 0, ((-d | 0) / 2 | 0), w, 0, h));
       case 22:
-        return HBFurniture.FloorLamp(b, w, d, h);
+        return ((look === 0) ? HBFurniture.FloorLamp(b, w, d, h) : HBFurniture.OtherLamp(b, look, w, d, h));
       case 23:
-        return HBFurniture.Plant(b, w, d, h);
+        return ((look === 0) ? HBFurniture.Plant(b, w, d, h) : HBFurniture.OtherPlant(b, look, w, d, h));
       case 24:
-        return HBFurniture.Rug(b, w, d, h);
+        return ((look === 0) ? HBFurniture.Rug(b, w, d, h) : HBFurniture.OtherRug(b, look, w, d, h));
+      case 41:
+        return HBFurniture.Mirror(b, look, w, d, h);
+      case 3:
+      case 18:
+      case 29:
+      case 19:
+      case 43:
+      case 30:
+      case 31:
+      case 28:
+        return HBSeats.Parts(type, look, w, d, h, b);
       default:
-        return HBFixtures.Parts(type, w, d, h, b);
+        return HBFixtures.Parts(type, look, w, d, h, b);
     }
   },
   Legs(b, n, mat, x0, y0, x1, y1, z, thick) {
@@ -2750,21 +6985,144 @@ export const HBFurniture = {
     n = HBFurniture.Rod(b, n, 41, x, y, (z + (Math.imul(h, 40) / 100 | 0) | 0), x, y, (z + (Math.imul(h, 65) / 100 | 0) | 0), 24);
     return HBFurniture.Box(b, n, 5, 34, (x - 130 | 0), (y - 130 | 0), (z + (Math.imul(h, 55) / 100 | 0) | 0), (x + 130 | 0), (y + 130 | 0), top);
   },
-  Bed(b, w, d, h) {
-    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+  Bedding(b, n, x0, x1, W, z0, z1, blanket) {
+    let d = (x1 - x0 | 0), t = (z1 - z0 | 0);
+    n = HBFurniture.Box(b, n, 3, 27, x0, ((-W | 0) + 18 | 0), z0, (x1 - 12 | 0), (W - 18 | 0), z1);
+    n = HBFurniture.Box(b, n, 3, blanket, (x0 + (Math.imul(d, 34) / 100 | 0) | 0), (-W | 0), (z0 - (t / 10 | 0) | 0), x1, W, (z1 + (Math.imul(t, 15) / 100 | 0) | 0));
+    n = HBFurniture.Box(b, n, 3, 27, (x0 + (Math.imul(d, 29) / 100 | 0) | 0), ((-W | 0) - 1 | 0), (z0 + (Math.imul(t, 35) / 100 | 0) | 0), (x0 + (Math.imul(d, 41) / 100 | 0) | 0), (W + 1 | 0), (z1 + (Math.imul(t, 23) / 100 | 0) | 0));
+    n = HBFurniture.Box(b, n, 3, 26, (x1 - (Math.imul(d, 25) / 100 | 0) | 0), ((-W | 0) - 2 | 0), (z0 - (Math.imul(t, 5) / 100 | 0) | 0), (x1 - (Math.imul(d, 11) / 100 | 0) | 0), (W + 2 | 0), (z1 + (Math.imul(t, 20) / 100 | 0) | 0));
+    let pillows = ((W < 620) ? 1 : 2);
+    for (let i = 0; (i < pillows); i++) {
+      let a = (((-W | 0) + (Math.imul(Math.imul(W, 2), i) / pillows | 0) | 0) + 50 | 0), e = (((-W | 0) + (Math.imul(Math.imul(W, 2), ((i + 1 | 0))) / pillows | 0) | 0) - 50 | 0);
+      n = HBFurniture.Box(b, n, 3, 21, (x0 + 15 | 0), a, (z1 - (Math.imul(t, 12) / 100 | 0) | 0), ((x0 + 15 | 0) + (Math.imul(d, 19) / 100 | 0) | 0), e, (z1 + (Math.imul(t, 57) / 100 | 0) | 0));
+    }
+    return n;
+  },
+  Bed(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, low = (Math.imul(h, 45) / 100 | 0), high = (Math.imul(h, 85) / 100 | 0);
+    if ((look === 1)) {
+      let rolls = (w / 230 | 0);
+      for (let i = 0; (i < rolls); i++) n = HBFurniture.Box(b, n, 3, 53, (-D | 0), ((-W | 0) + (Math.imul(w, i) / rolls | 0) | 0), 60, ((-D | 0) + 130 | 0), ((-W | 0) + (Math.imul(w, ((i + 1 | 0))) / rolls | 0) | 0), Math.imul(h, 2));
+      n = HBFurniture.Box(b, n, 3, 53, ((-D | 0) + 60 | 0), (-W | 0), 70, D, W, (Math.imul(h, 55) / 100 | 0));
+      n = HBFurniture.Legs(b, n, 23, ((-D | 0) + 60 | 0), ((-W | 0) + 60 | 0), (D - 60 | 0), (W - 60 | 0), 90, 50);
+      return HBFurniture.Bedding(b, n, ((-D | 0) + 120 | 0), (D - 45 | 0), (W - 45 | 0), low, high, 25);
+    }
+    if ((look === 2)) {
+      let top = 2050;
+      for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+        let x = Math.imul(k, ((D - 40 | 0)));
+        n = HBFurniture.Twin(b, n, 0, 20, (x - 40 | 0), (W - 80 | 0), 0, (x + 40 | 0), W, top);
+        n = HBFurniture.Twin(b, n, 4, 20, (x - 48 | 0), (W - 88 | 0), (top - 20 | 0), (x + 48 | 0), (W + 8 | 0), (top + 90 | 0));
+        n = HBFurniture.Box(b, n, 0, 20, (x - 25 | 0), ((-W | 0) + 50 | 0), (top - 90 | 0), (x + 25 | 0), (W - 50 | 0), (top - 30 | 0));
+      }
+      n = HBFurniture.Twin(b, n, 0, 20, ((-D | 0) + 50 | 0), (W - 65 | 0), (top - 90 | 0), (D - 50 | 0), (W - 15 | 0), (top - 30 | 0));
+      n = HBFurniture.Box(b, n, 0, 20, ((-D | 0) + 10 | 0), ((-W | 0) + 60 | 0), low, ((-D | 0) + 60 | 0), (W - 60 | 0), (Math.imul(h, 18) / 10 | 0));
+      n = HBFurniture.Box(b, n, 0, 19, ((-D | 0) + 58 | 0), ((-W | 0) + 180 | 0), h, ((-D | 0) + 68 | 0), (W - 180 | 0), (Math.imul(h, 165) / 100 | 0));
+      n = HBFurniture.Box(b, n, 0, 20, ((-D | 0) + 20 | 0), ((-W | 0) + 20 | 0), (Math.imul(h, 25) / 100 | 0), (D - 20 | 0), (W - 20 | 0), (Math.imul(h, 5) / 10 | 0));
+      n = HBFurniture.Twin(b, n, 3, 27, ((-D | 0) + 20 | 0), (W - 100 | 0), 500, ((-D | 0) + 260 | 0), (W - 10 | 0), (top - 60 | 0));
+      return HBFurniture.Bedding(b, n, ((-D | 0) + 65 | 0), (D - 70 | 0), (W - 85 | 0), low, high, 46);
+    }
+    if ((look === 3)) {
+      n = HBFurniture.Box(b, n, 0, 19, (-D | 0), (-W | 0), 0, ((-D | 0) + 240 | 0), W, (Math.imul(h, 17) / 10 | 0));
+      n = HBFurniture.Twin(b, n, 0, 44, ((-D | 0) + 120 | 0), 40, (Math.imul(h, 115) / 100 | 0), ((-D | 0) + 246 | 0), (W - 40 | 0), (Math.imul(h, 160) / 100 | 0));
+      n = HBFurniture.Box(b, n, 0, 46, ((-D | 0) + 130 | 0), ((-W | 0) + 100 | 0), (Math.imul(h, 115) / 100 | 0), ((-D | 0) + 252 | 0), ((-W | 0) + 260 | 0), (Math.imul(h, 145) / 100 | 0));
+      n = HBFurniture.Box(b, n, 0, 21, ((-D | 0) + 240 | 0), (-W | 0), 40, D, W, (Math.imul(h, 5) / 10 | 0));
+      for (let i = 0; (i < 2); i++) {
+        let a = ((((-D | 0) + 260 | 0) + (Math.imul(((d - 280 | 0)), i) / 2 | 0) | 0) + 15 | 0), e = ((((-D | 0) + 260 | 0) + (Math.imul(((d - 280 | 0)), ((i + 1 | 0))) / 2 | 0) | 0) - 15 | 0), m = (((a + e | 0)) / 2 | 0);
+        n = HBFurniture.Twin(b, n, 0, 48, a, (W - 10 | 0), 70, e, (W + 6 | 0), (Math.imul(h, 45) / 100 | 0));
+        n = HBFurniture.Twin(b, n, 0, 24, (m - 90 | 0), W, (Math.imul(h, 25) / 100 | 0), (m + 90 | 0), (W + 24 | 0), ((Math.imul(h, 25) / 100 | 0) + 18 | 0));
+      }
+      n = HBFurniture.Twin(b, n, 0, 48, (D - 10 | 0), 15, 70, (D + 6 | 0), (W - 15 | 0), (Math.imul(h, 45) / 100 | 0));
+      n = HBFurniture.Twin(b, n, 0, 24, D, ((W / 2 | 0) - 90 | 0), (Math.imul(h, 25) / 100 | 0), (D + 24 | 0), ((W / 2 | 0) + 90 | 0), ((Math.imul(h, 25) / 100 | 0) + 18 | 0));
+      return HBFurniture.Bedding(b, n, ((-D | 0) + 245 | 0), (D - 5 | 0), (W - 5 | 0), low, high, 28);
+    }
+    if ((look === 5)) {
+      for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+        let x = Math.imul(k, ((D - 22 | 0))), top = ((k < 0) ? Math.imul(h, 2) : (Math.imul(h, 12) / 10 | 0));
+        n = HBFurniture.Rod(b, n, 23, x, ((-W | 0) + 22 | 0), 0, x, ((-W | 0) + 22 | 0), top, 40);
+        n = HBFurniture.Rod(b, n, 23, x, (W - 22 | 0), 0, x, (W - 22 | 0), top, 40);
+        n = HBFurniture.Rod(b, n, 23, x, ((-W | 0) + 22 | 0), (top - 20 | 0), x, (W - 22 | 0), (top - 20 | 0), 40);
+        n = HBFurniture.Rod(b, n, 23, x, ((-W | 0) + 22 | 0), (Math.imul(h, 6) / 10 | 0), x, (W - 22 | 0), (Math.imul(h, 6) / 10 | 0), 30);
+        n = HBFurniture.Twin(b, n, 4, 41, (x - 34 | 0), (W - 56 | 0), (top - 10 | 0), (x + 34 | 0), (W + 12 | 0), (top + 58 | 0));
+        for (let i = 1; (i < 6); i++) n = HBFurniture.Rod(b, n, 23, x, ((-W | 0) + (Math.imul(w, i) / 6 | 0) | 0), (Math.imul(h, 6) / 10 | 0), x, ((-W | 0) + (Math.imul(w, i) / 6 | 0) | 0), (top - 20 | 0), 20);
+      }
+      n = HBFurniture.Twin(b, n, 0, 23, ((-D | 0) + 20 | 0), (W - 45 | 0), (Math.imul(h, 35) / 100 | 0), (D - 20 | 0), (W - 15 | 0), (Math.imul(h, 45) / 100 | 0));
+      return HBFurniture.Bedding(b, n, ((-D | 0) + 55 | 0), (D - 55 | 0), (W - 25 | 0), low, high, 55);
+    }
     n = HBFurniture.Box(b, n, 3, 20, (-D | 0), (-W | 0), 60, ((-D | 0) + 70 | 0), W, (Math.imul(h, 17) / 10 | 0));
     n = HBFurniture.Box(b, n, 0, 20, ((-D | 0) + 60 | 0), (-W | 0), 120, D, W, (Math.imul(h, 5) / 10 | 0));
     n = HBFurniture.Legs(b, n, 20, ((-D | 0) + 60 | 0), ((-W | 0) + 50 | 0), (D - 60 | 0), (W - 50 | 0), 130, 60);
-    n = HBFurniture.Box(b, n, 3, 27, ((-D | 0) + 65 | 0), ((-W | 0) + 20 | 0), (Math.imul(h, 45) / 100 | 0), (D - 20 | 0), (W - 20 | 0), (Math.imul(h, 85) / 100 | 0));
-    n = HBFurniture.Box(b, n, 3, 28, ((-D | 0) + (Math.imul(d, 36) / 100 | 0) | 0), ((-W | 0) + 2 | 0), (Math.imul(h, 42) / 100 | 0), (D - 8 | 0), (W - 2 | 0), (Math.imul(h, 91) / 100 | 0));
-    n = HBFurniture.Box(b, n, 3, 27, ((-D | 0) + (Math.imul(d, 31) / 100 | 0) | 0), ((-W | 0) + 1 | 0), (Math.imul(h, 60) / 100 | 0), ((-D | 0) + (Math.imul(d, 42) / 100 | 0) | 0), (W - 1 | 0), (Math.imul(h, 94) / 100 | 0));
-    n = HBFurniture.Box(b, n, 3, 26, (D - (Math.imul(d, 26) / 100 | 0) | 0), (-W | 0), (Math.imul(h, 44) / 100 | 0), (D - (Math.imul(d, 12) / 100 | 0) | 0), W, (Math.imul(h, 93) / 100 | 0));
-    let pillows = ((w < 1250) ? 1 : 2);
-    for (let i = 0; (i < pillows); i++) {
-      let a = (((-W | 0) + (Math.imul(w, i) / pillows | 0) | 0) + 50 | 0), e = (((-W | 0) + (Math.imul(w, ((i + 1 | 0))) / pillows | 0) | 0) - 50 | 0);
-      n = HBFurniture.Box(b, n, 3, 21, ((-D | 0) + 85 | 0), a, (Math.imul(h, 80) / 100 | 0), (((-D | 0) + 85 | 0) + (Math.imul(d, 19) / 100 | 0) | 0), e, (Math.imul(h, 108) / 100 | 0));
+    return HBFurniture.Bedding(b, n, ((-D | 0) + 65 | 0), (D - 8 | 0), (W - 2 | 0), low, high, 28);
+  },
+  Daybed(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, top = (Math.imul(h, 80) / 100 | 0), cushions = (w / 560 | 0);
+    n = HBFurniture.Twin(b, n, 0, 21, (-D | 0), (W - 45 | 0), 0, D, W, (Math.imul(h, 16) / 10 | 0));
+    n = HBFurniture.Box(b, n, 0, 21, (-D | 0), (-W | 0), 0, ((-D | 0) + 40 | 0), W, (Math.imul(h, 16) / 10 | 0));
+    n = HBFurniture.Twin(b, n, 3, 21, ((-D | 0) - 5 | 0), (W - 55 | 0), (Math.imul(h, 155) / 100 | 0), (D + 5 | 0), (W + 6 | 0), (Math.imul(h, 168) / 100 | 0));
+    n = HBFurniture.Box(b, n, 0, 21, (-D | 0), (-W | 0), 100, (D - 10 | 0), W, (Math.imul(h, 45) / 100 | 0));
+    n = HBFurniture.Twin(b, n, 0, 48, (D - 15 | 0), 20, 120, (D + 2 | 0), (W - 60 | 0), (Math.imul(h, 40) / 100 | 0));
+    n = HBFurniture.Twin(b, n, 4, 41, (D - 5 | 0), ((W / 2 | 0) - 18 | 0), (Math.imul(h, 24) / 100 | 0), (D + 28 | 0), ((W / 2 | 0) + 18 | 0), ((Math.imul(h, 24) / 100 | 0) + 36 | 0));
+    n = HBFurniture.Box(b, n, 3, 27, ((-D | 0) + 40 | 0), ((-W | 0) + 45 | 0), (Math.imul(h, 42) / 100 | 0), (D - 5 | 0), (W - 45 | 0), top);
+    n = HBFurniture.Box(b, n, 3, 53, ((-D | 0) + (Math.imul(d, 45) / 100 | 0) | 0), ((-W | 0) + 44 | 0), (Math.imul(h, 40) / 100 | 0), (D + 2 | 0), (W - 44 | 0), (top + 15 | 0));
+    for (let i = 0; (i < cushions); i++) {
+      let a = ((((-W | 0) + 60 | 0) + (Math.imul(((w - 120 | 0)), i) / cushions | 0) | 0) + 10 | 0), e = ((((-W | 0) + 60 | 0) + (Math.imul(((w - 120 | 0)), ((i + 1 | 0))) / cushions | 0) | 0) - 10 | 0);
+      n = HBFurniture.Box(b, n, 3, (((i % 2 | 0) === 0) ? 26 : 25), ((-D | 0) + 45 | 0), a, top, ((-D | 0) + 230 | 0), e, (top + 420 | 0));
     }
     return n;
+  },
+  Bunk(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, up = ((look === 0) ? (Math.imul(h, 72) / 100 | 0) : (Math.imul(h, 76) / 100 | 0)), thick = 150;
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) n = HBFurniture.Twin(b, n, 0, 19, (Math.imul(k, ((D - 35 | 0))) - 35 | 0), (W - 70 | 0), 0, (Math.imul(k, ((D - 35 | 0))) + 35 | 0), W, h);
+    for (let layer = ((look === 0) ? 0 : 1); (layer < 2); layer++) {
+      let z = ((layer === 0) ? (Math.imul(h, 20) / 100 | 0) : up);
+      n = HBFurniture.Twin(b, n, 0, 19, ((-D | 0) + 60 | 0), (W - 50 | 0), (z - 60 | 0), (D - 60 | 0), (W - 15 | 0), (z + 70 | 0));
+      n = HBFurniture.Box(b, n, 0, 19, ((-D | 0) + 20 | 0), ((-W | 0) + 30 | 0), (z - 40 | 0), (D - 20 | 0), (W - 30 | 0), z);
+      n = HBFurniture.Box(b, n, 3, 27, ((-D | 0) + 75 | 0), ((-W | 0) + 45 | 0), z, (D - 75 | 0), (W - 45 | 0), (z + thick | 0));
+      n = HBFurniture.Box(b, n, 3, ((layer === 0) ? 28 : 37), ((-D | 0) + (Math.imul(d, 38) / 100 | 0) | 0), ((-W | 0) + 42 | 0), z, (D - 72 | 0), (W - 42 | 0), ((z + thick | 0) + 20 | 0));
+      n = HBFurniture.Box(b, n, 3, 21, ((-D | 0) + 85 | 0), ((-W | 0) + 120 | 0), ((z + thick | 0) - 20 | 0), (((-D | 0) + 85 | 0) + 330 | 0), (W - 120 | 0), ((z + thick | 0) + 90 | 0));
+    }
+    n = HBFurniture.Twin(b, n, 0, 19, ((-D | 0) + 60 | 0), (W - 45 | 0), (h - 70 | 0), (D - 60 | 0), (W - 20 | 0), (h - 10 | 0));
+    n = HBFurniture.Box(b, n, 0, 19, ((-D | 0) + 10 | 0), ((-W | 0) + 60 | 0), (h - 90 | 0), ((-D | 0) + 45 | 0), (W - 60 | 0), (h - 10 | 0));
+    n = HBFurniture.Box(b, n, 0, 19, (D - 45 | 0), ((-W | 0) + 60 | 0), (h - 90 | 0), (D - 10 | 0), 0, (h - 10 | 0));
+    n = HBFurniture.Rod(b, n, 20, (D + 5 | 0), 40, 0, (D + 5 | 0), 40, h, 40);
+    n = HBFurniture.Rod(b, n, 20, (D + 5 | 0), (W - 90 | 0), 0, (D + 5 | 0), (W - 90 | 0), h, 40);
+    for (let i = 1; (i < 6); i++) n = HBFurniture.Rod(b, n, 20, (D + 5 | 0), 40, (Math.imul(h, i) / 7 | 0), (D + 5 | 0), (W - 90 | 0), (Math.imul(h, i) / 7 | 0), 34);
+    if ((look === 0)) return n;
+    n = HBFurniture.Box(b, n, 0, 21, ((-D | 0) + 60 | 0), ((-W | 0) + 40 | 0), 700, (Math.imul(D, 35) / 100 | 0), (Math.imul(W, 20) / 100 | 0), 735);
+    n = HBFurniture.Rod(b, n, 23, (Math.imul(D, 30) / 100 | 0), (Math.imul(W, 14) / 100 | 0), 0, (Math.imul(D, 30) / 100 | 0), (Math.imul(W, 14) / 100 | 0), 700, 40);
+    n = HBFurniture.Box(b, n, 0, 23, ((Math.imul((-D | 0), 45) / 100 | 0) - 200 | 0), ((-W | 0) + 70 | 0), 780, ((Math.imul((-D | 0), 45) / 100 | 0) + 200 | 0), ((-W | 0) + 95 | 0), 1050);
+    n = HBFurniture.Box(b, n, 0, 30, ((Math.imul((-D | 0), 45) / 100 | 0) - 185 | 0), ((-W | 0) + 94 | 0), 795, ((Math.imul((-D | 0), 45) / 100 | 0) + 185 | 0), ((-W | 0) + 99 | 0), 1035);
+    n = HBFurniture.Box(b, n, 2, 25, ((Math.imul((-D | 0), 45) / 100 | 0) - 180 | 0), (Math.imul(W, 35) / 100 | 0), 400, ((Math.imul((-D | 0), 45) / 100 | 0) + 180 | 0), ((Math.imul(W, 35) / 100 | 0) + 330 | 0), 460);
+    return HBFurniture.Rod(b, n, 24, (Math.imul((-D | 0), 45) / 100 | 0), ((Math.imul(W, 35) / 100 | 0) + 165 | 0), 0, (Math.imul((-D | 0), 45) / 100 | 0), ((Math.imul(W, 35) / 100 | 0) + 165 | 0), 400, 50);
+  },
+  Crib(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 1)) {
+      n = HBFurniture.Box(b, n, 3, 21, (-D | 0), (-W | 0), 0, ((-D | 0) + 50 | 0), W, h);
+      n = HBFurniture.Box(b, n, 3, 21, (D - 50 | 0), (-W | 0), 0, D, W, (Math.imul(h, 65) / 100 | 0));
+      n = HBFurniture.Twin(b, n, 0, 21, ((-D | 0) + 40 | 0), (W - 35 | 0), 110, (D - 40 | 0), W, (Math.imul(h, 40) / 100 | 0));
+      n = HBFurniture.Twin(b, n, 0, 21, ((-D | 0) + 40 | 0), (W - 32 | 0), (Math.imul(h, 58) / 100 | 0), 0, (W - 4 | 0), (Math.imul(h, 68) / 100 | 0));
+      n = HBFurniture.Twin(b, n, 0, 21, (-30), (W - 32 | 0), (Math.imul(h, 35) / 100 | 0), 0, (W - 4 | 0), (Math.imul(h, 60) / 100 | 0));
+      n = HBFurniture.Bedding(b, n, ((-D | 0) + 55 | 0), (D - 55 | 0), (W - 40 | 0), (Math.imul(h, 28) / 100 | 0), (Math.imul(h, 48) / 100 | 0), 26);
+      return HBFurniture.Box(b, n, 4, 52, ((-D | 0) + 330 | 0), ((-W | 0) + 90 | 0), (Math.imul(h, 48) / 100 | 0), ((-D | 0) + 480 | 0), ((-W | 0) + 220 | 0), ((Math.imul(h, 48) / 100 | 0) + 130 | 0));
+    }
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+      n = HBFurniture.Twin(b, n, 0, 21, (Math.imul(k, ((D - 22 | 0))) - 22 | 0), (W - 44 | 0), 0, (Math.imul(k, ((D - 22 | 0))) + 22 | 0), W, h);
+      n = HBFurniture.Box(b, n, 0, 21, (Math.imul(k, ((D - 22 | 0))) - 15 | 0), ((-W | 0) + 44 | 0), 300, (Math.imul(k, ((D - 22 | 0))) + 15 | 0), (W - 44 | 0), 350);
+      n = HBFurniture.Box(b, n, 3, 21, (Math.imul(k, ((D - 22 | 0))) - 18 | 0), ((-W | 0) + 30 | 0), (h - 60 | 0), (Math.imul(k, ((D - 22 | 0))) + 18 | 0), (W - 30 | 0), h);
+      n = HBFurniture.Box(b, n, 0, 48, (Math.imul(k, ((D - 22 | 0))) - 8 | 0), ((-W | 0) + 44 | 0), 340, (Math.imul(k, ((D - 22 | 0))) + 8 | 0), (W - 44 | 0), (h - 50 | 0));
+    }
+    n = HBFurniture.Twin(b, n, 0, 21, ((-D | 0) + 44 | 0), (W - 36 | 0), (h - 50 | 0), (D - 44 | 0), (W - 8 | 0), (h - 8 | 0));
+    n = HBFurniture.Twin(b, n, 0, 21, ((-D | 0) + 44 | 0), (W - 36 | 0), 300, (D - 44 | 0), (W - 8 | 0), 345);
+    let bars = (d / 170 | 0);
+    for (let i = 1; (i < bars); i++) n = HBFurniture.Twin(b, n, 0, 21, (((-D | 0) + (Math.imul(d, i) / bars | 0) | 0) - 9 | 0), (W - 31 | 0), 340, (((-D | 0) + (Math.imul(d, i) / bars | 0) | 0) + 9 | 0), (W - 13 | 0), (h - 45 | 0));
+    n = HBFurniture.Box(b, n, 3, 27, ((-D | 0) + 45 | 0), ((-W | 0) + 45 | 0), 350, (D - 45 | 0), (W - 45 | 0), 480);
+    n = HBFurniture.Box(b, n, 3, 28, 0, ((-W | 0) + 50 | 0), 400, (D - 50 | 0), (W - 50 | 0), 500);
+    n = HBFurniture.Rod(b, n, 21, ((-D | 0) + 22 | 0), 0, (h - 10 | 0), ((-D | 0) + 22 | 0), 0, (h + 330 | 0), 22);
+    n = HBFurniture.Rod(b, n, 21, ((-D | 0) + 22 | 0), 0, (h + 325 | 0), ((-D | 0) + 300 | 0), 0, (h + 325 | 0), 18);
+    n = HBFurniture.Box(b, n, 4, 26, ((-D | 0) + 210 | 0), (-110), (h + 170 | 0), ((-D | 0) + 280 | 0), (-40), (h + 240 | 0));
+    n = HBFurniture.Box(b, n, 4, 37, ((-D | 0) + 330 | 0), (-30), (h + 140 | 0), ((-D | 0) + 400 | 0), 40, (h + 210 | 0));
+    return HBFurniture.Box(b, n, 4, 47, ((-D | 0) + 210 | 0), 60, (h + 190 | 0), ((-D | 0) + 280 | 0), 130, (h + 260 | 0));
   },
   Nightstand(b, w, d, h) {
     let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, top = (Math.imul(h, 56) / 100 | 0);
@@ -2775,6 +7133,22 @@ export const HBFurniture = {
       n = HBFurniture.Box(b, n, 0, 19, (D - 16 | 0), ((-W | 0) + 15 | 0), z0, D, (W - 15 | 0), z1);
       n = HBFurniture.Box(b, n, 4, 41, (D - 4 | 0), (-17), (z - 17 | 0), (D + 30 | 0), 17, (z + 17 | 0));
     }
+    return HBFurniture.TableLamp(b, n, (-20), 0, top, h);
+  },
+  OtherNightstand(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, top = (Math.imul(h, 56) / 100 | 0);
+    if ((look === 2)) {
+      n = HBFurniture.Box(b, n, 2, 21, (-D | 0), (-W | 0), (top - 40 | 0), D, W, top);
+      n = HBFurniture.Box(b, n, 2, 19, ((-D | 0) + 40 | 0), ((-W | 0) + 40 | 0), (Math.imul(top, 45) / 100 | 0), (D - 40 | 0), (W - 40 | 0), (top - 38 | 0));
+      n = HBFurniture.Box(b, n, 4, 41, (D - 55 | 0), (-16), ((Math.imul(top, 72) / 100 | 0) - 16 | 0), (D - 20 | 0), 16, ((Math.imul(top, 72) / 100 | 0) + 16 | 0));
+      n = HBFurniture.Legs(b, n, 19, (Math.imul((-D | 0), 6) / 10 | 0), (Math.imul((-W | 0), 6) / 10 | 0), (Math.imul(D, 6) / 10 | 0), (Math.imul(W, 6) / 10 | 0), (Math.imul(top, 46) / 100 | 0), 36);
+      return HBFurniture.TableLamp(b, n, (-20), 0, top, h);
+    }
+    n = HBFurniture.Box(b, n, 0, 19, (-D | 0), (-W | 0), (top - 35 | 0), D, W, top);
+    n = HBFurniture.Box(b, n, 0, 19, ((-D | 0) + 20 | 0), ((-W | 0) + 10 | 0), (Math.imul(top, 35) / 100 | 0), (D - 20 | 0), (W - 10 | 0), ((Math.imul(top, 35) / 100 | 0) + 25 | 0));
+    n = HBFurniture.Legs(b, n, 23, ((-D | 0) + 20 | 0), ((-W | 0) + 20 | 0), (D - 20 | 0), (W - 20 | 0), (top - 30 | 0), 28);
+    n = HBFurniture.Box(b, n, 0, 46, ((-D | 0) + 70 | 0), ((-W | 0) + 60 | 0), ((Math.imul(top, 35) / 100 | 0) + 25 | 0), (D - 70 | 0), (W - 120 | 0), ((Math.imul(top, 35) / 100 | 0) + 60 | 0));
+    n = HBFurniture.Box(b, n, 0, 28, ((-D | 0) + 80 | 0), ((-W | 0) + 80 | 0), ((Math.imul(top, 35) / 100 | 0) + 60 | 0), (D - 90 | 0), (W - 140 | 0), ((Math.imul(top, 35) / 100 | 0) + 90 | 0));
     return HBFurniture.TableLamp(b, n, (-20), 0, top, h);
   },
   Wardrobe(b, w, d, h) {
@@ -2790,6 +7164,84 @@ export const HBFurniture = {
       n = HBFurniture.Box(b, n, 0, 20, (D - 10 | 0), a, 190, (D - 2 | 0), e, (Math.imul(h, 36) / 100 | 0));
     }
     return n;
+  },
+  OtherWardrobe(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 1)) {
+      n = HBFurniture.Box(b, n, 0, 21, (-D | 0), (-W | 0), 0, (D - 60 | 0), W, h);
+      n = HBFurniture.Box(b, n, 0, 24, (D - 60 | 0), (-W | 0), (h - 50 | 0), D, W, h);
+      n = HBFurniture.Box(b, n, 0, 24, (D - 60 | 0), (-W | 0), 0, D, W, 45);
+      let doors = ((w > 1900) ? 3 : 2);
+      for (let i = 0; (i < doors); i++) {
+        let a = ((-W | 0) + (Math.imul(w, i) / doors | 0) | 0), e = ((-W | 0) + (Math.imul(w, ((i + 1 | 0))) / doors | 0) | 0), x = (((i % 2 | 0) === 0) ? (D - 34 | 0) : (D - 58 | 0));
+        n = HBFurniture.Box(b, n, 0, 24, x, a, 45, (x + 22 | 0), e, (h - 50 | 0));
+        n = HBFurniture.Box(b, n, 0, (((i === 1) && (doors === 3)) ? 19 : 56), (x + 18 | 0), (a + 30 | 0), 80, (x + 28 | 0), (e - 30 | 0), (h - 85 | 0));
+      }
+      return n;
+    }
+    if ((look === 2)) {
+      n = HBFurniture.Rod(b, n, 23, 0, ((-W | 0) + 30 | 0), 0, 0, ((-W | 0) + 30 | 0), (h - 200 | 0), 36);
+      n = HBFurniture.Rod(b, n, 23, 0, (W - 30 | 0), 0, 0, (W - 30 | 0), (h - 200 | 0), 36);
+      n = HBFurniture.Rod(b, n, 23, 0, (-W | 0), (h - 215 | 0), 0, W, (h - 215 | 0), 36);
+      n = HBFurniture.Twin(b, n, 0, 23, (-D | 0), (W - 45 | 0), 0, D, (W - 15 | 0), 35);
+      n = HBFurniture.Box(b, n, 0, 19, ((-D | 0) + 40 | 0), ((-W | 0) + 30 | 0), 150, (D - 40 | 0), (W - 30 | 0), 180);
+      n = HBFurniture.Box(b, n, 0, 19, ((-D | 0) + 40 | 0), (-W | 0), (h - 40 | 0), (D - 40 | 0), W, (h - 5 | 0));
+      n = HBFurniture.Twin(b, n, 0, 23, (-15), (W - 45 | 0), (h - 210 | 0), 15, (W - 15 | 0), (h - 35 | 0));
+      let y = ((-W | 0) + 90 | 0), k = 0;
+      while ((y < (W - 130 | 0))) {
+        let thick = (46 + (Math.imul(k, 31) % 34 | 0) | 0), c = (k % 6 | 0), mat = ((c === 0) ? 25 : ((c === 1) ? 21 : ((c === 2) ? 46 : ((c === 3) ? 55 : ((c === 4) ? 40 : 44))))), low = (((c === 2) || (c === 5)) ? (Math.imul(h, 30) / 100 | 0) : (Math.imul(h, 48) / 100 | 0));
+        n = HBFurniture.Box(b, n, 3, mat, ((-D | 0) + 70 | 0), y, low, (D - 70 | 0), (y + thick | 0), (h - 240 | 0));
+        y = (y + ((thick + 14 | 0) + ((((k % 4 | 0) === 3) ? 60 : 0)) | 0) | 0);
+        k++;
+        if ((k > 16)) break;
+      }
+      for (let i = 0; (i < 3); i++) n = HBFurniture.Box(b, n, 3, ((i === 1) ? 37 : 23), (-100), (((-W | 0) + (Math.imul(w, ((i + 1 | 0))) / 4 | 0) | 0) - 90 | 0), 180, 150, (((-W | 0) + (Math.imul(w, ((i + 1 | 0))) / 4 | 0) | 0) + 60 | 0), 260);
+      return n;
+    }
+    n = HBFurniture.Legs(b, n, 20, ((-D | 0) + 60 | 0), ((-W | 0) + 60 | 0), (D - 70 | 0), (W - 60 | 0), 110, 90);
+    n = HBFurniture.Box(b, n, 0, 20, (-D | 0), ((-W | 0) + 25 | 0), 100, (D - 30 | 0), (W - 25 | 0), (h - 110 | 0));
+    n = HBFurniture.Box(b, n, 0, 19, (-D | 0), ((-W | 0) + 5 | 0), (h - 120 | 0), (D - 5 | 0), (W - 5 | 0), (h - 70 | 0));
+    n = HBFurniture.Box(b, n, 0, 20, (-D | 0), (-W | 0), (h - 75 | 0), D, W, h);
+    n = HBFurniture.Box(b, n, 0, 19, (D - 32 | 0), ((-W | 0) + 50 | 0), 130, (D - 10 | 0), (W - 50 | 0), (Math.imul(h, 24) / 100 | 0));
+    n = HBFurniture.Twin(b, n, 4, 41, (D - 15 | 0), ((W / 2 | 0) - 20 | 0), (Math.imul(h, 14) / 100 | 0), (D + 25 | 0), ((W / 2 | 0) + 20 | 0), ((Math.imul(h, 14) / 100 | 0) + 40 | 0));
+    n = HBFurniture.Twin(b, n, 0, 19, (D - 32 | 0), 5, (Math.imul(h, 26) / 100 | 0), (D - 10 | 0), (W - 50 | 0), (h - 135 | 0));
+    n = HBFurniture.Twin(b, n, 0, 20, (D - 12 | 0), 70, (Math.imul(h, 31) / 100 | 0), (D - 4 | 0), (W - 115 | 0), (Math.imul(h, 78) / 100 | 0));
+    n = HBFurniture.Rod(b, n, 20, (D - 12 | 0), (((-W | 0) / 2 | 0) + 22 | 0), (Math.imul(h, 78) / 100 | 0), (D - 4 | 0), (((-W | 0) / 2 | 0) + 22 | 0), (Math.imul(h, 78) / 100 | 0), (W - 185 | 0));
+    n = HBFurniture.Rod(b, n, 20, (D - 12 | 0), ((W / 2 | 0) - 22 | 0), (Math.imul(h, 78) / 100 | 0), (D - 4 | 0), ((W / 2 | 0) - 22 | 0), (Math.imul(h, 78) / 100 | 0), (W - 185 | 0));
+    n = HBFurniture.Rod(b, n, 41, (D + 12 | 0), (-32), (Math.imul(h, 50) / 100 | 0), (D + 12 | 0), (-32), (Math.imul(h, 60) / 100 | 0), 20);
+    return HBFurniture.Rod(b, n, 41, (D + 12 | 0), 32, (Math.imul(h, 50) / 100 | 0), (D + 12 | 0), 32, (Math.imul(h, 60) / 100 | 0), 20);
+  },
+  Dresser(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, rows = HBGrid.Round((((h - 130 | 0)) / 230)), cols = ((w > 1100) ? 2 : 1), body = ((look === 3) ? 21 : 20), face = ((look === 3) ? 48 : 19);
+    if ((rows < 2)) rows = 2;
+    n = HBFurniture.Legs(b, n, body, ((-D | 0) + 50 | 0), ((-W | 0) + 50 | 0), (D - 60 | 0), (W - 50 | 0), 120, 50);
+    n = HBFurniture.Box(b, n, 0, body, (-D | 0), (-W | 0), 100, (D - 20 | 0), W, (h - 30 | 0));
+    n = HBFurniture.Box(b, n, 0, body, (-D | 0), ((-W | 0) - (((look === 3) ? 0 : 10)) | 0), (h - 35 | 0), D, (W + (((look === 3) ? 0 : 10)) | 0), h);
+    for (let r = 0; (r < rows); r++) for (let c = 0; (c < cols); c++) {
+      let z0 = (115 + (Math.imul(((h - 160 | 0)), r) / rows | 0) | 0), z1 = ((115 + (Math.imul(((h - 160 | 0)), ((r + 1 | 0))) / rows | 0) | 0) - 14 | 0), a = ((((-W | 0) + 14 | 0) + (Math.imul(((w - 28 | 0)), c) / cols | 0) | 0) + 5 | 0), e = ((((-W | 0) + 14 | 0) + (Math.imul(((w - 28 | 0)), ((c + 1 | 0))) / cols | 0) | 0) - 5 | 0), m = (((a + e | 0)) / 2 | 0), z = (((z0 + z1 | 0)) / 2 | 0);
+      n = HBFurniture.Box(b, n, 0, face, (D - 22 | 0), a, z0, (D - 2 | 0), e, z1);
+      if ((look === 1)) n = HBFurniture.Rod(b, n, 23, (D + 12 | 0), (m - 90 | 0), z, (D + 12 | 0), (m + 90 | 0), z, 18);
+      else {
+        let out1 = (((e - a | 0)) / 4 | 0);
+        n = HBFurniture.Box(b, n, 4, 41, (D - 6 | 0), ((m - out1 | 0) - 16 | 0), (z - 16 | 0), (D + 26 | 0), ((m - out1 | 0) + 16 | 0), (z + 16 | 0));
+        n = HBFurniture.Box(b, n, 4, 41, (D - 6 | 0), ((m + out1 | 0) - 16 | 0), (z - 16 | 0), (D + 26 | 0), ((m + out1 | 0) + 16 | 0), (z + 16 | 0));
+      }
+    }
+    if ((look === 2)) {
+      n = HBFurniture.Twin(b, n, 0, 20, ((-D | 0) + 10 | 0), (Math.imul(W, 55) / 100 | 0), h, ((-D | 0) + 45 | 0), (Math.imul(W, 62) / 100 | 0), (h + 900 | 0));
+      n = HBFurniture.Box(b, n, 0, 20, ((-D | 0) + 30 | 0), (Math.imul((-W | 0), 70) / 100 | 0), (h + 100 | 0), ((-D | 0) + 60 | 0), (Math.imul(W, 70) / 100 | 0), (h + 950 | 0));
+      return HBFurniture.Box(b, n, 0, 56, ((-D | 0) + 55 | 0), ((Math.imul((-W | 0), 70) / 100 | 0) + 50 | 0), (h + 150 | 0), ((-D | 0) + 66 | 0), ((Math.imul(W, 70) / 100 | 0) - 50 | 0), (h + 900 | 0));
+    }
+    if ((look === 3)) {
+      n = HBFurniture.Box(b, n, 0, 21, (-D | 0), (-W | 0), h, ((-D | 0) + 25 | 0), W, (h + 110 | 0));
+      n = HBFurniture.Twin(b, n, 0, 21, (-D | 0), (W - 25 | 0), h, D, W, (h + 110 | 0));
+      n = HBFurniture.Box(b, n, 3, 30, ((-D | 0) + 30 | 0), ((-W | 0) + 30 | 0), h, (D - 15 | 0), (Math.imul(W, 45) / 100 | 0), (h + 75 | 0));
+      n = HBFurniture.Box(b, n, 3, 21, ((-D | 0) + 60 | 0), (Math.imul(W, 52) / 100 | 0), h, (D - 90 | 0), (W - 50 | 0), (h + 130 | 0));
+      return HBFurniture.Box(b, n, 4, 26, (-60), ((-W | 0) + 100 | 0), (h + 60 | 0), 60, ((-W | 0) + 220 | 0), (h + 180 | 0));
+    }
+    if ((look === 1)) return n;
+    n = HBFurniture.TableLamp(b, n, 0, ((-W | 0) + 200 | 0), h, (h + 420 | 0));
+    return HBFurniture.Box(b, n, 0, 46, (-90), ((W / 2 | 0) - 130 | 0), h, 90, ((W / 2 | 0) + 130 | 0), (h + 45 | 0));
   },
   Desk(b, w, d, h) {
     let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
@@ -2817,7 +7269,63 @@ export const HBFurniture = {
     n = HBFurniture.Rod(b, n, 23, (c - 240 | 0), 0, 440, (c - 265 | 0), 0, 700, 44);
     return HBFurniture.Box(b, n, 3, 25, (c - 290 | 0), (-220), 580, (c - 225 | 0), 220, 1050);
   },
-  Bookshelf(b, w, d, h) {
+  DeskChair(b, n, c, y) {
+    n = HBFurniture.Rod(b, n, 23, (c - 230 | 0), y, 45, (c + 230 | 0), y, 45, 44);
+    n = HBFurniture.Rod(b, n, 23, c, (y - 230 | 0), 45, c, (y + 230 | 0), 45, 44);
+    n = HBFurniture.Rod(b, n, 24, c, y, 45, c, y, 430, 50);
+    n = HBFurniture.Box(b, n, 3, 25, (c - 230 | 0), (y - 235 | 0), 420, (c + 230 | 0), (y + 235 | 0), 500);
+    n = HBFurniture.Rod(b, n, 23, (c - 240 | 0), y, 440, (c - 265 | 0), y, 700, 44);
+    return HBFurniture.Box(b, n, 3, 25, (c - 290 | 0), (y - 220 | 0), 580, (c - 225 | 0), (y + 220 | 0), 1050);
+  },
+  Monitor(b, n, x, y, h) {
+    n = HBFurniture.Box(b, n, 2, 23, (x - 80 | 0), (y - 110 | 0), h, (x + 80 | 0), (y + 110 | 0), (h + 12 | 0));
+    n = HBFurniture.Box(b, n, 0, 23, x, (y - 25 | 0), h, (x + 24 | 0), (y + 25 | 0), (h + 200 | 0));
+    n = HBFurniture.Box(b, n, 0, 23, (x - 15 | 0), (y - 300 | 0), (h + 110 | 0), (x + 12 | 0), (y + 300 | 0), (h + 460 | 0));
+    n = HBFurniture.Box(b, n, 0, 30, (x - 19 | 0), (y - 284 | 0), (h + 126 | 0), (x - 13 | 0), (y + 284 | 0), (h + 444 | 0));
+    return HBFurniture.Box(b, n, 0, 44, (x - 330 | 0), (y - 210 | 0), h, (x - 200 | 0), (y + 210 | 0), (h + 18 | 0));
+  },
+  OtherDesk(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 1)) {
+      n = HBFurniture.Box(b, n, 0, 20, (-D | 0), (-W | 0), (h - 30 | 0), D, W, h);
+      n = HBFurniture.Box(b, n, 0, 20, ((-D | 0) + 50 | 0), ((-W | 0) + 50 | 0), (h - 130 | 0), (D - 50 | 0), (W - 50 | 0), (h - 28 | 0));
+      n = HBFurniture.Legs(b, n, 20, ((-D | 0) + 60 | 0), ((-W | 0) + 60 | 0), (D - 60 | 0), (W - 60 | 0), (h - 40 | 0), 50);
+      n = HBFurniture.Box(b, n, 0, 19, ((-D | 0) + 38 | 0), ((-W | 0) / 2 | 0), (h - 120 | 0), ((-D | 0) + 52 | 0), (W / 2 | 0), (h - 40 | 0));
+      n = HBFurniture.Box(b, n, 4, 41, ((-D | 0) + 14 | 0), (-16), (h - 96 | 0), ((-D | 0) + 46 | 0), 16, (h - 64 | 0));
+      n = HBFurniture.Box(b, n, 0, 22, (-120), (-170), h, 110, 170, (h + 16 | 0));
+      n = HBFurniture.Box(b, n, 0, 22, 105, (-170), (h + 5 | 0), 118, 170, (h + 235 | 0));
+      n = HBFurniture.Box(b, n, 0, 30, 100, (-158), (h + 20 | 0), 107, 158, (h + 225 | 0));
+      n = HBFurniture.Box(b, n, 2, 36, (D - 160 | 0), (W - 230 | 0), h, (D - 80 | 0), (W - 150 | 0), (h + 100 | 0));
+      n = HBFurniture.Rod(b, n, 26, (D - 120 | 0), (W - 200 | 0), (h + 20 | 0), (D - 105 | 0), (W - 185 | 0), (h + 170 | 0), 14);
+      return HBFurniture.ChairAt(b, n, ((-D | 0) - 130 | 0), 0, 1, 900);
+    }
+    if ((look === 2)) {
+      let arm = (((Math.imul(Math.imul(W, 2), 36) / 100 | 0) < 650) ? (Math.imul(Math.imul(W, 2), 36) / 100 | 0) : 650), x0 = (D - ((((Math.imul(d, 45) / 100 | 0) < 700) ? (Math.imul(d, 45) / 100 | 0) : 700)) | 0);
+      n = HBFurniture.Box(b, n, 0, 19, x0, (-W | 0), (h - 36 | 0), D, W, h);
+      n = HBFurniture.Box(b, n, 0, 19, (-D | 0), (W - arm | 0), (h - 36 | 0), (x0 + 1 | 0), W, h);
+      n = HBFurniture.Box(b, n, 0, 20, (D - 45 | 0), ((-W | 0) + 30 | 0), (Math.imul(h, 25) / 100 | 0), (D - 25 | 0), (W - 30 | 0), (h - 36 | 0));
+      n = HBFurniture.Box(b, n, 0, 20, ((-D | 0) + 30 | 0), (W - 45 | 0), (Math.imul(h, 25) / 100 | 0), (D - 30 | 0), (W - 25 | 0), (h - 36 | 0));
+      n = HBFurniture.Box(b, n, 0, 20, ((-D | 0) + 25 | 0), ((W - arm | 0) + 25 | 0), 60, ((-D | 0) + 480 | 0), (W - 45 | 0), (h - 36 | 0));
+      for (let i = 0; (i < 3); i++) n = HBFurniture.Box(b, n, 0, 19, ((-D | 0) + 40 | 0), ((W - arm | 0) + 10 | 0), (80 + (Math.imul(((h - 130 | 0)), i) / 3 | 0) | 0), ((-D | 0) + 465 | 0), ((W - arm | 0) + 26 | 0), (68 + (Math.imul(((h - 130 | 0)), ((i + 1 | 0))) / 3 | 0) | 0));
+      n = HBFurniture.Rod(b, n, 23, (x0 + 50 | 0), ((-W | 0) + 50 | 0), 0, (x0 + 50 | 0), ((-W | 0) + 50 | 0), (h - 36 | 0), 44);
+      n = HBFurniture.Rod(b, n, 23, (D - 60 | 0), ((-W | 0) + 50 | 0), 0, (D - 60 | 0), ((-W | 0) + 50 | 0), (h - 36 | 0), 44);
+      n = HBFurniture.Monitor(b, n, (D - 170 | 0), (Math.imul((-W | 0), 30) / 100 | 0), h);
+      n = HBFurniture.TableLamp(b, n, (D - 180 | 0), (W - 180 | 0), h, (h + 400 | 0));
+      n = HBFurniture.Box(b, n, 0, 27, ((-D | 0) + 200 | 0), ((W - arm | 0) + 120 | 0), h, ((-D | 0) + 480 | 0), (W - 160 | 0), (h + 40 | 0));
+      return HBFurniture.DeskChair(b, n, (x0 - 260 | 0), (Math.imul((-W | 0), 30) / 100 | 0));
+    }
+    n = HBFurniture.Box(b, n, 0, 19, (-D | 0), (-W | 0), (h - 32 | 0), D, W, h);
+    n = HBFurniture.Twin(b, n, 0, 23, ((-D | 0) + 30 | 0), (W - 210 | 0), 0, (D - 30 | 0), (W - 130 | 0), 35);
+    n = HBFurniture.Twin(b, n, 0, 23, (-45), (W - 215 | 0), 30, 45, (W - 125 | 0), (Math.imul(h, 55) / 100 | 0));
+    n = HBFurniture.Twin(b, n, 0, 22, (-32), (W - 202 | 0), (Math.imul(h, 50) / 100 | 0), 32, (W - 138 | 0), (h - 60 | 0));
+    n = HBFurniture.Box(b, n, 0, 23, (-40), ((-W | 0) + 130 | 0), (h - 75 | 0), 40, (W - 130 | 0), (h - 32 | 0));
+    n = HBFurniture.Box(b, n, 0, 23, ((-D | 0) - 4 | 0), (W - 330 | 0), (h - 60 | 0), ((-D | 0) + 20 | 0), (W - 210 | 0), (h - 34 | 0));
+    n = HBFurniture.Monitor(b, n, (D / 3 | 0), ((((Math.imul((-W | 0), 45) / 100 | 0) - 40 | 0) < (-350)) ? (-330) : 0), h);
+    if ((w > 1250)) n = HBFurniture.Monitor(b, n, (D / 3 | 0), 330, h);
+    n = HBFurniture.Box(b, n, 2, 37, (-60), (W - 160 | 0), h, 20, (W - 80 | 0), (h + 95 | 0));
+    return HBFurniture.Box(b, n, 3, 44, ((-D | 0) - 480 | 0), (-330), 0, ((-D | 0) - 30 | 0), 330, 22);
+  },
+  Bookshelf(b, w, d, h, glazed) {
     let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, shelves = HBGrid.Round((h / 370));
     if ((shelves < 2)) shelves = 2;
     n = HBFurniture.Box(b, n, 0, 20, (-D | 0), (-W | 0), 0, ((-D | 0) + 18 | 0), W, h);
@@ -2837,23 +7345,68 @@ export const HBFurniture = {
       }
       if ((((i % 2 | 0) === 1) && (y < (W - 160 | 0)))) n = HBFurniture.Box(b, n, 4, 36, (-60), (W - 170 | 0), (z + 28 | 0), 70, (W - 40 | 0), (z + 160 | 0));
     }
+    if (!glazed) return n;
+    let doors = ((w < 600) ? 1 : HBGrid.Round((w / 450)));
+    n = HBFurniture.Box(b, n, 0, 20, (-D | 0), ((-W | 0) - 8 | 0), 0, (D + 12 | 0), (W + 8 | 0), 60);
+    n = HBFurniture.Box(b, n, 0, 20, (-D | 0), ((-W | 0) - 8 | 0), (h - 40 | 0), (D + 12 | 0), (W + 8 | 0), h);
+    for (let i = 0; (i < doors); i++) {
+      let a = (((-W | 0) + (Math.imul(w, i) / doors | 0) | 0) + 3 | 0), e = (((-W | 0) + (Math.imul(w, ((i + 1 | 0))) / doors | 0) | 0) - 3 | 0);
+      n = HBFurniture.Box(b, n, 0, 20, (D - 4 | 0), a, 65, (D + 12 | 0), (a + 45 | 0), (h - 45 | 0));
+      n = HBFurniture.Box(b, n, 0, 20, (D - 4 | 0), (e - 45 | 0), 65, (D + 12 | 0), e, (h - 45 | 0));
+      n = HBFurniture.Box(b, n, 0, 20, (D - 4 | 0), (a + 45 | 0), 65, (D + 12 | 0), (e - 45 | 0), 115);
+      n = HBFurniture.Box(b, n, 0, 20, (D - 4 | 0), (a + 45 | 0), (h - 95 | 0), (D + 12 | 0), (e - 45 | 0), (h - 45 | 0));
+      n = HBFurniture.Box(b, n, 0, 4, D, (a + 45 | 0), 115, (D + 6 | 0), (e - 45 | 0), (h - 95 | 0));
+      n = HBFurniture.Box(b, n, 4, 41, (D + 6 | 0), (((i % 2 | 0) === 0) ? (e - 34 | 0) : (a + 10 | 0)), (h / 2 | 0), (D + 34 | 0), (((i % 2 | 0) === 0) ? (e - 10 | 0) : (a + 34 | 0)), ((h / 2 | 0) + 24 | 0));
+    }
     return n;
   },
-  Sofa(b, w, d, h, seats) {
-    let W = (w / 2 | 0), D = (d / 2 | 0), arm = 170, seat = (Math.imul(h, 54) / 100 | 0), n = 0;
-    n = HBFurniture.Legs(b, n, 20, ((-D | 0) + 70 | 0), ((-W | 0) + 70 | 0), (D - 70 | 0), (W - 70 | 0), 110, 50);
-    n = HBFurniture.Box(b, n, 0, 25, ((-D | 0) + 20 | 0), ((-W | 0) + 20 | 0), 100, (D - 40 | 0), (W - 20 | 0), (seat - 130 | 0));
-    n = HBFurniture.Box(b, n, 3, 25, (-D | 0), ((-W | 0) + 40 | 0), 100, ((-D | 0) + 230 | 0), (W - 40 | 0), h);
-    n = HBFurniture.Box(b, n, 3, 25, ((-D | 0) + 10 | 0), (-W | 0), 90, (D - 20 | 0), ((-W | 0) + arm | 0), (Math.imul(h, 76) / 100 | 0));
-    n = HBFurniture.Box(b, n, 3, 25, ((-D | 0) + 10 | 0), (W - arm | 0), 90, (D - 20 | 0), W, (Math.imul(h, 76) / 100 | 0));
-    let span = (w - Math.imul(2, arm) | 0);
-    for (let i = 0; (i < seats); i++) {
-      let a = ((((-W | 0) + arm | 0) + (Math.imul(span, i) / seats | 0) | 0) + 5 | 0), e = ((((-W | 0) + arm | 0) + (Math.imul(span, ((i + 1 | 0))) / seats | 0) | 0) - 5 | 0);
-      n = HBFurniture.Box(b, n, 3, 25, ((-D | 0) + 200 | 0), a, (seat - 150 | 0), D, e, seat);
-      n = HBFurniture.Box(b, n, 3, 25, ((-D | 0) + 180 | 0), a, (seat - 10 | 0), ((-D | 0) + 350 | 0), e, (Math.imul(h, 108) / 100 | 0));
+  LadderShelf(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    n = HBFurniture.Rod(b, n, 20, (D - 25 | 0), ((-W | 0) + 20 | 0), 0, ((-D | 0) + 25 | 0), ((-W | 0) + 20 | 0), h, 40);
+    n = HBFurniture.Rod(b, n, 20, (D - 25 | 0), (W - 20 | 0), 0, ((-D | 0) + 25 | 0), (W - 20 | 0), h, 40);
+    for (let i = 0; (i < 5); i++) {
+      let z = (Math.imul(h, ((10 + Math.imul(i, 19) | 0))) / 100 | 0), x = (((D - 25 | 0) - (Math.imul(((d - 50 | 0)), ((10 + Math.imul(i, 19) | 0))) / 100 | 0) | 0) + 40 | 0);
+      n = HBFurniture.Box(b, n, 0, 19, (-D | 0), ((-W | 0) + 30 | 0), z, x, (W - 30 | 0), (z + 26 | 0));
+      if (((i === 1) || (i === 3))) {
+        let run = 0;
+        for (let k = 0; (k < 4); k++) {
+          let thick = (34 + (((Math.imul(k, 17) + Math.imul(i, 9) | 0)) % 24 | 0) | 0);
+          n = HBFurniture.Box(b, n, 0, (((k % 3 | 0) === 0) ? 46 : (((k % 3 | 0) === 1) ? 28 : 26)), ((-D | 0) + 10 | 0), (((-W | 0) + 60 | 0) + run | 0), (z + 26 | 0), (x - 30 | 0), ((((-W | 0) + 60 | 0) + run | 0) + thick | 0), (((z + 26 | 0) + 190 | 0) + (Math.imul(k, 23) % 50 | 0) | 0));
+          run = (run + (thick + 4 | 0) | 0);
+        }
+      }
+      else if ((i === 0)) n = HBFurniture.Twin(b, n, 3, 40, ((-D | 0) + 20 | 0), 20, (z + 26 | 0), (x - 20 | 0), (W - 60 | 0), (z + 200 | 0));
+      else if ((i === 2)) {
+        n = HBFurniture.Box(b, n, 5, 36, ((-D | 0) + 40 | 0), (W - 200 | 0), (z + 26 | 0), ((-D | 0) + 160 | 0), (W - 80 | 0), (z + 130 | 0));
+        n = HBFurniture.Box(b, n, 4, 35, ((-D | 0) + 10 | 0), (W - 240 | 0), (z + 110 | 0), ((-D | 0) + 190 | 0), (W - 40 | 0), (z + 270 | 0));
+      }
+      else n = HBFurniture.Box(b, n, 4, 25, ((-D | 0) + 15 | 0), (-60), (z + 26 | 0), ((-D | 0) + 110 | 0), 60, (z + 130 | 0));
     }
-    n = HBFurniture.Box(b, n, 3, 26, ((-D | 0) + 330 | 0), (((-W | 0) + arm | 0) + 20 | 0), seat, ((-D | 0) + 450 | 0), (((-W | 0) + arm | 0) + (((seats === 1) ? (span - 20 | 0) : 400)) | 0), (seat + 330 | 0));
-    if ((seats > 1)) n = HBFurniture.Box(b, n, 3, 27, ((-D | 0) + 330 | 0), ((W - arm | 0) - 400 | 0), seat, ((-D | 0) + 450 | 0), ((W - arm | 0) - 20 | 0), (seat + 330 | 0));
+    return n;
+  },
+  Cubes(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, cols = HBGrid.Round((w / 370)), rows = HBGrid.Round((h / 370));
+    if ((cols < 1)) cols = 1;
+    if ((rows < 1)) rows = 1;
+    n = HBFurniture.Box(b, n, 0, 48, (-D | 0), ((-W | 0) + 5 | 0), 5, ((-D | 0) + 12 | 0), (W - 5 | 0), (h - 5 | 0));
+    for (let i = 0; (i <= cols); i++) {
+      let y = ((-W | 0) + (Math.imul(((w - 30 | 0)), i) / cols | 0) | 0);
+      n = HBFurniture.Box(b, n, 0, 21, (-D | 0), y, 0, D, (y + 30 | 0), h);
+    }
+    for (let i = 0; (i <= rows); i++) {
+      let z = (Math.imul(((h - 30 | 0)), i) / rows | 0);
+      n = HBFurniture.Box(b, n, 0, 21, (-D | 0), (-W | 0), z, (D - 1 | 0), W, (z + 30 | 0));
+    }
+    for (let r = 0; (r < rows); r++) for (let c = 0; (c < cols); c++) {
+      let y = (((-W | 0) + (Math.imul(((w - 30 | 0)), c) / cols | 0) | 0) + 30 | 0), z = ((Math.imul(((h - 30 | 0)), r) / rows | 0) + 30 | 0), wide = ((((w - 30 | 0)) / cols | 0) - 30 | 0), tall = ((((h - 30 | 0)) / rows | 0) - 30 | 0), k = (((Math.imul(r, 5) + Math.imul(c, 3) | 0)) % 7 | 0);
+      if ((n > 60)) return n;
+      if ((((k === 0) || (k === 3)) || (k === 6))) n = HBFurniture.Box(b, n, 0, ((k === 0) ? 25 : ((k === 3) ? 26 : 53)), ((-D | 0) + 30 | 0), (y + 8 | 0), z, (D - 12 | 0), ((y + wide | 0) - 8 | 0), (z + (Math.imul(tall, 85) / 100 | 0) | 0));
+      else if (((k === 1) || (k === 5))) for (let q = 0; (q < 3); q++) n = HBFurniture.Box(b, n, 0, ((q === 0) ? 46 : ((q === 1) ? 27 : 28)), ((-D | 0) + 30 | 0), ((y + 10 | 0) + Math.imul(q, 52) | 0), z, ((D - 70 | 0) - Math.imul(q, 20) | 0), ((y + 56 | 0) + Math.imul(q, 52) | 0), (z + (Math.imul(tall, ((88 - Math.imul(q, 9) | 0))) / 100 | 0) | 0));
+      else if ((k === 2)) {
+        n = HBFurniture.Box(b, n, 2, 36, (-60), ((y + (wide / 2 | 0) | 0) - 60 | 0), z, 60, ((y + (wide / 2 | 0) | 0) + 60 | 0), (z + 90 | 0));
+        n = HBFurniture.Box(b, n, 4, 35, (-95), ((y + (wide / 2 | 0) | 0) - 95 | 0), (z + 70 | 0), 95, ((y + (wide / 2 | 0) | 0) + 95 | 0), (z + (Math.imul(tall, 90) / 100 | 0) | 0));
+      }
+    }
     return n;
   },
   Table(b, w, d, h) {
@@ -2876,6 +7429,80 @@ export const HBFurniture = {
     }
     return n;
   },
+  Fruit(b, n, h) {
+    n = HBFurniture.Box(b, n, 2, 25, (-130), (-130), h, 130, 130, (h + 60 | 0));
+    n = HBFurniture.Box(b, n, 4, 37, (-70), (-90), (h + 30 | 0), 30, 10, (h + 130 | 0));
+    n = HBFurniture.Box(b, n, 4, 26, (-30), (-10), (h + 30 | 0), 70, 90, (h + 130 | 0));
+    return HBFurniture.Box(b, n, 4, 47, (-90), 0, (h + 30 | 0), 0, 90, (h + 120 | 0));
+  },
+  OtherTable(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if (((look === 1) || (look === 2))) {
+      n = HBFurniture.Box(b, n, 2, ((look === 1) ? 21 : 20), (-D | 0), (-W | 0), (h - 36 | 0), D, W, h);
+      n = HBFurniture.Box(b, n, 2, 20, ((-D | 0) + 60 | 0), ((-W | 0) + 60 | 0), (h - 60 | 0), (D - 60 | 0), (W - 60 | 0), (h - 34 | 0));
+      if ((look === 1)) {
+        n = HBFurniture.Box(b, n, 5, 20, (Math.imul((-D | 0), 45) / 100 | 0), (Math.imul((-D | 0), 45) / 100 | 0), 0, (Math.imul(D, 45) / 100 | 0), (Math.imul(D, 45) / 100 | 0), 90);
+        n = HBFurniture.Rod(b, n, 20, 0, 0, 40, 0, 0, (h - 50 | 0), 110);
+      }
+      else {
+        n = HBFurniture.Twin(b, n, 0, 20, (Math.imul((-D | 0), 60) / 100 | 0), ((Math.imul(W, 45) / 100 | 0) - 45 | 0), 0, (Math.imul(D, 60) / 100 | 0), ((Math.imul(W, 45) / 100 | 0) + 45 | 0), 60);
+        n = HBFurniture.Twin(b, n, 0, 20, (-60), ((Math.imul(W, 45) / 100 | 0) - 40 | 0), 50, 60, ((Math.imul(W, 45) / 100 | 0) + 40 | 0), (h - 50 | 0));
+        n = HBFurniture.Box(b, n, 0, 20, (-20), (Math.imul((-W | 0), 45) / 100 | 0), (Math.imul(h, 30) / 100 | 0), 20, (Math.imul(W, 45) / 100 | 0), ((Math.imul(h, 30) / 100 | 0) + 90 | 0));
+      }
+      n = HBFurniture.Box(b, n, 5, 25, (-55), (-55), h, 55, 55, (h + 170 | 0));
+      n = HBFurniture.Box(b, n, 4, 37, (-90), (-80), (h + 140 | 0), 60, 70, (h + 280 | 0));
+      if ((d < 900)) {
+        n = HBFurniture.ChairAt(b, n, ((-D | 0) - 60 | 0), 0, 1, 900);
+        return HBFurniture.ChairAt(b, n, (D + 60 | 0), 0, (-1), 900);
+      }
+      let sides = ((look === 2) ? (((w - 300 | 0)) / 560 | 0) : ((w > 1350) ? 2 : 1));
+      for (let i = 0; (i < sides); i++) {
+        let y = ((Math.imul((-W | 0), 62) / 100 | 0) + (Math.imul((Math.imul(W, 124) / 100 | 0), ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(sides, 2)) | 0) | 0);
+        let u = (y / W);
+        let x = (HBGrid.Round((D * Math.sqrt((1 - (u * u))))) + 60 | 0);
+        n = HBFurniture.ChairAt(b, n, (-x | 0), y, 1, 900);
+        n = HBFurniture.ChairAt(b, n, x, y, (-1), 900);
+      }
+      n = HBFurniture.ChairSide(b, n, 0, ((-W | 0) - 60 | 0), 1, 900);
+      return HBFurniture.ChairSide(b, n, 0, (W + 60 | 0), (-1), 900);
+    }
+    if ((look === 3)) {
+      for (let i = 0; (i < 4); i++) n = HBFurniture.Box(b, n, 0, (((i % 2 | 0) === 0) ? 19 : 20), (((-D | 0) + (Math.imul(d, i) / 4 | 0) | 0) + 2 | 0), (-W | 0), (h - 55 | 0), (((-D | 0) + (Math.imul(d, ((i + 1 | 0))) / 4 | 0) | 0) - 2 | 0), W, h);
+      for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+        let y = Math.imul(k, ((W - 330 | 0)));
+        n = HBFurniture.Rod(b, n, 20, ((-D | 0) + 110 | 0), y, 30, (D - 110 | 0), y, (h - 70 | 0), 90);
+        n = HBFurniture.Rod(b, n, 20, (D - 110 | 0), y, 30, ((-D | 0) + 110 | 0), y, (h - 70 | 0), 90);
+        n = HBFurniture.Box(b, n, 0, 20, (Math.imul(k, ((D + 70 | 0))) - 150 | 0), ((-W | 0) + 120 | 0), 410, (Math.imul(k, ((D + 70 | 0))) + 150 | 0), (W - 120 | 0), 455);
+        n = HBFurniture.Twin(b, n, 0, 20, (Math.imul(k, ((D + 70 | 0))) - 120 | 0), (W - 300 | 0), 0, (Math.imul(k, ((D + 70 | 0))) + 120 | 0), (W - 240 | 0), 412);
+      }
+      n = HBFurniture.Rod(b, n, 20, 0, ((-W | 0) + 330 | 0), ((h / 2 | 0) - 20 | 0), 0, (W - 330 | 0), ((h / 2 | 0) - 20 | 0), 70);
+      return HBFurniture.Fruit(b, n, h);
+    }
+    n = HBFurniture.Box(b, n, 0, 4, (-D | 0), (-W | 0), (h - 14 | 0), D, W, h);
+    n = HBFurniture.Twin(b, n, 0, 24, ((-D | 0) + 120 | 0), (W - 260 | 0), 0, (D - 120 | 0), (W - 200 | 0), 30);
+    n = HBFurniture.Twin(b, n, 0, 24, ((-D | 0) + 120 | 0), (W - 260 | 0), (h - 44 | 0), (D - 120 | 0), (W - 200 | 0), (h - 15 | 0));
+    n = HBFurniture.Twin(b, n, 0, 24, ((-D | 0) + 120 | 0), (W - 260 | 0), 25, ((-D | 0) + 160 | 0), (W - 200 | 0), (h - 30 | 0));
+    n = HBFurniture.Twin(b, n, 0, 24, (D - 160 | 0), (W - 260 | 0), 25, (D - 120 | 0), (W - 200 | 0), (h - 30 | 0));
+    n = HBFurniture.Fruit(b, n, h);
+    let chairs = (((w - 100 | 0)) / 600 | 0);
+    if (((d < 700) || (h < 600))) return n;
+    if ((chairs > 5)) chairs = 5;
+    for (let i = 0; (i < chairs); i++) {
+      let y = ((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(chairs, 2)) | 0) | 0);
+      n = HBSeats.Shell(b, n, ((-D | 0) - 60 | 0), y, 1, 820);
+      n = HBSeats.Shell(b, n, (D + 60 | 0), y, (-1), 820);
+    }
+    return n;
+  },
+  ChairSide(b, n, x, y, dir, height) {
+    let H = 210;
+    let seat = (height / 2 | 0), back = (y - Math.imul(dir, 210) | 0);
+    n = HBFurniture.Legs(b, n, 20, ((x - 210 | 0) + 25 | 0), ((y - 210 | 0) + 25 | 0), ((x + 210 | 0) - 25 | 0), ((y + 210 | 0) - 25 | 0), (seat - 40 | 0), 40);
+    n = HBFurniture.Box(b, n, 3, 26, (x - 210 | 0), (y - 210 | 0), (seat - 45 | 0), (x + 210 | 0), (y + 210 | 0), (seat + 15 | 0));
+    n = HBFurniture.Rod(b, n, 20, ((x - 210 | 0) + 30 | 0), (back + Math.imul(dir, 20) | 0), seat, ((x - 210 | 0) + 30 | 0), back, (height - 40 | 0), 36);
+    n = HBFurniture.Rod(b, n, 20, ((x + 210 | 0) - 30 | 0), (back + Math.imul(dir, 20) | 0), seat, ((x + 210 | 0) - 30 | 0), back, (height - 40 | 0), 36);
+    return HBFurniture.Box(b, n, 3, 20, (x - 210 | 0), (back - 18 | 0), (height - 260 | 0), (x + 210 | 0), (back + 18 | 0), height);
+  },
   CoffeeTable(b, w, d, h) {
     let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
     n = HBFurniture.Box(b, n, 0, 20, (-D | 0), (-W | 0), (h - 40 | 0), D, W, h);
@@ -2886,6 +7513,98 @@ export const HBFurniture = {
     n = HBFurniture.Box(b, n, 5, 25, (-55), ((W / 2 | 0) - 55 | 0), h, 55, ((W / 2 | 0) + 55 | 0), (h + 130 | 0));
     return HBFurniture.Box(b, n, 4, 35, (-100), ((W / 2 | 0) - 100 | 0), (h + 100 | 0), 100, ((W / 2 | 0) + 100 | 0), (h + 270 | 0));
   },
+  OtherCoffeeTable(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 1)) {
+      n = HBFurniture.Box(b, n, 2, 19, (-D | 0), (-W | 0), (h - 45 | 0), D, W, h);
+      n = HBFurniture.Legs(b, n, 20, (Math.imul((-D | 0), 55) / 100 | 0), (Math.imul((-W | 0), 55) / 100 | 0), (Math.imul(D, 55) / 100 | 0), (Math.imul(W, 55) / 100 | 0), (h - 40 | 0), 46);
+      n = HBFurniture.Box(b, n, 2, 20, (Math.imul((-D | 0), 62) / 100 | 0), (Math.imul((-W | 0), 62) / 100 | 0), (Math.imul(h, 30) / 100 | 0), (Math.imul(D, 62) / 100 | 0), (Math.imul(W, 62) / 100 | 0), ((Math.imul(h, 30) / 100 | 0) + 22 | 0));
+    }
+    else if ((look === 2)) {
+      let r = (((Math.imul(W, 62) / 100 | 0) < D) ? (Math.imul(W, 62) / 100 | 0) : D), s = (Math.imul(r, 72) / 100 | 0);
+      n = HBFurniture.Box(b, n, 2, 21, (-r | 0), (-W | 0), (h - 30 | 0), r, ((-W | 0) + Math.imul(2, r) | 0), h);
+      n = HBFurniture.Legs(b, n, 41, (Math.imul((-r | 0), 6) / 10 | 0), ((-W | 0) + (Math.imul(r, 4) / 10 | 0) | 0), (Math.imul(r, 6) / 10 | 0), ((-W | 0) + (Math.imul(r, 16) / 10 | 0) | 0), (h - 28 | 0), 24);
+      n = HBFurniture.Box(b, n, 2, 20, (D - Math.imul(2, s) | 0), (W - Math.imul(2, s) | 0), ((Math.imul(h, 72) / 100 | 0) - 30 | 0), D, W, (Math.imul(h, 72) / 100 | 0));
+      n = HBFurniture.Legs(b, n, 41, (D - (Math.imul(s, 16) / 10 | 0) | 0), (W - (Math.imul(s, 16) / 10 | 0) | 0), (D - (Math.imul(s, 4) / 10 | 0) | 0), (W - (Math.imul(s, 4) / 10 | 0) | 0), ((Math.imul(h, 72) / 100 | 0) - 28 | 0), 24);
+      return HBFurniture.Box(b, n, 2, 25, (-50), (((-W | 0) + r | 0) - 50 | 0), h, 50, (((-W | 0) + r | 0) + 50 | 0), (h + 60 | 0));
+    }
+    else {
+      n = HBFurniture.Box(b, n, 0, 4, (-D | 0), (-W | 0), (h - 14 | 0), D, W, h);
+      n = HBFurniture.Legs(b, n, 41, ((-D | 0) + 25 | 0), ((-W | 0) + 25 | 0), (D - 25 | 0), (W - 25 | 0), (h - 14 | 0), 34);
+      n = HBFurniture.Twin(b, n, 0, 41, ((-D | 0) + 15 | 0), (W - 40 | 0), (h - 40 | 0), (D - 15 | 0), (W - 10 | 0), (h - 15 | 0));
+      n = HBFurniture.Box(b, n, 0, 41, ((-D | 0) + 10 | 0), ((-W | 0) + 15 | 0), (h - 40 | 0), ((-D | 0) + 40 | 0), (W - 15 | 0), (h - 15 | 0));
+      n = HBFurniture.Box(b, n, 0, 41, (D - 40 | 0), ((-W | 0) + 15 | 0), (h - 40 | 0), (D - 10 | 0), (W - 15 | 0), (h - 15 | 0));
+      n = HBFurniture.Box(b, n, 0, 4, ((-D | 0) + 30 | 0), ((-W | 0) + 30 | 0), (Math.imul(h, 30) / 100 | 0), (D - 30 | 0), (W - 30 | 0), ((Math.imul(h, 30) / 100 | 0) + 10 | 0));
+    }
+    n = HBFurniture.Box(b, n, 0, 46, (-90), (-140), h, 80, 80, (h + 32 | 0));
+    return HBFurniture.Box(b, n, 4, 47, (-40), 100, h, 70, 210, (h + 110 | 0));
+  },
+  Console(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 1)) {
+      n = HBFurniture.Box(b, n, 0, 4, (-D | 0), (-W | 0), (h - 14 | 0), D, W, h);
+      n = HBFurniture.Legs(b, n, 23, ((-D | 0) + 15 | 0), ((-W | 0) + 15 | 0), (D - 15 | 0), (W - 15 | 0), (h - 14 | 0), 30);
+      n = HBFurniture.Twin(b, n, 0, 23, ((-D | 0) + 5 | 0), (W - 28 | 0), (h - 40 | 0), (D - 5 | 0), (W - 4 | 0), (h - 14 | 0));
+      n = HBFurniture.Box(b, n, 0, 23, ((-D | 0) + 5 | 0), ((-W | 0) + 5 | 0), (h - 40 | 0), ((-D | 0) + 28 | 0), (W - 5 | 0), (h - 14 | 0));
+      n = HBFurniture.Box(b, n, 0, 23, (D - 28 | 0), ((-W | 0) + 5 | 0), (h - 40 | 0), (D - 5 | 0), (W - 5 | 0), (h - 14 | 0));
+      n = HBFurniture.Box(b, n, 0, 19, ((-D | 0) + 5 | 0), ((-W | 0) + 5 | 0), (Math.imul(h, 20) / 100 | 0), (D - 5 | 0), (W - 5 | 0), ((Math.imul(h, 20) / 100 | 0) + 25 | 0));
+      n = HBFurniture.Twin(b, n, 3, 40, ((-D | 0) + 40 | 0), (Math.imul(W, 15) / 100 | 0), ((Math.imul(h, 20) / 100 | 0) + 25 | 0), (D - 40 | 0), (Math.imul(W, 80) / 100 | 0), ((Math.imul(h, 20) / 100 | 0) + 250 | 0));
+    }
+    else {
+      n = HBFurniture.Box(b, n, 0, 20, (-D | 0), (-W | 0), (h - 30 | 0), D, W, h);
+      n = HBFurniture.Box(b, n, 0, 20, ((-D | 0) + 20 | 0), ((-W | 0) + 40 | 0), (h - 190 | 0), (D - 25 | 0), (W - 40 | 0), (h - 28 | 0));
+      n = HBFurniture.Legs(b, n, 20, ((-D | 0) + 35 | 0), ((-W | 0) + 55 | 0), (D - 45 | 0), (W - 55 | 0), (h - 180 | 0), 44);
+      let count = (((w / 550 | 0) < 2) ? 2 : (w / 550 | 0));
+      for (let i = 0; (i < count); i++) {
+        let a = ((((-W | 0) + 45 | 0) + (Math.imul(((w - 90 | 0)), i) / count | 0) | 0) + 6 | 0), e = ((((-W | 0) + 45 | 0) + (Math.imul(((w - 90 | 0)), ((i + 1 | 0))) / count | 0) | 0) - 6 | 0);
+        n = HBFurniture.Box(b, n, 0, 19, (D - 28 | 0), a, (h - 178 | 0), (D - 12 | 0), e, (h - 42 | 0));
+        n = HBFurniture.Box(b, n, 4, 41, (D - 14 | 0), ((((a + e | 0)) / 2 | 0) - 15 | 0), (h - 125 | 0), (D + 16 | 0), ((((a + e | 0)) / 2 | 0) + 15 | 0), (h - 95 | 0));
+      }
+      n = HBFurniture.Box(b, n, 0, 19, ((-D | 0) + 30 | 0), ((-W | 0) + 50 | 0), (Math.imul(h, 18) / 100 | 0), (D - 40 | 0), (W - 50 | 0), ((Math.imul(h, 18) / 100 | 0) + 25 | 0));
+    }
+    n = HBFurniture.Box(b, n, 2, 25, (-90), (((-W | 0) / 2 | 0) - 90 | 0), h, 90, (((-W | 0) / 2 | 0) + 90 | 0), (h + 45 | 0));
+    n = HBFurniture.Box(b, n, 5, 36, (-60), ((W / 2 | 0) - 60 | 0), h, 60, ((W / 2 | 0) + 60 | 0), (h + 230 | 0));
+    for (let i = 0; (i < 4); i++) n = HBFurniture.Rod(b, n, 35, 0, (W / 2 | 0), (h + 200 | 0), ((-70) + Math.imul(i, 45) | 0), (((W / 2 | 0) - 110 | 0) + Math.imul(i, 75) | 0), ((h + 470 | 0) + (Math.imul(i, 40) % 70 | 0) | 0), 16);
+    return n;
+  },
+  CoatRack(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 1)) {
+      n = HBFurniture.Rod(b, n, 20, 0, 0, 30, 0, 0, h, 46);
+      n = HBFurniture.Box(b, n, 4, 20, (-36), (-36), (h - 40 | 0), 36, 36, (h + 32 | 0));
+      for (let i = 0; (i < 4); i++) {
+        let c = HBStore.Cos((Math.imul(i, 90) + 45 | 0)), s = HBStore.Sin((Math.imul(i, 90) + 45 | 0));
+        let x = HBGrid.Round((((c * D) * 85) / 100)), y = HBGrid.Round((((s * W) * 85) / 100));
+        n = HBFurniture.Rod(b, n, 20, 0, 0, 220, x, y, 15, 34);
+        n = HBFurniture.Rod(b, n, 20, 0, 0, (h - 330 | 0), (Math.imul(x, 75) / 100 | 0), (Math.imul(y, 75) / 100 | 0), (h - 150 | 0), 26);
+        n = HBFurniture.Box(b, n, 4, 41, ((Math.imul(x, 75) / 100 | 0) - 20 | 0), ((Math.imul(y, 75) / 100 | 0) - 20 | 0), (h - 170 | 0), ((Math.imul(x, 75) / 100 | 0) + 20 | 0), ((Math.imul(y, 75) / 100 | 0) + 20 | 0), (h - 130 | 0));
+      }
+      n = HBFurniture.Box(b, n, 3, 55, (Math.imul(D, 30) / 100 | 0), (Math.imul((-W | 0), 25) / 100 | 0), (Math.imul(h, 38) / 100 | 0), (Math.imul(D, 80) / 100 | 0), (Math.imul(W, 85) / 100 | 0), (h - 170 | 0));
+      n = HBFurniture.Box(b, n, 2, 52, (Math.imul((-D | 0), 85) / 100 | 0), (Math.imul((-W | 0), 90) / 100 | 0), (h - 165 | 0), (Math.imul((-D | 0), 15) / 100 | 0), (Math.imul((-W | 0), 20) / 100 | 0), (h - 150 | 0));
+      return HBFurniture.Box(b, n, 4, 52, (Math.imul((-D | 0), 70) / 100 | 0), (Math.imul((-W | 0), 75) / 100 | 0), (h - 210 | 0), (Math.imul((-D | 0), 30) / 100 | 0), (Math.imul((-W | 0), 35) / 100 | 0), (h - 50 | 0));
+    }
+    let hooks = (w / 150 | 0), z = ((look === 2) ? (Math.imul(h, 45) / 100 | 0) : (Math.imul(h, 80) / 100 | 0)), face = ((look === 2) ? ((-D | 0) + 22 | 0) : ((-D | 0) + 40 | 0));
+    if ((hooks < 2)) hooks = 2;
+    if ((look === 2)) n = HBFurniture.Box(b, n, 0, 20, (-D | 0), (-W | 0), (Math.imul(h, 30) / 100 | 0), face, W, (Math.imul(h, 85) / 100 | 0));
+    else {
+      n = HBFurniture.Box(b, n, 0, 20, (-D | 0), (-W | 0), 0, ((-D | 0) + 25 | 0), W, h);
+      n = HBFurniture.Twin(b, n, 0, 20, (-D | 0), (W - 35 | 0), 0, D, W, 450);
+      n = HBFurniture.Box(b, n, 0, 19, (-D | 0), (-W | 0), 440, D, W, 475);
+      n = HBFurniture.Box(b, n, 0, 19, (-D | 0), ((-W | 0) + 30 | 0), 180, (D - 15 | 0), (W - 30 | 0), 205);
+      n = HBFurniture.Box(b, n, 3, 25, ((-D | 0) + 30 | 0), ((-W | 0) + 20 | 0), 470, (D - 5 | 0), (W - 20 | 0), 530);
+      n = HBFurniture.Box(b, n, 0, 19, (-D | 0), (-W | 0), (h - 35 | 0), (D - 50 | 0), W, h);
+      n = HBFurniture.Box(b, n, 0, 19, ((-D | 0) + 20 | 0), ((-W | 0) + 20 | 0), (z - 50 | 0), face, (W - 20 | 0), (z + 60 | 0));
+      n = HBFurniture.Twin(b, n, 3, 23, (-60), 60, 205, 120, 250, 290);
+    }
+    for (let i = 0; (i < hooks); i++) {
+      let y = ((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(hooks, 2)) | 0) | 0);
+      n = HBFurniture.Rod(b, n, 41, (face - 5 | 0), y, z, (face + 55 | 0), y, z, 18);
+      n = HBFurniture.Box(b, n, 4, 41, (face + 42 | 0), (y - 15 | 0), (z - 5 | 0), (face + 72 | 0), (y + 15 | 0), (z + 25 | 0));
+    }
+    let at = ((-W | 0) + (w / (Math.imul(hooks, 2)) | 0) | 0);
+    n = HBFurniture.Box(b, n, 3, 55, (face + 5 | 0), (at - 90 | 0), ((look === 2) ? (z - 750 | 0) : (z - 620 | 0)), (face + 95 | 0), (at + 150 | 0), (z + 15 | 0));
+    return HBFurniture.Box(b, n, 3, 37, (face + 5 | 0), ((W - (w / (Math.imul(hooks, 2)) | 0) | 0) - 60 | 0), ((look === 2) ? (z - 480 | 0) : (z - 500 | 0)), (face + 60 | 0), ((W - (w / (Math.imul(hooks, 2)) | 0) | 0) + 45 | 0), (z + 15 | 0));
+  },
   Television(b, w, d, h) {
     let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, low = ((480 < (h / 2 | 0)) ? 480 : (h / 2 | 0));
     n = HBFurniture.Legs(b, n, 23, ((-D | 0) + 50 | 0), ((-W | 0) + 60 | 0), (D - 60 | 0), (W - 60 | 0), 110, 36);
@@ -2894,17 +7613,47 @@ export const HBFurniture = {
     let half = (Math.imul(W, 88) / 100 | 0);
     n = HBFurniture.Box(b, n, 0, 23, (-70), ((-half | 0) / 2 | 0), low, 70, (half / 2 | 0), (low + 16 | 0));
     n = HBFurniture.Box(b, n, 0, 23, (-20), (-50), low, 5, 50, (low + 90 | 0));
-    n = HBFurniture.Box(b, n, 0, 23, (-25), (-half | 0), (low + 60 | 0), 15, half, h);
-    let z0 = (low + 80 | 0), z1 = (h - 20 | 0), side = (half - 20 | 0);
-    n = HBFurniture.Box(b, n, 0, 30, 10, (-side | 0), z0, 19, side, z1);
-    n = HBFurniture.Box(b, n, 0, 47, 10, (-side | 0), z0, 22, side, (z0 + (Math.imul(((z1 - z0 | 0)), 30) / 100 | 0) | 0));
-    return HBFurniture.Rod(b, n, 34, 10, (side / 2 | 0), (z0 + (Math.imul(((z1 - z0 | 0)), 68) / 100 | 0) | 0), 22, (side / 2 | 0), (z0 + (Math.imul(((z1 - z0 | 0)), 68) / 100 | 0) | 0), (Math.imul(((z1 - z0 | 0)), 26) / 100 | 0));
+    return HBFurniture.Screen(b, n, (-25), Math.imul(half, 2), (low + 60 | 0), h);
+  },
+  Screen(b, n, x, w, z0, z1) {
+    let half = (w / 2 | 0), a = (z0 + 20 | 0), e = (z1 - 20 | 0), side = (half - 20 | 0);
+    n = HBFurniture.Box(b, n, 0, 23, x, (-half | 0), z0, (x + 40 | 0), half, z1);
+    n = HBFurniture.Box(b, n, 0, 30, (x + 35 | 0), (-side | 0), a, (x + 44 | 0), side, e);
+    n = HBFurniture.Box(b, n, 0, 47, (x + 35 | 0), (-side | 0), a, (x + 47 | 0), side, (a + (Math.imul(((e - a | 0)), 30) / 100 | 0) | 0));
+    return HBFurniture.Rod(b, n, 34, (x + 35 | 0), (side / 2 | 0), (a + (Math.imul(((e - a | 0)), 68) / 100 | 0) | 0), (x + 47 | 0), (side / 2 | 0), (a + (Math.imul(((e - a | 0)), 68) / 100 | 0) | 0), (Math.imul(((e - a | 0)), 26) / 100 | 0));
   },
   FloorLamp(b, w, d, h) {
     let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
     n = HBFurniture.Box(b, n, 2, 23, (Math.imul((-D | 0), 7) / 10 | 0), (Math.imul((-W | 0), 7) / 10 | 0), 0, (Math.imul(D, 7) / 10 | 0), (Math.imul(W, 7) / 10 | 0), 28);
     n = HBFurniture.Rod(b, n, 41, 0, 0, 20, 0, 0, (h - 250 | 0), 30);
     return HBFurniture.Box(b, n, 5, 34, (-D | 0), (-W | 0), (h - 330 | 0), D, W, h);
+  },
+  OtherLamp(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 1)) {
+      n = HBFurniture.Box(b, n, 2, 22, (-D | 0), (Math.imul((-W | 0), 70) / 100 | 0), 0, ((-D | 0) + (Math.imul(W, 140) / 100 | 0) | 0), (Math.imul(W, 70) / 100 | 0), 45);
+      let x = ((-D | 0) + (Math.imul(W, 70) / 100 | 0) | 0), z = 40, reach = ((D - 170 | 0) - x | 0), rise = (h - 60 | 0);
+      for (let i = 1; (i <= 6); i++) {
+        let nx = (((-D | 0) + (Math.imul(W, 70) / 100 | 0) | 0) + HBGrid.Round((reach * ((1 - HBStore.Cos(Math.imul(i, 15)))))) | 0), nz = (40 + HBGrid.Round((rise * HBStore.Sin(Math.imul(i, 15)))) | 0);
+        n = HBFurniture.Rod(b, n, 24, x, 0, z, nx, 0, nz, 30);
+        x = nx;
+        z = nz;
+      }
+      n = HBFurniture.Rod(b, n, 24, x, 0, z, x, 0, (z - 120 | 0), 16);
+      n = HBFurniture.Box(b, n, 4, 21, (x - 170 | 0), (-170), (z - 330 | 0), (x + 170 | 0), 170, (z - 90 | 0));
+      return HBFurniture.Box(b, n, 4, 34, (x - 130 | 0), (-130), (z - 345 | 0), (x + 130 | 0), 130, (z - 200 | 0));
+    }
+    if ((look === 2)) {
+      for (let i = 0; (i < 3); i++) n = HBFurniture.Rod(b, n, 19, HBGrid.Round((((HBStore.Cos(Math.imul(i, 120)) * D) * 85) / 100)), HBGrid.Round((((HBStore.Sin(Math.imul(i, 120)) * W) * 85) / 100)), 0, 0, 0, (h - 330 | 0), 36);
+      n = HBFurniture.Box(b, n, 2, 41, (-50), (-50), (h - 370 | 0), 50, 50, (h - 310 | 0));
+      return HBFurniture.Box(b, n, 2, 34, (Math.imul((-D | 0), 80) / 100 | 0), (Math.imul((-W | 0), 80) / 100 | 0), (h - 320 | 0), (Math.imul(D, 80) / 100 | 0), (Math.imul(W, 80) / 100 | 0), h);
+    }
+    n = HBFurniture.Box(b, n, 2, 23, (Math.imul((-D | 0), 7) / 10 | 0), (Math.imul((-W | 0), 7) / 10 | 0), 0, (Math.imul(D, 7) / 10 | 0), (Math.imul(W, 7) / 10 | 0), 28);
+    n = HBFurniture.Rod(b, n, 23, 0, 0, 20, 0, 0, (h - 90 | 0), 28);
+    n = HBFurniture.Box(b, n, 4, 23, (Math.imul((-D | 0), 85) / 100 | 0), (Math.imul((-W | 0), 85) / 100 | 0), (h - 160 | 0), (Math.imul(D, 85) / 100 | 0), (Math.imul(W, 85) / 100 | 0), (h - 20 | 0));
+    n = HBFurniture.Box(b, n, 2, 34, (Math.imul((-D | 0), 85) / 100 | 0), (Math.imul((-W | 0), 85) / 100 | 0), (h - 85 | 0), (Math.imul(D, 85) / 100 | 0), (Math.imul(W, 85) / 100 | 0), h);
+    n = HBFurniture.Rod(b, n, 23, 0, 0, (Math.imul(h, 65) / 100 | 0), (Math.imul(D, 70) / 100 | 0), 0, (Math.imul(h, 72) / 100 | 0), 20);
+    return HBFurniture.Box(b, n, 4, 34, ((Math.imul(D, 70) / 100 | 0) - 50 | 0), (-50), ((Math.imul(h, 72) / 100 | 0) - 70 | 0), ((Math.imul(D, 70) / 100 | 0) + 50 | 0), 50, ((Math.imul(h, 72) / 100 | 0) + 20 | 0));
   },
   Plant(b, w, d, h) {
     let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, pot = (Math.imul(h, 26) / 100 | 0), r = (Math.imul(W, 65) / 100 | 0);
@@ -2918,12 +7667,96 @@ export const HBFurniture = {
     n = HBFurniture.Box(b, n, 4, 47, ((-D | 0) / 5 | 0), (-W | 0), (Math.imul(h, 46) / 100 | 0), D, (W / 8 | 0), (Math.imul(h, 74) / 100 | 0));
     return HBFurniture.Box(b, n, 4, 35, (Math.imul((-D | 0), 8) / 10 | 0), (Math.imul((-W | 0), 8) / 10 | 0), (Math.imul(h, 40) / 100 | 0), (D / 6 | 0), 0, (Math.imul(h, 64) / 100 | 0));
   },
+  OtherPlant(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, pot = (Math.imul(h, 28) / 100 | 0), r = (Math.imul(W, 62) / 100 | 0);
+    if ((look === 1)) {
+      n = HBFurniture.Box(b, n, 0, 21, (-r | 0), (-r | 0), 40, r, r, pot);
+      n = HBFurniture.Box(b, n, 0, 20, ((-r | 0) + 15 | 0), ((-r | 0) + 15 | 0), (pot - 5 | 0), (r - 15 | 0), (r - 15 | 0), (pot + 5 | 0));
+      n = HBFurniture.Legs(b, n, 19, ((-r | 0) + 15 | 0), ((-r | 0) + 15 | 0), (r - 15 | 0), (r - 15 | 0), 60, 30);
+      for (let i = 0; (i < 11); i++) {
+        let a = (Math.imul(i, 98) % 360 | 0), k = (20 + (Math.imul(i, 37) % 45 | 0) | 0);
+        let x = HBGrid.Round((((HBStore.Cos(Math.imul((a / 15 | 0), 15)) * r) * k) / 100)), y = HBGrid.Round((((HBStore.Sin(Math.imul((a / 15 | 0), 15)) * r) * k) / 100)), z = (Math.imul(h, ((68 + (Math.imul(i, 29) % 33 | 0) | 0))) / 100 | 0);
+        n = HBFurniture.Rod(b, n, (((i % 3 | 0) === 0) ? 47 : 35), x, y, (pot - 10 | 0), Math.imul(x, 2), Math.imul(y, 2), z, 52);
+      }
+      return n;
+    }
+    if ((look === 2)) {
+      n = HBFurniture.Box(b, n, 2, 40, (-r | 0), (-r | 0), 0, r, r, pot);
+      n = HBFurniture.Box(b, n, 2, 20, ((-r | 0) + 20 | 0), ((-r | 0) + 20 | 0), (pot - 10 | 0), (r - 20 | 0), (r - 20 | 0), (pot + 6 | 0));
+      n = HBFurniture.Rod(b, n, 52, 0, 0, pot, 15, 10, (Math.imul(h, 72) / 100 | 0), 60);
+      for (let i = 0; (i < 12); i++) {
+        let c = HBStore.Cos(Math.imul(i, 30)), q = HBStore.Sin(Math.imul(i, 30));
+        let near = (((i % 2 | 0) === 0) ? 45 : 60), up = (((i % 2 | 0) === 0) ? (h - 15 | 0) : (Math.imul(h, 90) / 100 | 0)), mx = HBGrid.Round((((c * D) * near) / 100)), my = HBGrid.Round((((q * W) * near) / 100)), leaf = (((i % 2 | 0) === 0) ? 35 : 47);
+        n = HBFurniture.Rod(b, n, leaf, 15, 10, (Math.imul(h, 71) / 100 | 0), mx, my, up, 30);
+        n = HBFurniture.Rod(b, n, leaf, mx, my, up, HBGrid.Round((c * ((D - 15 | 0)))), HBGrid.Round((q * ((W - 15 | 0)))), (up - (Math.imul(h, 13) / 100 | 0) | 0), 24);
+      }
+      return n;
+    }
+    n = HBFurniture.Box(b, n, 2, 36, (-r | 0), (-r | 0), 0, r, r, (Math.imul(pot, 85) / 100 | 0));
+    n = HBFurniture.Box(b, n, 2, 36, ((-r | 0) - 15 | 0), ((-r | 0) - 15 | 0), (Math.imul(pot, 80) / 100 | 0), (r + 15 | 0), (r + 15 | 0), pot);
+    n = HBFurniture.Box(b, n, 2, 40, ((-r | 0) + 10 | 0), ((-r | 0) + 10 | 0), (pot - 5 | 0), (r - 10 | 0), (r - 10 | 0), (pot + 6 | 0));
+    let t = (Math.imul(W, 60) / 100 | 0);
+    n = HBFurniture.Rod(b, n, 35, 0, 0, pot, 0, 0, (h - (t / 2 | 0) | 0), t);
+    n = HBFurniture.Box(b, n, 4, 35, ((-t | 0) / 2 | 0), ((-t | 0) / 2 | 0), (h - t | 0), (t / 2 | 0), (t / 2 | 0), h);
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+      let z = ((k < 0) ? (Math.imul(h, 48) / 100 | 0) : (Math.imul(h, 60) / 100 | 0)), y = Math.imul(k, ((W - (Math.imul(t, 35) / 100 | 0) | 0))), q = (Math.imul(t, 60) / 100 | 0);
+      n = HBFurniture.Rod(b, n, 35, 0, 0, z, 0, y, z, q);
+      n = HBFurniture.Rod(b, n, 35, 0, y, z, 0, y, (z + (Math.imul(h, 20) / 100 | 0) | 0), q);
+      n = HBFurniture.Box(b, n, 4, 35, ((-q | 0) / 2 | 0), (y - (q / 2 | 0) | 0), (z - (q / 2 | 0) | 0), (q / 2 | 0), (y + (q / 2 | 0) | 0), (z + (q / 2 | 0) | 0));
+      n = HBFurniture.Box(b, n, 4, 35, ((-q | 0) / 2 | 0), (y - (q / 2 | 0) | 0), ((z + (Math.imul(h, 20) / 100 | 0) | 0) - (q / 2 | 0) | 0), (q / 2 | 0), (y + (q / 2 | 0) | 0), ((z + (Math.imul(h, 20) / 100 | 0) | 0) + (q / 2 | 0) | 0));
+    }
+    return HBFurniture.Box(b, n, 4, 37, (-30), (-30), (h - 20 | 0), 30, 30, (h + 35 | 0));
+  },
   Rug(b, w, d, h) {
     let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
     n = HBFurniture.Box(b, n, 0, 39, (-D | 0), (-W | 0), 0, D, W, h);
     n = HBFurniture.Box(b, n, 0, 40, ((-D | 0) + 110 | 0), ((-W | 0) + 110 | 0), 0, (D - 110 | 0), (W - 110 | 0), (h + 3 | 0));
     n = HBFurniture.Box(b, n, 0, 39, ((-D | 0) + 160 | 0), ((-W | 0) + 160 | 0), 0, (D - 160 | 0), (W - 160 | 0), (h + 6 | 0));
     return HBFurniture.Box(b, n, 2, 40, ((-D | 0) / 2 | 0), ((-W | 0) / 2 | 0), 0, (D / 2 | 0), (W / 2 | 0), (h + 9 | 0));
+  },
+  OtherRug(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 1)) {
+      for (let i = 0; (i < 5); i++) n = HBFurniture.Box(b, n, 2, (((i % 2 | 0) === 0) ? 28 : 40), ((-D | 0) + (Math.imul(D, i) / 6 | 0) | 0), ((-W | 0) + (Math.imul(W, i) / 6 | 0) | 0), 0, (D - (Math.imul(D, i) / 6 | 0) | 0), (W - (Math.imul(W, i) / 6 | 0) | 0), (h + Math.imul(i, 2) | 0));
+      return n;
+    }
+    let stripes = (w / 160 | 0);
+    if ((stripes > 40)) stripes = 40;
+    for (let i = 0; (i < stripes); i++) n = HBFurniture.Box(b, n, 0, (((i % 4 | 0) === 0) ? 55 : (((i % 4 | 0) === 2) ? 26 : 40)), (-D | 0), (((-W | 0) + 40 | 0) + (Math.imul(((w - 80 | 0)), i) / stripes | 0) | 0), 0, D, (((-W | 0) + 40 | 0) + (Math.imul(((w - 80 | 0)), ((i + 1 | 0))) / stripes | 0) | 0), (h + Math.imul(((i % 2 | 0)), 2) | 0));
+    return HBFurniture.Twin(b, n, 0, 27, ((-D | 0) + 10 | 0), (W - 45 | 0), 0, (D - 10 | 0), W, ((h / 2 | 0) + 1 | 0));
+  },
+  Mirror(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 1)) {
+      n = HBFurniture.Rod(b, n, 41, (-D | 0), 0, (h / 2 | 0), (D - 8 | 0), 0, (h / 2 | 0), ((w < h) ? w : h));
+      return HBFurniture.Rod(b, n, 56, (D - 12 | 0), 0, (h / 2 | 0), D, 0, (h / 2 | 0), ((((w < h) ? w : h)) - 60 | 0));
+    }
+    if ((look === 2)) {
+      n = HBFurniture.Box(b, n, 0, 24, (-D | 0), (-W | 0), 0, (D - 25 | 0), W, (Math.imul(h, 83) / 100 | 0));
+      n = HBFurniture.Box(b, n, 0, 56, (D - 28 | 0), ((-W | 0) + 18 | 0), 18, (D - 18 | 0), (W - 18 | 0), ((Math.imul(h, 83) / 100 | 0) - 18 | 0));
+      n = HBFurniture.Box(b, n, 0, 24, (-D | 0), (Math.imul((-W | 0), 80) / 100 | 0), (Math.imul(h, 88) / 100 | 0), (D - 30 | 0), (Math.imul(W, 80) / 100 | 0), (Math.imul(h, 96) / 100 | 0));
+      let bulbs = (w / 260 | 0);
+      for (let i = 0; (i < bulbs); i++) {
+        let y = ((Math.imul((-W | 0), 80) / 100 | 0) + (Math.imul((Math.imul(W, 160) / 100 | 0), ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(bulbs, 2)) | 0) | 0);
+        n = HBFurniture.Box(b, n, 4, 34, (D - 45 | 0), (y - 50 | 0), ((Math.imul(h, 92) / 100 | 0) - 50 | 0), (D + 55 | 0), (y + 50 | 0), ((Math.imul(h, 92) / 100 | 0) + 50 | 0));
+      }
+      return n;
+    }
+    if ((look === 3)) {
+      let body = (h - W | 0), lean = (d - 60 | 0), x0 = (D - 30 | 0), top = (x0 - (Math.imul(lean, body) / h | 0) | 0);
+      n = HBFurniture.Rod(b, n, 23, x0, ((-W | 0) + 15 | 0), 0, top, ((-W | 0) + 15 | 0), body, 30);
+      n = HBFurniture.Rod(b, n, 23, x0, (W - 15 | 0), 0, top, (W - 15 | 0), body, 30);
+      n = HBFurniture.Rod(b, n, 23, x0, ((-W | 0) + 15 | 0), 15, x0, (W - 15 | 0), 15, 30);
+      for (let i = 0; (i < 12); i++) {
+        let x = (x0 - (Math.imul((Math.imul(lean, body) / h | 0), ((Math.imul(i, 2) + 1 | 0))) / 24 | 0) | 0);
+        n = HBFurniture.Box(b, n, 0, 56, (x - 10 | 0), ((-W | 0) + 25 | 0), (20 + (Math.imul(((body - 20 | 0)), i) / 12 | 0) | 0), (x + 4 | 0), (W - 25 | 0), (20 + (Math.imul(((body - 20 | 0)), ((i + 1 | 0))) / 12 | 0) | 0));
+      }
+      n = HBFurniture.Rod(b, n, 23, (top - 14 | 0), 0, body, (top + 6 | 0), 0, body, w);
+      return HBFurniture.Rod(b, n, 56, top, 0, body, (top + 10 | 0), 0, body, (w - 60 | 0));
+    }
+    n = HBFurniture.Box(b, n, 0, 20, (-D | 0), (-W | 0), 0, (D - 6 | 0), W, h);
+    n = HBFurniture.Box(b, n, 0, 56, (D - 10 | 0), ((-W | 0) + 45 | 0), 45, D, (W - 45 | 0), (h - 45 | 0));
+    return HBFurniture.Box(b, n, 0, 21, (D - 4 | 0), ((-W | 0) + 45 | 0), (Math.imul(h, 60) / 100 | 0), (D + 2 | 0), ((-W | 0) + 60 | 0), (h - 90 | 0));
   },
 };
 
@@ -3028,7 +7861,7 @@ export const HBGeom = {
   },
   RecordBoxes(t, o, b, n) {
     let kind = t[(o + 1 | 0)], id = t[o];
-    if (((kind === 1) || (kind === 3))) return n;
+    if ((((kind === 1) || (kind === 3)) || (kind === 9))) return n;
     let z = HBGeom.Elevation(t, t[(o + 2 | 0)]);
     if ((kind === 2)) return HBGeom.WallBoxes(t, o, b, n, z);
     if ((kind === 4)) return HBGeom.FloorBoxes(t, o, b, n, z);
@@ -3046,6 +7879,7 @@ export const HBGeom = {
     }
     if ((kind === 6)) {
       let c = HBStore.Cos(t[(o + 5 | 0)]), s = HBStore.Sin(t[(o + 5 | 0)]), h = (t[(o + 8 | 0)] * 0.5);
+      z = (z + HBProps.MountAt(t, o) | 0);
       return HBGeom.Emit(b, n, 0, kind, id, (x - (h * c)), (y - (h * s)), z, (x + (h * c)), (y + (h * s)), (z + t[(o + 9 | 0)] | 0), t[(o + 7 | 0)], 7);
     }
     let type = t[(o + 9 | 0)], z0 = (z + t[(o + 5 | 0)] | 0);
@@ -3240,15 +8074,710 @@ export const HBGrid = {
   },
 };
 
+export const HBMachines = {
+  BAR: 0,
+  OVAL: 2,
+  SOFT: 3,
+  BALL: 4,
+  TAPER: 5,
+  WOOD: 19,
+  WALNUT: 20,
+  WHITE: 21,
+  STEEL: 22,
+  BLACK: 23,
+  CHROME: 24,
+  WATER: 30,
+  STONE: 31,
+  SCREEN: 33,
+  GLOW: 34,
+  LEAF2: 47,
+  HOT: 37,
+  COLD: 38,
+  BRASS: 41,
+  TANK: 42,
+  SHADOW: 44,
+  YELLOW: 45,
+  PANEL: 48,
+  GLASS: 4,
+  COPPER: 50,
+  BRICK: 49,
+  GREY: 53,
+  RED: 6,
+  LEATHER: 52,
+  Box(b, n, shape, mat, x0, y0, z0, x1, y1, z1) {
+    return HBProps.Box(b, n, shape, mat, x0, y0, z0, x1, y1, z1);
+  },
+  Twin(b, n, shape, mat, x0, y0, z0, x1, y1, z1) {
+    return HBProps.Twin(b, n, shape, mat, x0, y0, z0, x1, y1, z1);
+  },
+  Rod(b, n, mat, x0, y0, z0, x1, y1, z1, thick) {
+    return HBProps.Rod(b, n, mat, x0, y0, z0, x1, y1, z1, thick);
+  },
+  Parts(type, look, w, d, h, b) {
+    switch (type) {
+      case 12:
+        return ((look === 2) ? HBMachines.Tankless(b, w, d, h) : HBMachines.WaterHeater(b, look, w, d, h));
+      case 13:
+        return ((look === 0) ? HBMachines.FrontLoader(b, 0, 0, w, d, h, false, false) : ((look === 1) ? HBMachines.TopLoader(b, w, d, h, false) : HBMachines.Stacked(b, w, d, h)));
+      case 14:
+        return ((look === 1) ? HBMachines.TopLoader(b, w, d, h, true) : HBMachines.FrontLoader(b, 0, 0, w, d, h, true, (look === 0)));
+      case 36:
+        return ((look === 2) ? HBMachines.Boiler(b, w, d, h) : HBMachines.Furnace(b, look, w, d, h));
+      case 37:
+        return ((look === 0) ? HBMachines.Outdoor(b, w, d, h) : ((look === 1) ? HBMachines.Condenser(b, w, d, h) : HBMachines.IndoorHead(b, w, d, h)));
+      case 38:
+        return HBMachines.Radiator(b, look, w, d, h);
+      case 39:
+        return HBMachines.Fireplace(b, look, w, d, h);
+      case 40:
+        return HBMachines.CeilingFan(b, look, w, d, h);
+      case 42:
+        return ((look === 1) ? HBMachines.Grand(b, w, d, h) : HBMachines.Upright(b, look, w, d, h));
+      case 46:
+        return HBMachines.Car(b, look, w, d, h);
+      case 47:
+        return ((look === 0) ? HBMachines.Workbench(b, w, d, h) : HBMachines.ToolChest(b, w, d, h));
+      case 48:
+        return ((look === 0) ? HBMachines.Treadmill(b, w, d, h) : ((look === 1) ? HBMachines.Bike(b, w, d, h) : ((look === 2) ? HBMachines.Rower(b, w, d, h) : HBMachines.Weights(b, w, d, h))));
+      case 49:
+        return ((look === 0) ? HBMachines.Pool(b, w, d, h) : HBMachines.PingPong(b, w, d, h));
+      default:
+        return HBMachines.Box(b, 0, 0, 7, ((-d | 0) / 2 | 0), ((-w | 0) / 2 | 0), 0, (d / 2 | 0), (w / 2 | 0), h);
+    }
+  },
+  WaterHeater(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, top = ((look === 3) ? (Math.imul(h, 66) / 100 | 0) : (Math.imul(h, 90) / 100 | 0)), skin = ((look === 3) ? 53 : 42);
+    n = HBFurniture.Legs(b, n, 44, (Math.imul((-D | 0), 6) / 10 | 0), (Math.imul((-W | 0), 6) / 10 | 0), (Math.imul(D, 6) / 10 | 0), (Math.imul(W, 6) / 10 | 0), 60, 50);
+    n = HBMachines.Box(b, n, 2, 44, ((-D | 0) + 12 | 0), ((-W | 0) + 12 | 0), 45, (D - 12 | 0), (W - 12 | 0), 90);
+    n = HBMachines.Box(b, n, 2, skin, (-D | 0), (-W | 0), 85, D, W, top);
+    n = HBMachines.Box(b, n, 2, 22, ((-D | 0) - 3 | 0), ((-W | 0) - 3 | 0), (top - 45 | 0), (D + 3 | 0), (W + 3 | 0), (top - 25 | 0));
+    n = HBMachines.Box(b, n, 2, 22, ((-D | 0) - 3 | 0), ((-W | 0) - 3 | 0), 130, (D + 3 | 0), (W + 3 | 0), 150);
+    if ((look === 3)) {
+      n = HBMachines.Box(b, n, 2, 44, ((-D | 0) + 8 | 0), ((-W | 0) + 8 | 0), top, (D - 8 | 0), (W - 8 | 0), (h - 45 | 0));
+      n = HBMachines.Box(b, n, 2, 23, (-D | 0), (-W | 0), (h - 55 | 0), D, W, h);
+      for (let i = 0; (i < 6); i++) n = HBMachines.Box(b, n, 2, 22, ((-D | 0) - 1 | 0), ((-W | 0) - 1 | 0), ((top + 40 | 0) + (Math.imul((((h - top | 0) - 120 | 0)), i) / 6 | 0) | 0), (D + 1 | 0), (W + 1 | 0), ((top + 52 | 0) + (Math.imul((((h - top | 0) - 120 | 0)), i) / 6 | 0) | 0));
+      n = HBMachines.Box(b, n, 2, 22, (Math.imul((-W | 0), 55) / 100 | 0), (Math.imul((-W | 0), 55) / 100 | 0), (h - 5 | 0), (Math.imul(W, 55) / 100 | 0), (Math.imul(W, 55) / 100 | 0), (h + 6 | 0));
+      n = HBMachines.Box(b, n, 2, 23, (Math.imul((-W | 0), 48) / 100 | 0), (Math.imul((-W | 0), 48) / 100 | 0), (h - 5 | 0), (Math.imul(W, 48) / 100 | 0), (Math.imul(W, 48) / 100 | 0), (h + 9 | 0));
+      n = HBMachines.Box(b, n, 0, 33, (D - 40 | 0), (-95), (top + 60 | 0), (D + 8 | 0), 95, (top + 210 | 0));
+      n = HBMachines.Box(b, n, 0, 30, D, (-60), (top + 120 | 0), (D + 12 | 0), 60, (top + 180 | 0));
+      n = HBMachines.Rod(b, n, 37, 0, (W - 20 | 0), (top - 160 | 0), 0, (W + 90 | 0), (top - 160 | 0), 46);
+      n = HBMachines.Rod(b, n, 38, 0, ((-W | 0) + 20 | 0), 230, 0, ((-W | 0) - 90 | 0), 230, 46);
+    }
+    else {
+      n = HBMachines.Box(b, n, 4, skin, (-D | 0), (-W | 0), (top - 80 | 0), D, W, h);
+      n = HBMachines.Rod(b, n, 50, 0, ((-W | 0) / 2 | 0), top, 0, ((-W | 0) / 2 | 0), (h + 170 | 0), 40);
+      n = HBMachines.Rod(b, n, 50, 0, (W / 2 | 0), top, 0, (W / 2 | 0), (h + 170 | 0), 40);
+      n = HBMachines.Box(b, n, 2, 37, (-34), (((-W | 0) / 2 | 0) - 34 | 0), (h - 5 | 0), 34, (((-W | 0) / 2 | 0) + 34 | 0), (h + 45 | 0));
+      n = HBMachines.Box(b, n, 2, 38, (-34), ((W / 2 | 0) - 34 | 0), (h - 5 | 0), 34, ((W / 2 | 0) + 34 | 0), (h + 45 | 0));
+    }
+    if ((look === 0)) {
+      n = HBMachines.Box(b, n, 5, 22, (-105), (-105), (h - 5 | 0), 105, 105, (h + 90 | 0));
+      n = HBMachines.Rod(b, n, 22, 0, 0, (h + 60 | 0), 0, 0, (h + 420 | 0), 102);
+      n = HBMachines.Box(b, n, 2, 24, (-57), (-57), (h + 235 | 0), 57, 57, (h + 255 | 0));
+      n = HBMachines.Box(b, n, 0, 44, (D - 60 | 0), (-120), 110, (D + 6 | 0), 120, 300);
+      n = HBMachines.Box(b, n, 0, 34, (D - 20 | 0), (-45), 175, (D + 9 | 0), 45, 225);
+      n = HBMachines.Box(b, n, 0, 23, (D - 50 | 0), (-75), 350, (D + 60 | 0), 75, 480);
+      n = HBMachines.Rod(b, n, 37, (D + 55 | 0), 0, 415, (D + 85 | 0), 0, 415, 80);
+      n = HBMachines.Rod(b, n, 45, (D + 10 | 0), (-70), 430, (D + 10 | 0), ((-W | 0) + 10 | 0), 430, 30);
+      n = HBMachines.Rod(b, n, 45, (D + 10 | 0), ((-W | 0) + 10 | 0), 430, (D + 10 | 0), ((-W | 0) + 10 | 0), 0, 30);
+    }
+    if ((look === 1)) {
+      for (let i = 0; (i < 2); i++) {
+        let z = ((i === 0) ? (Math.imul(h, 22) / 100 | 0) : (Math.imul(h, 62) / 100 | 0));
+        n = HBMachines.Box(b, n, 0, 44, (D - 60 | 0), (-72), (z - 6 | 0), (D + 5 | 0), 72, (z + 196 | 0));
+        n = HBMachines.Box(b, n, 0, 22, (D - 60 | 0), (-66), z, (D + 9 | 0), 66, (z + 190 | 0));
+        n = HBMachines.Box(b, n, 4, 23, (D + 3 | 0), (-10), (z + 15 | 0), (D + 17 | 0), 10, (z + 35 | 0));
+      }
+      n = HBMachines.Rod(b, n, 53, (-60), 0, (h - 30 | 0), (-60), 0, (h + 150 | 0), 26);
+      n = HBMachines.Box(b, n, 0, 22, (-100), (-45), (h - 50 | 0), (-20), 45, (h + 8 | 0));
+    }
+    let low = ((look === 1) ? (Math.imul(h, 42) / 100 | 0) : (Math.imul(h, 40) / 100 | 0));
+    n = HBMachines.Box(b, n, 0, 45, (D - 60 | 0), (-85), low, (D + 5 | 0), 85, (low + 190 | 0));
+    n = HBMachines.Box(b, n, 0, 23, (D - 55 | 0), (-65), (low + 140 | 0), (D + 7 | 0), 65, (low + 168 | 0));
+    n = HBMachines.Box(b, n, 0, 21, (D - 55 | 0), (-65), (low + 25 | 0), (D + 7 | 0), 65, (low + 115 | 0));
+    let valve = ((look === 3) ? (top - 80 | 0) : (top - 100 | 0));
+    n = HBMachines.Rod(b, n, 41, 0, (W - 15 | 0), valve, 0, (W + 45 | 0), valve, 36);
+    n = HBMachines.Box(b, n, 0, 37, (-8), (W + 20 | 0), (valve + 15 | 0), 40, (W + 60 | 0), (valve + 32 | 0));
+    n = HBMachines.Rod(b, n, 50, 0, (W + 45 | 0), valve, 0, (W + 45 | 0), 130, 28);
+    return HBMachines.Rod(b, n, 41, ((Math.imul(D, 7) / 10 | 0) - 10 | 0), ((Math.imul(W, 7) / 10 | 0) - 10 | 0), 190, ((Math.imul(D, 7) / 10 | 0) + 45 | 0), ((Math.imul(W, 7) / 10 | 0) + 45 | 0), 190, 34);
+  },
+  Tankless(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    n = HBMachines.Box(b, n, 0, 22, (-D | 0), ((-W | 0) + 20 | 0), 0, ((-D | 0) + 20 | 0), (W - 20 | 0), h);
+    n = HBMachines.Box(b, n, 3, 21, ((-D | 0) + 10 | 0), (-W | 0), 0, D, W, h);
+    n = HBMachines.Box(b, n, 0, 33, (D - 10 | 0), (-65), (Math.imul(h, 34) / 100 | 0), (D + 4 | 0), 65, (Math.imul(h, 46) / 100 | 0));
+    n = HBMachines.Box(b, n, 0, 30, (D - 5 | 0), (-45), (Math.imul(h, 38) / 100 | 0), (D + 7 | 0), 20, (Math.imul(h, 44) / 100 | 0));
+    n = HBMachines.Box(b, n, 0, 37, (D - 5 | 0), 35, (Math.imul(h, 39) / 100 | 0), (D + 7 | 0), 50, (Math.imul(h, 41) / 100 | 0));
+    for (let i = 0; (i < 3); i++) n = HBMachines.Box(b, n, 0, 44, (D - 12 | 0), (Math.imul((-W | 0), 55) / 100 | 0), ((Math.imul(h, 12) / 100 | 0) + Math.imul(i, 22) | 0), (D + 1 | 0), (Math.imul(W, 55) / 100 | 0), (((Math.imul(h, 12) / 100 | 0) + Math.imul(i, 22) | 0) + 9 | 0));
+    for (let i = 0; (i < 4); i++) {
+      let y = ((Math.imul((-W | 0), 66) / 100 | 0) + (Math.imul((Math.imul(W, 132) / 100 | 0), i) / 3 | 0) | 0), mat = ((i === 0) ? 50 : ((i === 1) ? 45 : ((i === 2) ? 53 : 50)));
+      n = HBMachines.Rod(b, n, mat, 0, y, 10, 0, y, (-260), 30);
+      if (((i === 0) || (i === 3))) n = HBMachines.Box(b, n, 2, ((i === 0) ? 37 : 38), (-26), (y - 26 | 0), (-110), 26, (y + 26 | 0), (-55));
+    }
+    n = HBMachines.Rod(b, n, 22, 0, 0, (h - 10 | 0), 0, 0, (h + 210 | 0), 110);
+    n = HBMachines.Rod(b, n, 22, 0, 0, (h + 165 | 0), (-D | 0), 0, (h + 165 | 0), 110);
+    return HBMachines.Box(b, n, 2, 24, (-62), (-62), (h - 5 | 0), 62, 62, (h + 18 | 0));
+  },
+  FrontLoader(b, n, z0, w, d, h, dryer, duct) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), z = (z0 + (Math.imul(h, 45) / 100 | 0) | 0), across = (Math.imul(w, 66) / 100 | 0), top = (z0 + h | 0);
+    n = HBMachines.Box(b, n, 0, 44, ((-D | 0) + 20 | 0), ((-W | 0) + 20 | 0), z0, (D - 40 | 0), (W - 20 | 0), (z0 + 60 | 0));
+    n = HBMachines.Box(b, n, 0, 21, (-D | 0), (-W | 0), (z0 + 40 | 0), (D - 20 | 0), W, top);
+    n = HBMachines.Box(b, n, 0, 44, (D - 25 | 0), ((-W | 0) + 8 | 0), (top - 170 | 0), (D - 12 | 0), (W - 8 | 0), (top - 15 | 0));
+    n = HBMachines.Rod(b, n, 24, (D - 20 | 0), 0, (top - 92 | 0), (D + 20 | 0), 0, (top - 92 | 0), 95);
+    n = HBMachines.Box(b, n, 0, 30, (D - 20 | 0), (W / 3 | 0), (top - 125 | 0), (D - 8 | 0), (W - 60 | 0), (top - 60 | 0));
+    n = HBMachines.Rod(b, n, (dryer ? 22 : 24), (D - 30 | 0), 0, z, (D + 8 | 0), 0, z, across);
+    n = HBMachines.Rod(b, n, (dryer ? 21 : 33), (D - 20 | 0), 0, z, (D + 20 | 0), 0, z, (Math.imul(across, 7) / 10 | 0));
+    n = HBMachines.Rod(b, n, 23, (D + 15 | 0), (Math.imul(across, 43) / 100 | 0), (z - 60 | 0), (D + 15 | 0), (Math.imul(across, 43) / 100 | 0), (z + 60 | 0), 24);
+    if (!dryer) {
+      n = HBMachines.Box(b, n, 0, 21, (D - 20 | 0), ((-W | 0) + 30 | 0), (top - 150 | 0), (D - 5 | 0), ((-W | 0) / 3 | 0), (top - 35 | 0));
+      return HBMachines.Rod(b, n, 30, D, 0, (z - (across / 9 | 0) | 0), (D + 24 | 0), 0, (z - (across / 9 | 0) | 0), (Math.imul(across, 42) / 100 | 0));
+    }
+    for (let i = 0; (i < 3); i++) n = HBMachines.Box(b, n, 0, 37, (D - 20 | 0), (((-W | 0) + 60 | 0) + Math.imul(i, 45) | 0), (top - 130 | 0), (D - 6 | 0), (((-W | 0) + 80 | 0) + Math.imul(i, 45) | 0), (top - 55 | 0));
+    if (!duct) {
+      n = HBMachines.Box(b, n, 0, 44, (D - 21 | 0), ((-W | 0) + 40 | 0), (z0 + 75 | 0), (D - 14 | 0), (W - 40 | 0), (z0 + 190 | 0));
+      n = HBMachines.Box(b, n, 0, 21, (D - 19 | 0), ((-W | 0) + 46 | 0), (z0 + 81 | 0), (D - 12 | 0), (W - 46 | 0), (z0 + 184 | 0));
+      return HBMachines.Box(b, n, 4, 47, (D - 20 | 0), (W - 120 | 0), (z0 + 110 | 0), (D - 6 | 0), (W - 70 | 0), (z0 + 155 | 0));
+    }
+    for (let i = 0; (i < 3); i++) n = HBMachines.Box(b, n, 0, 44, (D - 22 | 0), ((-W | 0) + 90 | 0), ((z0 + 75 | 0) + Math.imul(i, 22) | 0), (D - 15 | 0), (W - 90 | 0), ((z0 + 84 | 0) + Math.imul(i, 22) | 0));
+    n = HBMachines.Rod(b, n, 22, ((-D | 0) + 80 | 0), 0, (top - 30 | 0), ((-D | 0) + 80 | 0), 0, (top + 420 | 0), 120);
+    for (let i = 0; (i < 4); i++) n = HBMachines.Box(b, n, 2, 24, ((-D | 0) + 14 | 0), (-66), ((top + 40 | 0) + Math.imul(i, 100) | 0), ((-D | 0) + 146 | 0), 66, ((top + 70 | 0) + Math.imul(i, 100) | 0));
+    return n;
+  },
+  Stacked(b, w, d, h) {
+    let n = HBMachines.FrontLoader(b, 0, 0, w, d, ((h / 2 | 0) - 5 | 0), false, false);
+    return HBMachines.FrontLoader(b, n, (h / 2 | 0), w, d, (h / 2 | 0), true, false);
+  },
+  TopLoader(b, w, d, h, dryer) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    n = HBMachines.Box(b, n, 0, 44, ((-D | 0) + 20 | 0), ((-W | 0) + 20 | 0), 0, (D - 30 | 0), (W - 20 | 0), 40);
+    n = HBMachines.Box(b, n, 0, 21, (-D | 0), (-W | 0), 30, D, W, h);
+    n = HBMachines.Box(b, n, 0, 21, (-D | 0), (-W | 0), h, ((-D | 0) + 110 | 0), W, (h + 170 | 0));
+    n = HBMachines.Box(b, n, 0, 53, ((-D | 0) + 105 | 0), ((-W | 0) + 15 | 0), (h + 25 | 0), ((-D | 0) + 116 | 0), (W - 15 | 0), (h + 155 | 0));
+    n = HBMachines.Rod(b, n, 24, ((-D | 0) + 110 | 0), (Math.imul(W, 55) / 100 | 0), (h + 90 | 0), ((-D | 0) + 145 | 0), (Math.imul(W, 55) / 100 | 0), (h + 90 | 0), 85);
+    for (let i = 0; (i < 3); i++) n = HBMachines.Rod(b, n, 21, ((-D | 0) + 110 | 0), ((Math.imul((-W | 0), 70) / 100 | 0) + (Math.imul(Math.imul(i, W), 40) / 100 | 0) | 0), (h + 90 | 0), ((-D | 0) + 130 | 0), ((Math.imul((-W | 0), 70) / 100 | 0) + (Math.imul(Math.imul(i, W), 40) / 100 | 0) | 0), (h + 90 | 0), 46);
+    if (dryer) {
+      n = HBMachines.Box(b, n, 0, 44, (D - 5 | 0), ((-W | 0) + 82 | 0), ((Math.imul(h, 28) / 100 | 0) - 8 | 0), (D + 2 | 0), (W - 82 | 0), ((Math.imul(h, 84) / 100 | 0) + 8 | 0));
+      n = HBMachines.Box(b, n, 0, 21, (D - 5 | 0), ((-W | 0) + 90 | 0), (Math.imul(h, 28) / 100 | 0), (D + 9 | 0), (W - 90 | 0), (Math.imul(h, 84) / 100 | 0));
+      n = HBMachines.Box(b, n, 0, 44, (D + 5 | 0), (-90), (Math.imul(h, 78) / 100 | 0), (D + 12 | 0), 90, (Math.imul(h, 81) / 100 | 0));
+      n = HBMachines.Rod(b, n, 22, ((-D | 0) - 15 | 0), 0, 160, ((-D | 0) - 15 | 0), 0, (h + 420 | 0), 110);
+      return HBMachines.Box(b, n, 2, 24, ((-D | 0) - 76 | 0), (-61), (h + 220 | 0), ((-D | 0) + 46 | 0), 61, (h + 250 | 0));
+    }
+    n = HBMachines.Box(b, n, 0, 44, ((-D | 0) + 145 | 0), ((-W | 0) + 52 | 0), (h - 4 | 0), (D - 42 | 0), (W - 52 | 0), (h + 3 | 0));
+    n = HBMachines.Box(b, n, 0, 4, ((-D | 0) + 155 | 0), ((-W | 0) + 62 | 0), h, (D - 52 | 0), (W - 62 | 0), (h + 16 | 0));
+    n = HBMachines.Box(b, n, 2, 22, ((-D | 0) + 200 | 0), ((-W | 0) + 110 | 0), (h - 4 | 0), (D - 100 | 0), (W - 110 | 0), (h + 6 | 0));
+    n = HBMachines.Box(b, n, 2, 30, ((-D | 0) + 230 | 0), ((-W | 0) + 140 | 0), (h - 4 | 0), (D - 130 | 0), (W - 140 | 0), (h + 9 | 0));
+    n = HBMachines.Box(b, n, 5, 21, 0, (-45), h, 90, 45, (h + 14 | 0));
+    n = HBMachines.Box(b, n, 0, 53, (D - 62 | 0), (-70), h, (D - 44 | 0), 70, (h + 22 | 0));
+    n = HBMachines.Rod(b, n, 37, ((-D | 0) - 10 | 0), (-60), (h - 60 | 0), ((-D | 0) - 10 | 0), (-60), (h + 250 | 0), 26);
+    return HBMachines.Rod(b, n, 38, ((-D | 0) - 10 | 0), 60, (h - 60 | 0), ((-D | 0) - 10 | 0), 60, (h + 250 | 0), 26);
+  },
+  Furnace(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, skin = ((look === 0) ? 53 : 48), mid = (Math.imul(h, 48) / 100 | 0);
+    n = HBMachines.Box(b, n, 0, 44, ((-D | 0) + 15 | 0), ((-W | 0) + 15 | 0), 0, (D - 15 | 0), (W - 15 | 0), 60);
+    n = HBMachines.Box(b, n, 0, skin, (-D | 0), (-W | 0), 50, (D - 14 | 0), W, h);
+    n = HBMachines.Box(b, n, 0, ((look === 0) ? 22 : 21), (D - 16 | 0), ((-W | 0) + 12 | 0), 65, D, (W - 12 | 0), (mid - 6 | 0));
+    n = HBMachines.Box(b, n, 0, ((look === 0) ? 22 : 21), (D - 16 | 0), ((-W | 0) + 12 | 0), (mid + 6 | 0), D, (W - 12 | 0), (h - 15 | 0));
+    for (let i = 0; (i < 5); i++) n = HBMachines.Box(b, n, 0, 44, (D - 5 | 0), ((-W | 0) + 70 | 0), ((mid + 60 | 0) + Math.imul(i, 32) | 0), (D + 3 | 0), (W - 70 | 0), ((mid + 74 | 0) + Math.imul(i, 32) | 0));
+    n = HBMachines.Box(b, n, 0, 24, ((-D | 0) + 25 | 0), ((-W | 0) + 25 | 0), (h - 2 | 0), (D - 60 | 0), (W - 25 | 0), (h + 230 | 0));
+    n = HBMachines.Box(b, n, 0, 22, ((-D | 0) + 15 | 0), ((-W | 0) + 15 | 0), (h + 95 | 0), (D - 50 | 0), (W - 15 | 0), (h + 115 | 0));
+    n = HBMachines.Box(b, n, 0, 24, ((-D | 0) + 60 | 0), ((-W | 0) - 160 | 0), 90, (D - 90 | 0), ((-W | 0) + 2 | 0), 480);
+    n = HBMachines.Box(b, n, 0, 21, ((-D | 0) + 80 | 0), ((-W | 0) - 30 | 0), 484, (D - 110 | 0), ((-W | 0) - 5 | 0), 510);
+    if ((look === 0)) {
+      n = HBMachines.Box(b, n, 0, 34, (D - 4 | 0), (-70), (mid + 245 | 0), (D + 5 | 0), 70, (mid + 300 | 0));
+      n = HBMachines.Box(b, n, 0, 38, (D - 4 | 0), (-45), (mid + 247 | 0), (D + 7 | 0), 45, (mid + 268 | 0));
+      n = HBMachines.Rod(b, n, 21, ((-D | 0) + 120 | 0), (Math.imul(W, 50) / 100 | 0), (h + 220 | 0), ((-D | 0) + 120 | 0), (Math.imul(W, 50) / 100 | 0), (h + 520 | 0), 64);
+      n = HBMachines.Rod(b, n, 45, (D - 90 | 0), (W - 5 | 0), (mid + 180 | 0), (D - 90 | 0), (W + 60 | 0), (mid + 180 | 0), 28);
+      n = HBMachines.Rod(b, n, 45, (D - 90 | 0), (W + 60 | 0), (mid + 180 | 0), (D - 90 | 0), (W + 60 | 0), 0, 28);
+      n = HBMachines.Box(b, n, 4, 37, (D - 118 | 0), (W + 35 | 0), (mid - 60 | 0), (D - 62 | 0), (W + 85 | 0), (mid - 10 | 0));
+      return HBMachines.Box(b, n, 0, 45, (D - 4 | 0), (W - 150 | 0), 180, (D + 3 | 0), (W - 50 | 0), 280);
+    }
+    n = HBMachines.Rod(b, n, 50, 0, (W - 5 | 0), (mid + 120 | 0), 0, (W + 70 | 0), (mid + 120 | 0), 22);
+    n = HBMachines.Rod(b, n, 50, 0, (W + 70 | 0), (mid + 120 | 0), 0, (W + 70 | 0), 0, 22);
+    n = HBMachines.Rod(b, n, 44, 70, (W - 5 | 0), (mid + 180 | 0), 70, (W + 80 | 0), (mid + 180 | 0), 44);
+    n = HBMachines.Rod(b, n, 44, 70, (W + 80 | 0), (mid + 180 | 0), 70, (W + 80 | 0), 0, 44);
+    n = HBMachines.Rod(b, n, 21, (-90), (W - 5 | 0), (mid + 20 | 0), (-90), (W + 55 | 0), (mid + 10 | 0), 30);
+    n = HBMachines.Rod(b, n, 21, (-90), (W + 55 | 0), (mid + 10 | 0), (-90), (W + 55 | 0), 0, 30);
+    n = HBMachines.Rod(b, n, 21, (D - 2 | 0), 0, (mid - 170 | 0), (D + 6 | 0), 0, (mid - 170 | 0), 190);
+    n = HBMachines.Rod(b, n, 38, D, (-60), (mid - 170 | 0), (D + 12 | 0), 60, (mid - 170 | 0), 12);
+    n = HBMachines.Rod(b, n, 38, (D + 6 | 0), (-30), (mid - 222 | 0), (D + 6 | 0), 30, (mid - 118 | 0), 12);
+    return HBMachines.Rod(b, n, 38, (D + 6 | 0), 30, (mid - 222 | 0), (D + 6 | 0), (-30), (mid - 118 | 0), 12);
+  },
+  Boiler(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    n = HBMachines.Box(b, n, 0, 44, ((-D | 0) + 20 | 0), ((-W | 0) + 20 | 0), 0, (D - 40 | 0), (W - 20 | 0), 70);
+    n = HBMachines.Box(b, n, 0, 6, (-D | 0), (-W | 0), 60, (D - 20 | 0), W, h);
+    n = HBMachines.Box(b, n, 0, 23, (D - 24 | 0), ((-W | 0) + 40 | 0), 110, (D - 8 | 0), (W - 40 | 0), (Math.imul(h, 42) / 100 | 0));
+    n = HBMachines.Box(b, n, 0, 34, (D - 12 | 0), (-60), (Math.imul(h, 22) / 100 | 0), (D - 2 | 0), 60, (Math.imul(h, 32) / 100 | 0));
+    n = HBMachines.Rod(b, n, 24, (D - 25 | 0), 0, (Math.imul(h, 76) / 100 | 0), (D + 5 | 0), 0, (Math.imul(h, 76) / 100 | 0), 150);
+    n = HBMachines.Rod(b, n, 21, D, 0, (Math.imul(h, 76) / 100 | 0), (D + 9 | 0), 0, (Math.imul(h, 76) / 100 | 0), 128);
+    n = HBMachines.Rod(b, n, 37, (D + 11 | 0), 0, (Math.imul(h, 76) / 100 | 0), (D + 11 | 0), 35, ((Math.imul(h, 76) / 100 | 0) + 35 | 0), 10);
+    n = HBMachines.Rod(b, n, 22, ((-D | 0) + 170 | 0), 0, (h - 5 | 0), ((-D | 0) + 170 | 0), 0, (h + 420 | 0), 140);
+    n = HBMachines.Rod(b, n, 50, 40, (Math.imul(W, 60) / 100 | 0), (h - 5 | 0), 40, (Math.imul(W, 60) / 100 | 0), (h + 420 | 0), 40);
+    n = HBMachines.Rod(b, n, 50, 40, ((-W | 0) + 10 | 0), 220, 40, ((-W | 0) - 90 | 0), 220, 40);
+    n = HBMachines.Rod(b, n, 50, 40, ((-W | 0) - 90 | 0), 200, 40, ((-W | 0) - 90 | 0), (h + 420 | 0), 40);
+    n = HBMachines.Box(b, n, 2, 51, (-20), ((-W | 0) - 150 | 0), (Math.imul(h, 55) / 100 | 0), 100, ((-W | 0) - 30 | 0), ((Math.imul(h, 55) / 100 | 0) + 130 | 0));
+    n = HBMachines.Rod(b, n, 50, 40, (Math.imul(W, 60) / 100 | 0), (h + 330 | 0), 40, (W + 110 | 0), (h + 330 | 0), 30);
+    n = HBMachines.Box(b, n, 4, 6, (-60), (W + 20 | 0), (h - 10 | 0), 140, (W + 200 | 0), (h + 300 | 0));
+    return HBMachines.Rod(b, n, 45, (D - 60 | 0), (W - 5 | 0), 170, (D - 60 | 0), (W + 60 | 0), 170, 28);
+  },
+  Grille(b, n, x, y, z, r, flat) {
+    for (let i = 0; (i < 4); i++) {
+      let a = (Math.imul(Math.imul(r, 2), ((4 - i | 0))) / 4 | 0), mat = (((i % 2 | 0) === 0) ? 44 : ((i === 1) ? 22 : 53));
+      if (flat) n = HBMachines.Box(b, n, 2, mat, (x - (a / 2 | 0) | 0), (y - (a / 2 | 0) | 0), (z - 4 | 0), (x + (a / 2 | 0) | 0), (y + (a / 2 | 0) | 0), ((z + 3 | 0) + Math.imul(i, 3) | 0));
+      else n = HBMachines.Rod(b, n, mat, (x - 8 | 0), y, z, ((x + 3 | 0) + Math.imul(i, 3) | 0), y, z, a);
+    }
+    for (let i = 0; (i < 4); i++) {
+      let p = HBGrid.Round((HBStore.Cos(Math.imul(i, 45)) * ((r - 4 | 0)))), q = HBGrid.Round((HBStore.Sin(Math.imul(i, 45)) * ((r - 4 | 0))));
+      if (flat) n = HBMachines.Rod(b, n, 21, (x - p | 0), (y - q | 0), (z + 14 | 0), (x + p | 0), (y + q | 0), (z + 14 | 0), 9);
+      else n = HBMachines.Rod(b, n, 21, (x + 14 | 0), (y - p | 0), (z - q | 0), (x + 14 | 0), (y + p | 0), (z + q | 0), 9);
+    }
+    return n;
+  },
+  Outdoor(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, fans = ((h > 1150) ? 2 : 1), middle = (Math.imul((-w | 0), 10) / 100 | 0);
+    n = HBMachines.Twin(b, n, 0, 44, ((-D | 0) + 10 | 0), ((Math.imul(W, 60) / 100 | 0) - 40 | 0), 0, (D - 10 | 0), ((Math.imul(W, 60) / 100 | 0) + 40 | 0), 70);
+    n = HBMachines.Box(b, n, 0, 48, (-D | 0), (-W | 0), 65, (D - 15 | 0), W, h);
+    n = HBMachines.Box(b, n, 0, 21, (-D | 0), ((-W | 0) - 3 | 0), (h - 30 | 0), (D - 10 | 0), (W + 3 | 0), h);
+    let r = (Math.imul((h / fans | 0), 42) / 100 | 0);
+    if ((r > (Math.imul(w, 36) / 100 | 0))) r = (Math.imul(w, 36) / 100 | 0);
+    for (let i = 0; (i < fans); i++) n = HBMachines.Grille(b, n, (D - 14 | 0), middle, (65 + (Math.imul(((h - 95 | 0)), ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(fans, 2)) | 0) | 0), r, false);
+    n = HBMachines.Box(b, n, 0, 44, (D - 17 | 0), ((W - (Math.imul(w, 17) / 100 | 0) | 0) - 4 | 0), 90, (D - 12 | 0), (W - (Math.imul(w, 17) / 100 | 0) | 0), (h - 40 | 0));
+    n = HBMachines.Box(b, n, 0, 53, (D - 17 | 0), (W - 110 | 0), (h - 110 | 0), (D - 11 | 0), (W - 30 | 0), (h - 75 | 0));
+    for (let i = 0; (i < 6); i++) n = HBMachines.Box(b, n, 0, 44, ((-D | 0) - 2 | 0), ((-W | 0) + 60 | 0), (120 + (Math.imul(((h - 220 | 0)), i) / 6 | 0) | 0), ((-D | 0) + 4 | 0), (W - 60 | 0), (140 + (Math.imul(((h - 220 | 0)), i) / 6 | 0) | 0));
+    n = HBMachines.Rod(b, n, 50, 0, (W - 5 | 0), 190, 0, (W + 50 | 0), 190, 24);
+    n = HBMachines.Rod(b, n, 44, 60, (W - 5 | 0), 250, 60, (W + 50 | 0), 250, 44);
+    n = HBMachines.Rod(b, n, 44, 60, (W + 50 | 0), 260, 60, (W + 50 | 0), 0, 44);
+    return HBMachines.Rod(b, n, 50, 0, (W + 50 | 0), 195, 0, (W + 50 | 0), 0, 24);
+  },
+  Condenser(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, r = (Math.imul((((w < d) ? W : D)), 80) / 100 | 0);
+    n = HBMachines.Box(b, n, 0, 31, (-D | 0), (-W | 0), 0, D, W, 45);
+    n = HBMachines.Box(b, n, 0, 44, ((-D | 0) + 50 | 0), ((-W | 0) + 50 | 0), 45, (D - 50 | 0), (W - 50 | 0), (h - 40 | 0));
+    for (let i = 0; (i < 9); i++) n = HBMachines.Box(b, n, 0, 53, ((-D | 0) + 35 | 0), ((-W | 0) + 35 | 0), (80 + (Math.imul(((h - 150 | 0)), i) / 9 | 0) | 0), (D - 35 | 0), (W - 35 | 0), ((80 + (Math.imul(((h - 150 | 0)), i) / 9 | 0) | 0) + (Math.imul(((h - 150 | 0)), 6) / 90 | 0) | 0));
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) n = HBMachines.Twin(b, n, 0, 48, (Math.imul(k, ((D - 50 | 0))) - 25 | 0), (W - 75 | 0), 45, (Math.imul(k, ((D - 50 | 0))) + 25 | 0), (W - 25 | 0), (h - 30 | 0));
+    n = HBMachines.Box(b, n, 0, 48, ((-D | 0) + 25 | 0), ((-W | 0) + 25 | 0), (h - 60 | 0), (D - 25 | 0), (W - 25 | 0), (h - 10 | 0));
+    n = HBMachines.Grille(b, n, 0, 0, (h - 10 | 0), r, true);
+    n = HBMachines.Box(b, n, 2, 48, (-70), (-70), (h - 10 | 0), 70, 70, (h + 20 | 0));
+    n = HBMachines.Box(b, n, 0, 48, (D - 40 | 0), ((-W | 0) + 80 | 0), 90, (D - 28 | 0), ((-W | 0) + 330 | 0), 360);
+    n = HBMachines.Rod(b, n, 50, (D - 40 | 0), ((-W | 0) + 130 | 0), 130, (D + 40 | 0), ((-W | 0) + 130 | 0), 130, 24);
+    return HBMachines.Rod(b, n, 44, (D - 40 | 0), ((-W | 0) + 200 | 0), 130, (D + 40 | 0), ((-W | 0) + 200 | 0), 130, 44);
+  },
+  IndoorHead(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    n = HBMachines.Box(b, n, 3, 21, (-D | 0), (-W | 0), (Math.imul(h, 12) / 100 | 0), D, W, h);
+    n = HBMachines.Box(b, n, 0, 21, (-D | 0), ((-W | 0) + 10 | 0), (Math.imul(h, 5) / 100 | 0), (D - 45 | 0), (W - 10 | 0), (Math.imul(h, 50) / 100 | 0));
+    n = HBMachines.Box(b, n, 0, 44, (D - 90 | 0), ((-W | 0) + 40 | 0), (Math.imul(h, 6) / 100 | 0), (D - 12 | 0), (W - 40 | 0), (Math.imul(h, 20) / 100 | 0));
+    n = HBMachines.Box(b, n, 0, 48, (D - 45 | 0), ((-W | 0) + 40 | 0), (Math.imul(h, 2) / 100 | 0), (D + 8 | 0), (W - 40 | 0), (Math.imul(h, 7) / 100 | 0));
+    n = HBMachines.Box(b, n, 0, 53, (D - 8 | 0), ((-W | 0) + 25 | 0), (Math.imul(h, 30) / 100 | 0), (D + 2 | 0), (W - 25 | 0), (Math.imul(h, 32) / 100 | 0));
+    n = HBMachines.Box(b, n, 0, 47, (D - 6 | 0), (W - 150 | 0), (Math.imul(h, 42) / 100 | 0), (D + 4 | 0), (W - 135 | 0), (Math.imul(h, 47) / 100 | 0));
+    n = HBMachines.Box(b, n, 0, 30, (D - 6 | 0), (W - 125 | 0), (Math.imul(h, 40) / 100 | 0), (D + 4 | 0), (W - 60 | 0), (Math.imul(h, 50) / 100 | 0));
+    for (let i = 0; (i < 5); i++) n = HBMachines.Box(b, n, 0, 53, ((-D | 0) + 40 | 0), (((-W | 0) + 50 | 0) + (Math.imul(((w - 100 | 0)), i) / 5 | 0) | 0), (h - 8 | 0), (D - 50 | 0), ((((-W | 0) + 50 | 0) + (Math.imul(((w - 100 | 0)), ((i + 1 | 0))) / 5 | 0) | 0) - 15 | 0), (h + 3 | 0));
+    return n;
+  },
+  Radiator(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 1)) {
+      n = HBMachines.Box(b, n, 0, 21, (D - 30 | 0), (-W | 0), 40, D, W, h);
+      n = HBMachines.Box(b, n, 0, 21, (-D | 0), ((-W | 0) + 10 | 0), 60, ((-D | 0) + 25 | 0), (W - 10 | 0), (h - 15 | 0));
+      let ribs = (w / 90 | 0);
+      if ((ribs > 24)) ribs = 24;
+      for (let i = 0; (i < ribs); i++) n = HBMachines.Box(b, n, 0, 48, (D - 5 | 0), ((((-W | 0) + 25 | 0) + (Math.imul(((w - 50 | 0)), i) / ribs | 0) | 0) + 6 | 0), 80, (D + 5 | 0), ((((-W | 0) + 25 | 0) + (Math.imul(((w - 50 | 0)), ((i + 1 | 0))) / ribs | 0) | 0) - 6 | 0), (h - 40 | 0));
+      for (let i = 0; (i < 8); i++) n = HBMachines.Box(b, n, 0, 44, ((-D | 0) + 25 | 0), (((-W | 0) + 20 | 0) + (Math.imul(((w - 40 | 0)), i) / 8 | 0) | 0), (h - 12 | 0), (D - 30 | 0), ((((-W | 0) + 20 | 0) + (Math.imul(((w - 40 | 0)), ((i + 1 | 0))) / 8 | 0) | 0) - 14 | 0), (h - 4 | 0));
+      n = HBMachines.Rod(b, n, 24, 0, ((-W | 0) + 5 | 0), 90, 0, ((-W | 0) - 45 | 0), 90, 26);
+      n = HBMachines.Rod(b, n, 24, 0, ((-W | 0) - 45 | 0), 90, 0, ((-W | 0) - 45 | 0), (-90), 22);
+      return HBMachines.Rod(b, n, 21, 0, ((-W | 0) - 45 | 0), 90, (D + 60 | 0), ((-W | 0) - 45 | 0), 90, 48);
+    }
+    if ((look === 2)) {
+      n = HBMachines.Box(b, n, 0, 21, (-D | 0), (-W | 0), 20, ((-D | 0) + 12 | 0), W, h);
+      n = HBMachines.Box(b, n, 0, 21, (-D | 0), (-W | 0), (h - 14 | 0), (D - 12 | 0), W, h);
+      n = HBMachines.Box(b, n, 0, 21, (D - 14 | 0), (-W | 0), 50, D, W, (Math.imul(h, 80) / 100 | 0));
+      n = HBMachines.Twin(b, n, 0, 48, (-D | 0), (W - 55 | 0), 10, (D + 3 | 0), W, (h + 2 | 0));
+      n = HBMachines.Rod(b, n, 50, 0, ((-W | 0) + 50 | 0), (Math.imul(h, 40) / 100 | 0), 0, (W - 50 | 0), (Math.imul(h, 40) / 100 | 0), 26);
+      let fins = (w / 45 | 0);
+      if ((fins > 45)) fins = 45;
+      for (let i = 0; (i < fins); i++) n = HBMachines.Box(b, n, 0, 22, ((-D | 0) + 14 | 0), (((-W | 0) + 65 | 0) + (Math.imul(((w - 130 | 0)), i) / fins | 0) | 0), (Math.imul(h, 22) / 100 | 0), (D - 16 | 0), ((((-W | 0) + 65 | 0) + (Math.imul(((w - 130 | 0)), i) / fins | 0) | 0) + 5 | 0), (Math.imul(h, 62) / 100 | 0));
+      return n;
+    }
+    if ((look === 3)) {
+      n = HBMachines.Rod(b, n, 24, 0, ((-W | 0) + 15 | 0), 0, 0, ((-W | 0) + 15 | 0), h, 32);
+      n = HBMachines.Rod(b, n, 24, 0, (W - 15 | 0), 0, 0, (W - 15 | 0), h, 32);
+      for (let i = 0; (i < 12); i++) {
+        let z = (Math.imul(h, (((4 + Math.imul(i, 7) | 0) + Math.imul((i / 4 | 0), 5) | 0))) / 100 | 0);
+        if ((z < (h - 10 | 0))) n = HBMachines.Rod(b, n, 24, 0, ((-W | 0) + 15 | 0), z, 0, (W - 15 | 0), z, 22);
+      }
+      n = HBMachines.Box(b, n, 3, 27, ((-D | 0) + 5 | 0), ((-W | 0) + 45 | 0), (Math.imul(h, 52) / 100 | 0), (D + 12 | 0), (W - 60 | 0), (Math.imul(h, 86) / 100 | 0));
+      n = HBMachines.Box(b, n, 0, 28, ((-D | 0) + 3 | 0), ((-W | 0) + 44 | 0), (Math.imul(h, 57) / 100 | 0), (D + 14 | 0), (W - 59 | 0), (Math.imul(h, 61) / 100 | 0));
+      return HBMachines.Twin(b, n, 0, 24, ((-D | 0) - 10 | 0), (W - 26 | 0), (Math.imul(h, 50) / 100 | 0), 0, (W - 6 | 0), (Math.imul(h, 52) / 100 | 0));
+    }
+    let cols = HBGrid.Round((w / 75));
+    if ((cols < 3)) cols = 3;
+    if ((cols > 24)) cols = 24;
+    for (let i = 0; (i < cols); i++) {
+      let y = ((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(cols, 2)) | 0) | 0), half = (Math.imul((w / cols | 0), 42) / 100 | 0);
+      n = HBMachines.Box(b, n, 3, 48, (-D | 0), (y - half | 0), (((i === 0) || (i === (cols - 1 | 0))) ? 0 : 60), ((-D | 0) + (Math.imul(d, 42) / 100 | 0) | 0), (y + half | 0), (h - 15 | 0));
+      n = HBMachines.Box(b, n, 3, 48, (D - (Math.imul(d, 42) / 100 | 0) | 0), (y - half | 0), (((i === 0) || (i === (cols - 1 | 0))) ? 0 : 60), D, (y + half | 0), (h - 15 | 0));
+    }
+    n = HBMachines.Rod(b, n, 48, 0, ((-W | 0) + 10 | 0), (h - 50 | 0), 0, (W - 10 | 0), (h - 50 | 0), 60);
+    n = HBMachines.Rod(b, n, 48, 0, ((-W | 0) + 10 | 0), 120, 0, (W - 10 | 0), 120, 60);
+    n = HBMachines.Rod(b, n, 41, 0, ((-W | 0) + 5 | 0), 120, 0, ((-W | 0) - 60 | 0), 120, 34);
+    n = HBMachines.Rod(b, n, 41, 0, ((-W | 0) - 60 | 0), 120, 0, ((-W | 0) - 60 | 0), (-90), 26);
+    return HBMachines.Box(b, n, 4, 23, (-32), ((-W | 0) - 92 | 0), 145, 32, ((-W | 0) - 28 | 0), 205);
+  },
+  Flames(b, n, x, y, z, tall) {
+    n = HBMachines.Box(b, n, 5, 37, (x - 50 | 0), (y - 130 | 0), z, (x + 50 | 0), (y - 20 | 0), (z + (Math.imul(tall, 80) / 100 | 0) | 0));
+    n = HBMachines.Box(b, n, 5, 45, (x - 45 | 0), (y - 60 | 0), z, (x + 55 | 0), (y + 60 | 0), (z + tall | 0));
+    n = HBMachines.Box(b, n, 5, 37, (x - 50 | 0), (y + 30 | 0), z, (x + 50 | 0), (y + 130 | 0), (z + (Math.imul(tall, 70) / 100 | 0) | 0));
+    return HBMachines.Box(b, n, 5, 34, (x + 10 | 0), (y - 30 | 0), z, (x + 62 | 0), (y + 30 | 0), (z + (Math.imul(tall, 60) / 100 | 0) | 0));
+  },
+  Fireplace(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 1)) {
+      n = HBMachines.Box(b, n, 0, 31, (-D | 0), (-W | 0), 0, (D - 60 | 0), W, h);
+      n = HBMachines.Box(b, n, 0, 21, (D - 70 | 0), (-W | 0), 0, (D - 20 | 0), W, (Math.imul(h, 34) / 100 | 0));
+      n = HBMachines.Box(b, n, 0, 21, (D - 70 | 0), (-W | 0), (Math.imul(h, 68) / 100 | 0), (D - 20 | 0), W, h);
+      n = HBMachines.Twin(b, n, 0, 21, (D - 70 | 0), (W - 130 | 0), (Math.imul(h, 33) / 100 | 0), (D - 20 | 0), W, (Math.imul(h, 69) / 100 | 0));
+      n = HBMachines.Box(b, n, 0, 23, (D - 62 | 0), ((-W | 0) + 128 | 0), (Math.imul(h, 34) / 100 | 0), (D - 56 | 0), (W - 128 | 0), (Math.imul(h, 68) / 100 | 0));
+      n = HBMachines.Box(b, n, 0, 44, (D - 60 | 0), ((-W | 0) + 130 | 0), (Math.imul(h, 34) / 100 | 0), (D - 10 | 0), (W - 130 | 0), (Math.imul(h, 38) / 100 | 0));
+      let tongues = (((w - 300 | 0)) / 90 | 0);
+      for (let i = 0; (i < tongues); i++) {
+        let y = (((-W | 0) + 160 | 0) + (Math.imul(((w - 320 | 0)), ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(tongues, 2)) | 0) | 0);
+        n = HBMachines.Box(b, n, 5, (((i % 2 | 0) === 0) ? 45 : 37), (D - 56 | 0), (y - 40 | 0), (Math.imul(h, 38) / 100 | 0), (D - 24 | 0), (y + 40 | 0), (Math.imul(h, ((50 + (Math.imul(i, 37) % 11 | 0) | 0))) / 100 | 0));
+      }
+      return n;
+    }
+    if ((look === 2)) {
+      n = HBMachines.Box(b, n, 0, 31, (-D | 0), (-W | 0), 0, D, W, 40);
+      n = HBFurniture.Legs(b, n, 23, (Math.imul((-D | 0), 55) / 100 | 0), (Math.imul((-W | 0), 62) / 100 | 0), (Math.imul(D, 55) / 100 | 0), (Math.imul(W, 62) / 100 | 0), 190, 50);
+      n = HBMachines.Box(b, n, 0, 23, (Math.imul((-D | 0), 65) / 100 | 0), (Math.imul((-W | 0), 72) / 100 | 0), 180, (Math.imul(D, 70) / 100 | 0), (Math.imul(W, 72) / 100 | 0), (h - 40 | 0));
+      n = HBMachines.Box(b, n, 0, 23, (Math.imul((-D | 0), 72) / 100 | 0), (Math.imul((-W | 0), 80) / 100 | 0), (h - 45 | 0), (Math.imul(D, 78) / 100 | 0), (Math.imul(W, 80) / 100 | 0), h);
+      let face = (Math.imul(D, 70) / 100 | 0);
+      n = HBMachines.Box(b, n, 0, 44, (face - 5 | 0), (Math.imul((-W | 0), 58) / 100 | 0), 250, (face + 15 | 0), (Math.imul(W, 58) / 100 | 0), (h - 110 | 0));
+      n = HBMachines.Box(b, n, 0, 34, (face + 5 | 0), (Math.imul((-W | 0), 46) / 100 | 0), 300, (face + 19 | 0), (Math.imul(W, 46) / 100 | 0), (h - 160 | 0));
+      for (let i = 0; (i < 3); i++) n = HBMachines.Box(b, n, 5, ((i === 1) ? 45 : 37), (face + 8 | 0), ((-110) + Math.imul(i, 75) | 0), 300, (face + 24 | 0), ((-40) + Math.imul(i, 75) | 0), (300 + (Math.imul(((h - 460 | 0)), (((i === 1) ? 90 : 65))) / 100 | 0) | 0));
+      n = HBMachines.Rod(b, n, 41, (face + 30 | 0), (Math.imul(W, 50) / 100 | 0), (Math.imul(h, 48) / 100 | 0), (face + 30 | 0), (Math.imul(W, 50) / 100 | 0), (Math.imul(h, 62) / 100 | 0), 24);
+      n = HBMachines.Rod(b, n, 23, (Math.imul((-D | 0), 25) / 100 | 0), 0, (h - 10 | 0), (Math.imul((-D | 0), 25) / 100 | 0), 0, ((2430 > (h + 200 | 0)) ? 2430 : (h + 200 | 0)), 150);
+      n = HBMachines.Box(b, n, 2, 44, ((Math.imul((-D | 0), 25) / 100 | 0) - 85 | 0), (-85), (h - 5 | 0), ((Math.imul((-D | 0), 25) / 100 | 0) + 85 | 0), 85, (h + 30 | 0));
+      for (let i = 0; (i < 3); i++) n = HBMachines.Rod(b, n, 19, (Math.imul((-D | 0), 30) / 100 | 0), (((-W | 0) + 65 | 0) + (((i === 2) ? 45 : Math.imul(i, 90))) | 0), (85 + (((i === 2) ? 75 : 0)) | 0), (Math.imul(D, 60) / 100 | 0), (((-W | 0) + 65 | 0) + (((i === 2) ? 45 : Math.imul(i, 90))) | 0), (85 + (((i === 2) ? 75 : 0)) | 0), 85);
+      return n;
+    }
+    let wide = (Math.imul(W, 52) / 100 | 0), high = (Math.imul(h, 58) / 100 | 0);
+    n = HBMachines.Box(b, n, 0, 31, (-D | 0), (-W | 0), 0, D, W, 50);
+    n = HBMachines.Box(b, n, 0, 23, (-D | 0), ((-wide | 0) - 5 | 0), 45, ((-D | 0) + 40 | 0), (wide + 5 | 0), (high + 5 | 0));
+    n = HBMachines.Twin(b, n, 0, 49, (-D | 0), wide, 45, (D - 120 | 0), (W - 40 | 0), (h - 70 | 0));
+    n = HBMachines.Box(b, n, 0, 49, (-D | 0), (-wide | 0), high, (D - 120 | 0), wide, (h - 70 | 0));
+    let rows = 9;
+    for (let i = 1; (i < rows); i++) {
+      let z = (45 + (Math.imul(((h - 115 | 0)), i) / rows | 0) | 0);
+      if ((z < high)) n = HBMachines.Twin(b, n, 0, 48, (D - 124 | 0), (wide + 2 | 0), (z - 4 | 0), (D - 117 | 0), (W - 42 | 0), (z + 4 | 0));
+      else n = HBMachines.Box(b, n, 0, 48, (D - 124 | 0), ((-W | 0) + 42 | 0), (z - 4 | 0), (D - 117 | 0), (W - 42 | 0), (z + 4 | 0));
+      let y = (((i % 2 | 0) === 0) ? (wide + ((((W - 40 | 0) - wide | 0)) / 3 | 0) | 0) : (wide + (Math.imul((((W - 40 | 0) - wide | 0)), 2) / 3 | 0) | 0));
+      n = HBMachines.Twin(b, n, 0, 48, (D - 124 | 0), (y - 4 | 0), (z - (((h - 115 | 0)) / rows | 0) | 0), (D - 117 | 0), (y + 4 | 0), z);
+    }
+    n = HBMachines.Box(b, n, 0, 20, (-D | 0), (-W | 0), (h - 75 | 0), (D - 30 | 0), W, h);
+    for (let i = 0; (i < 3); i++) n = HBMachines.Rod(b, n, 20, (-20), ((i === 2) ? (-180) : (-200)), ((i === 2) ? 200 : 110), ((i === 1) ? 60 : (-10)), ((i === 2) ? 180 : 200), ((i === 2) ? 190 : 110), 85);
+    n = HBMachines.Flames(b, n, 0, 0, 170, (Math.imul(high, 55) / 100 | 0));
+    n = HBMachines.Box(b, n, 5, 25, (-100), ((-W | 0) + 130 | 0), h, 0, ((-W | 0) + 230 | 0), (h + 190 | 0));
+    return HBMachines.Box(b, n, 2, 41, (-90), (W - 260 | 0), h, 0, (W - 170 | 0), (h + 60 | 0));
+  },
+  CeilingFan(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, z = (Math.imul(h, 42) / 100 | 0), blades = ((look === 0) ? 5 : 3), body = ((look === 0) ? 41 : 21);
+    n = HBMachines.Box(b, n, 2, body, (-75), (-75), (h - 50 | 0), 75, 75, h);
+    n = HBMachines.Rod(b, n, body, 0, 0, (z + 20 | 0), 0, 0, (h - 30 | 0), 32);
+    n = HBMachines.Box(b, n, 2, body, (-130), (-130), (z - 35 | 0), 130, 130, (z + 55 | 0));
+    n = HBMachines.Box(b, n, 4, body, (-130), (-130), (z + 5 | 0), 130, 130, (z + 105 | 0));
+    for (let i = 0; (i < blades); i++) {
+      let a = ((look === 0) ? Math.imul(i, 72) : Math.imul(i, 120));
+      let c = HBStore.Cos(a), s = HBStore.Sin(a);
+      n = HBProps.Slab(b, n, ((look === 0) ? 41 : 21), (c * 90), (s * 90), (z + 2 | 0), (((c * D) * 40) / 100), (((s * W) * 40) / 100), (z + 18 | 0), 50);
+      n = HBProps.Slab(b, n, ((look === 0) ? 20 : 19), (((c * D) * 34) / 100), (((s * W) * 34) / 100), (z + 8 | 0), (c * ((D - 12 | 0))), (s * ((W - 12 | 0))), (z + 20 | 0), ((look === 0) ? 140 : 110));
+    }
+    if ((look !== 0)) return HBMachines.Box(b, n, 2, 34, (-95), (-95), (z - 60 | 0), 95, 95, (z - 30 | 0));
+    n = HBMachines.Box(b, n, 2, 41, (-80), (-80), (z - 60 | 0), 80, 80, (z - 30 | 0));
+    for (let i = 0; (i < 3); i++) {
+      let x = HBGrid.Round((HBStore.Cos((Math.imul(i, 120) + 30 | 0)) * 95)), y = HBGrid.Round((HBStore.Sin((Math.imul(i, 120) + 30 | 0)) * 95));
+      n = HBMachines.Box(b, n, 4, 34, (x - 58 | 0), (y - 58 | 0), 0, (x + 58 | 0), (y + 58 | 0), 116);
+    }
+    return n;
+  },
+  Keys(b, n, x0, W, z) {
+    n = HBMachines.Box(b, n, 0, 21, (x0 - 145 | 0), (-W | 0), z, x0, W, (z + 20 | 0));
+    for (let i = 0; (i < 52); i++) {
+      let k = (i % 7 | 0);
+      if (((k === 2) || (k === 6))) continue;
+      n = HBMachines.Box(b, n, 0, 23, (x0 - 145 | 0), (((-W | 0) + (Math.imul(Math.imul(W, 2), ((i + 1 | 0))) / 52 | 0) | 0) - 7 | 0), (z + 18 | 0), (x0 - 52 | 0), (((-W | 0) + (Math.imul(Math.imul(W, 2), ((i + 1 | 0))) / 52 | 0) | 0) + 7 | 0), (z + 32 | 0));
+    }
+    return n;
+  },
+  Upright(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 2)) {
+      n = HBMachines.Box(b, n, 0, 23, (-D | 0), (-W | 0), (h - 90 | 0), (D - 150 | 0), W, h);
+      n = HBMachines.Box(b, n, 0, 23, (-D | 0), (-W | 0), (h - 110 | 0), D, W, (h - 45 | 0));
+      n = HBMachines.Twin(b, n, 0, 23, (D - 155 | 0), (W - 40 | 0), (h - 50 | 0), D, W, (h - 15 | 0));
+      n = HBMachines.Keys(b, n, (D - 5 | 0), (W - 42 | 0), (h - 45 | 0));
+      n = HBMachines.Twin(b, n, 0, 19, ((-D | 0) + 20 | 0), (W - 80 | 0), 0, (D - 60 | 0), (W - 40 | 0), (h - 108 | 0));
+      n = HBMachines.Box(b, n, 0, 19, ((-D | 0) + 20 | 0), ((-W | 0) + 80 | 0), 200, ((-D | 0) + 45 | 0), (W - 80 | 0), 420);
+      n = HBMachines.Box(b, n, 0, 30, ((-D | 0) + 100 | 0), (-80), (h - 1 | 0), ((-D | 0) + 170 | 0), 80, (h + 5 | 0));
+      n = HBMachines.Box(b, n, 0, 23, ((-D | 0) + 5 | 0), (-250), h, ((-D | 0) + 25 | 0), 250, (h + 210 | 0));
+      return HBMachines.Box(b, n, 0, 21, ((-D | 0) + 22 | 0), (-200), (h + 15 | 0), ((-D | 0) + 32 | 0), 200, (h + 230 | 0));
+    }
+    let key = (Math.imul(h, 57) / 100 | 0);
+    n = HBMachines.Box(b, n, 0, 23, (-D | 0), (-W | 0), 60, (D - 330 | 0), W, (h - 30 | 0));
+    n = HBMachines.Box(b, n, 0, 23, (-D | 0), (-W | 0), (h - 40 | 0), (D - 300 | 0), W, h);
+    n = HBMachines.Box(b, n, 0, 23, (D - 335 | 0), (-W | 0), (key - 75 | 0), D, W, key);
+    n = HBMachines.Twin(b, n, 0, 23, (D - 335 | 0), (W - 75 | 0), key, (D - 10 | 0), W, (key + 75 | 0));
+    n = HBMachines.Keys(b, n, (D - 30 | 0), (W - 78 | 0), key);
+    n = HBMachines.Box(b, n, 0, 44, (D - 335 | 0), ((-W | 0) + 78 | 0), (key + 60 | 0), (D - 250 | 0), (W - 78 | 0), (key + 80 | 0));
+    n = HBMachines.Twin(b, n, 3, 23, (D - 90 | 0), (W - 90 | 0), 0, (D - 20 | 0), (W - 20 | 0), (key - 70 | 0));
+    n = HBMachines.Twin(b, n, 0, 23, (-D | 0), (W - 80 | 0), 0, D, W, 70);
+    n = HBMachines.Box(b, n, 0, 44, (D - 333 | 0), ((-W | 0) + 60 | 0), (key + 130 | 0), (D - 324 | 0), (W - 60 | 0), (h - 70 | 0));
+    n = HBMachines.Box(b, n, 0, 21, (D - 325 | 0), (-210), (key + 130 | 0), (D - 300 | 0), (-5), (key + 400 | 0));
+    n = HBMachines.Box(b, n, 0, 21, (D - 325 | 0), 5, (key + 130 | 0), (D - 300 | 0), 210, (key + 400 | 0));
+    for (let i = 0; (i < 3); i++) n = HBMachines.Box(b, n, 0, 41, (D - 330 | 0), ((-95) + Math.imul(i, 75) | 0), 60, (D - 230 | 0), ((-65) + Math.imul(i, 75) | 0), 75);
+    return n;
+  },
+  Grand(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, z0 = (Math.imul(h, 60) / 100 | 0), z1 = (Math.imul(h, 90) / 100 | 0), key = (z0 + 90 | 0);
+    n = HBMachines.Box(b, n, 0, 23, (D - 330 | 0), (-W | 0), z0, D, W, key);
+    n = HBMachines.Twin(b, n, 0, 23, (D - 330 | 0), (W - 90 | 0), key, D, W, z1);
+    n = HBMachines.Keys(b, n, (D - 40 | 0), (W - 92 | 0), key);
+    n = HBMachines.Box(b, n, 0, 23, (D - 330 | 0), ((-W | 0) + 90 | 0), (key + 70 | 0), (D - 220 | 0), (W - 90 | 0), z1);
+    let deep = (d - 330 | 0);
+    for (let i = 0; (i < 9); i++) {
+      let u = (((i + 0.5)) / 9);
+      let y1 = ((u < 0.35) ? HBGrid.Round((W - (40 * u))) : ((u < 0.85) ? HBGrid.Round(((W - 14 | 0) - ((((u - 0.35)) * W) * 1.7))) : HBGrid.Round((((-W | 0) * 0.02) - ((((u - 0.85)) * W) * 3)))));
+      let x1 = ((D - 330 | 0) - (Math.imul(deep, i) / 9 | 0) | 0), x0 = ((D - 330 | 0) - (Math.imul(deep, ((i + 1 | 0))) / 9 | 0) | 0);
+      n = HBMachines.Box(b, n, 0, 23, x0, ((-W | 0) + (((i === 8) ? 90 : ((i === 7) ? 20 : 0))) | 0), z0, x1, y1, z1);
+      n = HBMachines.Box(b, n, 0, 41, x0, ((-W | 0) + (((i === 8) ? 130 : 45)) | 0), (z1 - 5 | 0), x1, (y1 - 45 | 0), (z1 + 6 | 0));
+    }
+    for (let i = 0; (i < 18); i++) n = HBMachines.Box(b, n, 0, 23, ((-D | 0) + (Math.imul(deep, (((i < 4) ? 6 : ((i < 8) ? 12 : ((i < 13) ? 24 : 40))))) / 100 | 0) | 0), (((-W | 0) + 10 | 0) + (Math.imul((Math.imul(W, 95) / 100 | 0), i) / 18 | 0) | 0), ((z1 + 15 | 0) + Math.imul(i, 30) | 0), (D - 330 | 0), (((-W | 0) + 14 | 0) + (Math.imul((Math.imul(W, 95) / 100 | 0), ((i + 1 | 0))) / 18 | 0) | 0), ((z1 + 55 | 0) + Math.imul(i, 30) | 0));
+    n = HBMachines.Rod(b, n, 20, 0, (Math.imul(W, 55) / 100 | 0), z1, 0, (Math.imul((-W | 0), 10) / 100 | 0), (z1 + 500 | 0), 20);
+    n = HBMachines.Box(b, n, 0, 21, (D - 325 | 0), (-200), z1, (D - 305 | 0), 200, (z1 + 230 | 0));
+    n = HBMachines.Twin(b, n, 5, 23, (D - 330 | 0), (W - 190 | 0), 0, (D - 200 | 0), (W - 60 | 0), (z0 + 5 | 0));
+    n = HBMachines.Box(b, n, 5, 23, ((-D | 0) + 180 | 0), (Math.imul((-W | 0), 65) / 100 | 0), 0, ((-D | 0) + 310 | 0), ((Math.imul((-W | 0), 65) / 100 | 0) + 130 | 0), (z0 + 5 | 0));
+    n = HBMachines.Rod(b, n, 23, (D - 420 | 0), 0, 60, (D - 420 | 0), 0, z0, 70);
+    for (let i = 0; (i < 3); i++) n = HBMachines.Box(b, n, 0, 41, (D - 410 | 0), ((-85) + Math.imul(i, 65) | 0), 40, (D - 300 | 0), ((-60) + Math.imul(i, 65) | 0), 55);
+    return n;
+  },
+  Car(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, mat = ((look === 0) ? 54 : ((look === 1) ? 51 : ((look === 2) ? 6 : 26)));
+    let wheel = (((look === 1) || (look === 2)) ? (Math.imul(h, 42) / 100 | 0) : (Math.imul(h, 43) / 100 | 0)), belt = ((look === 2) ? (Math.imul(h, 58) / 100 | 0) : ((look === 1) ? (Math.imul(h, 60) / 100 | 0) : (Math.imul(h, 62) / 100 | 0))), low = (Math.imul(wheel, 38) / 100 | 0), xw = (Math.imul(d, 30) / 100 | 0);
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+      let x = Math.imul(k, xw);
+      n = HBMachines.Rod(b, n, 23, x, ((-W | 0) + 25 | 0), (wheel / 2 | 0), x, ((-W | 0) + 245 | 0), (wheel / 2 | 0), wheel);
+      n = HBMachines.Rod(b, n, 23, x, (W - 245 | 0), (wheel / 2 | 0), x, (W - 25 | 0), (wheel / 2 | 0), wheel);
+      n = HBMachines.Rod(b, n, 24, x, ((-W | 0) + 15 | 0), (wheel / 2 | 0), x, ((-W | 0) + 60 | 0), (wheel / 2 | 0), (Math.imul(wheel, 62) / 100 | 0));
+      n = HBMachines.Rod(b, n, 24, x, (W - 60 | 0), (wheel / 2 | 0), x, (W - 15 | 0), (wheel / 2 | 0), (Math.imul(wheel, 62) / 100 | 0));
+      n = HBMachines.Rod(b, n, 44, x, ((-W | 0) + 32 | 0), (Math.imul(wheel, 62) / 100 | 0), x, (W - 32 | 0), (Math.imul(wheel, 62) / 100 | 0), (Math.imul(wheel, 118) / 100 | 0));
+    }
+    let hood = ((look === 2) ? (belt - 20 | 0) : (belt - 60 | 0)), bonnet = (Math.imul(d, (((look === 0) ? 25 : ((look === 3) ? 23 : ((look === 1) ? 24 : 25))))) / 100 | 0);
+    n = HBMachines.Box(b, n, 0, 44, ((-D | 0) + 80 | 0), ((-W | 0) + 60 | 0), (low - 40 | 0), (D - 80 | 0), (W - 60 | 0), (low + 40 | 0));
+    n = HBMachines.Box(b, n, 0, mat, ((-xw | 0) + (Math.imul(wheel, 58) / 100 | 0) | 0), ((-W | 0) + 18 | 0), low, (xw - (Math.imul(wheel, 58) / 100 | 0) | 0), (W - 18 | 0), belt);
+    n = HBMachines.Box(b, n, 3, mat, ((-D | 0) + 20 | 0), ((-W | 0) + 25 | 0), (Math.imul(wheel, 92) / 100 | 0), (D - 30 | 0), (W - 25 | 0), hood);
+    n = HBMachines.Box(b, n, 3, mat, (xw + (Math.imul(wheel, 55) / 100 | 0) | 0), ((-W | 0) + 30 | 0), low, D, (W - 30 | 0), (hood - 30 | 0));
+    n = HBMachines.Box(b, n, 3, mat, (-D | 0), ((-W | 0) + 30 | 0), low, ((-xw | 0) - (Math.imul(wheel, 55) / 100 | 0) | 0), (W - 30 | 0), (hood - (((look === 2) ? 0 : 20)) | 0));
+    n = HBMachines.Box(b, n, 0, mat, ((-D | 0) + (((look === 2) ? 30 : (Math.imul(d, 12) / 100 | 0))) | 0), ((-W | 0) + 30 | 0), wheel, (D - bonnet | 0), (W - 30 | 0), belt);
+    let c1 = ((D - bonnet | 0) - 40 | 0), c0 = ((look === 0) ? ((-D | 0) + (Math.imul(d, 17) / 100 | 0) | 0) : ((look === 2) ? (Math.imul((-d | 0), 7) / 100 | 0) : ((-D | 0) + (Math.imul(d, 3) / 100 | 0) | 0))), steps = 9;
+    for (let i = 0; (i < steps); i++) {
+      let z0 = (belt + (Math.imul((((h - 45 | 0) - belt | 0)), i) / steps | 0) | 0), z1 = (belt + (Math.imul((((h - 45 | 0) - belt | 0)), ((i + 1 | 0))) / steps | 0) | 0), front = (Math.imul((Math.imul(((h - belt | 0)), ((((look === 1) || (look === 2)) ? 85 : 130))) / 100 | 0), i) / steps | 0);
+      let back = ((look === 0) ? (Math.imul((Math.imul(((h - belt | 0)), 110) / 100 | 0), i) / steps | 0) : ((look === 2) ? (Math.imul(30, i) / steps | 0) : (Math.imul((Math.imul(((h - belt | 0)), 45) / 100 | 0), i) / steps | 0))), y = ((W - 60 | 0) - (Math.imul((((look === 2) ? 70 : 110)), i) / steps | 0) | 0);
+      n = HBMachines.Box(b, n, 0, 33, (c0 + back | 0), (-y | 0), z0, (c1 - front | 0), y, (z1 + 1 | 0));
+    }
+    let fr = (Math.imul(((h - belt | 0)), ((((look === 1) || (look === 2)) ? 85 : 130))) / 100 | 0), bk = ((look === 0) ? (Math.imul(((h - belt | 0)), 110) / 100 | 0) : ((look === 2) ? 30 : (Math.imul(((h - belt | 0)), 45) / 100 | 0))), half = ((W - 60 | 0) - (((look === 2) ? 70 : 110)) | 0);
+    n = HBMachines.Box(b, n, 3, mat, ((c0 + bk | 0) - 40 | 0), ((-half | 0) - 12 | 0), (h - 65 | 0), ((c1 - fr | 0) + 50 | 0), (half + 12 | 0), h);
+    let mid = ((((c0 + c1 | 0)) / 2 | 0) - (((look === 2) ? 0 : 60)) | 0);
+    n = HBMachines.Rod(b, n, mat, c1, ((-W | 0) + 62 | 0), (belt - 10 | 0), (c1 - fr | 0), (-half | 0), (h - 40 | 0), 60);
+    n = HBMachines.Rod(b, n, mat, c1, (W - 62 | 0), (belt - 10 | 0), (c1 - fr | 0), half, (h - 40 | 0), 60);
+    n = HBMachines.Rod(b, n, mat, c0, ((-W | 0) + 62 | 0), (belt - 10 | 0), (c0 + bk | 0), (-half | 0), (h - 40 | 0), 70);
+    n = HBMachines.Rod(b, n, mat, c0, (W - 62 | 0), (belt - 10 | 0), (c0 + bk | 0), half, (h - 40 | 0), 70);
+    n = HBMachines.Rod(b, n, mat, mid, ((-W | 0) + 55 | 0), (belt - 10 | 0), mid, (-half | 0), (h - 40 | 0), 60);
+    n = HBMachines.Rod(b, n, mat, mid, (W - 55 | 0), (belt - 10 | 0), mid, half, (h - 40 | 0), 60);
+    if ((look === 1)) {
+      n = HBMachines.Rod(b, n, 24, ((c0 + bk | 0) + 100 | 0), ((-half | 0) + 40 | 0), (h + 5 | 0), ((c1 - fr | 0) - 100 | 0), ((-half | 0) + 40 | 0), (h + 5 | 0), 34);
+      n = HBMachines.Rod(b, n, 24, ((c0 + bk | 0) + 100 | 0), (half - 40 | 0), (h + 5 | 0), ((c1 - fr | 0) - 100 | 0), (half - 40 | 0), (h + 5 | 0), 34);
+    }
+    if ((look === 2)) {
+      n = HBMachines.Box(b, n, 0, 44, ((-D | 0) + 90 | 0), ((-W | 0) + 130 | 0), (belt - 5 | 0), (c0 - 60 | 0), (W - 130 | 0), (belt + 4 | 0));
+      n = HBMachines.Twin(b, n, 0, mat, ((-D | 0) + 20 | 0), (W - 130 | 0), (belt - 30 | 0), c0, (W - 40 | 0), (belt + 60 | 0));
+      n = HBMachines.Box(b, n, 0, mat, ((-D | 0) + 20 | 0), ((-W | 0) + 40 | 0), (belt - 200 | 0), ((-D | 0) + 100 | 0), (W - 40 | 0), (belt + 60 | 0));
+      n = HBMachines.Box(b, n, 0, 19, ((-D | 0) + 300 | 0), ((-W | 0) + 250 | 0), belt, (c0 - 500 | 0), 0, (belt + 30 | 0));
+    }
+    n = HBMachines.Twin(b, n, 3, 34, (D - 90 | 0), (Math.imul(W, 52) / 100 | 0), (hood - 190 | 0), (D + 4 | 0), (W - 45 | 0), (hood - 95 | 0));
+    n = HBMachines.Twin(b, n, 0, 37, ((-D | 0) - 3 | 0), (Math.imul(W, 60) / 100 | 0), (hood - 200 | 0), ((-D | 0) + 60 | 0), (W - 50 | 0), (hood - 110 | 0));
+    n = HBMachines.Box(b, n, 0, 23, (D - 60 | 0), (Math.imul((-W | 0), 45) / 100 | 0), (low + 90 | 0), (D + 6 | 0), (Math.imul(W, 45) / 100 | 0), (hood - 150 | 0));
+    n = HBMachines.Box(b, n, 0, 21, (D - 5 | 0), (-150), (low + 5 | 0), (D + 10 | 0), 150, (low + 80 | 0));
+    n = HBMachines.Twin(b, n, 3, mat, (c1 - 130 | 0), (W - 70 | 0), (belt - 10 | 0), (c1 - 30 | 0), (W + 60 | 0), (belt + 110 | 0));
+    return HBMachines.Twin(b, n, 0, 24, (mid + 80 | 0), (W - 20 | 0), (belt - 90 | 0), (mid + 220 | 0), (W - 10 | 0), (belt - 65 | 0));
+  },
+  Workbench(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, top = (h + 900 | 0);
+    n = HBMachines.Box(b, n, 0, 19, (-D | 0), (-W | 0), (h - 60 | 0), D, W, h);
+    n = HBMachines.Twin(b, n, 0, 20, ((-D | 0) + 30 | 0), (W - 130 | 0), 0, ((-D | 0) + 120 | 0), (W - 40 | 0), (h - 58 | 0));
+    n = HBMachines.Twin(b, n, 0, 20, (D - 130 | 0), (W - 130 | 0), 0, (D - 40 | 0), (W - 40 | 0), (h - 58 | 0));
+    n = HBMachines.Box(b, n, 0, 19, ((-D | 0) + 40 | 0), ((-W | 0) + 50 | 0), 200, (D - 60 | 0), (W - 50 | 0), 235);
+    n = HBMachines.Box(b, n, 0, 37, ((-D | 0) + 90 | 0), ((-W | 0) + 170 | 0), 235, (D - 100 | 0), ((-W | 0) + 620 | 0), 470);
+    n = HBMachines.Rod(b, n, 23, 0, ((-W | 0) + 260 | 0), 500, 0, ((-W | 0) + 530 | 0), 500, 28);
+    n = HBMachines.Box(b, n, 0, 48, ((-D | 0) + 100 | 0), (W - 700 | 0), 235, (D - 100 | 0), (W - 250 | 0), 520);
+    n = HBMachines.Box(b, n, 0, 48, (-D | 0), ((-W | 0) + 20 | 0), (h + 80 | 0), ((-D | 0) + 20 | 0), (W - 20 | 0), top);
+    let z = (h + 640 | 0), x = ((-D | 0) + 40 | 0);
+    n = HBMachines.Rod(b, n, 19, x, ((-W | 0) + 200 | 0), (z - 260 | 0), x, ((-W | 0) + 200 | 0), z, 30);
+    n = HBMachines.Box(b, n, 0, 44, (x - 18 | 0), ((-W | 0) + 130 | 0), z, (x + 22 | 0), ((-W | 0) + 265 | 0), (z + 50 | 0));
+    n = HBMachines.Box(b, n, 0, 22, (x - 6 | 0), ((-W | 0) + 360 | 0), (z - 90 | 0), (x + 2 | 0), ((-W | 0) + 720 | 0), (z + 10 | 0));
+    n = HBMachines.Box(b, n, 3, 19, (x - 15 | 0), ((-W | 0) + 710 | 0), (z - 110 | 0), (x + 15 | 0), ((-W | 0) + 830 | 0), (z + 40 | 0));
+    for (let i = 0; (i < 5); i++) {
+      let y = (40 + Math.imul(i, 85) | 0);
+      n = HBMachines.Rod(b, n, 24, x, y, ((z - 180 | 0) + Math.imul(i, 25) | 0), x, y, z, 18);
+      n = HBMachines.Box(b, n, 2, 24, (x - 8 | 0), (y - 24 | 0), (z - 12 | 0), (x + 10 | 0), (y + 24 | 0), (z + 32 | 0));
+    }
+    for (let i = 0; (i < 3); i++) n = HBMachines.Rod(b, n, ((i === 0) ? 37 : ((i === 1) ? 45 : 38)), x, ((W - 260 | 0) + Math.imul(i, 70) | 0), (z - 60 | 0), x, ((W - 260 | 0) + Math.imul(i, 70) | 0), (z + 40 | 0), 34);
+    n = HBMachines.Box(b, n, 0, 38, (D - 170 | 0), (W - 420 | 0), h, (D - 40 | 0), (W - 260 | 0), (h + 130 | 0));
+    n = HBMachines.Box(b, n, 0, 38, (D - 20 | 0), (W - 420 | 0), (h + 30 | 0), (D + 30 | 0), (W - 260 | 0), (h + 130 | 0));
+    n = HBMachines.Rod(b, n, 24, (D - 60 | 0), (W - 340 | 0), (h + 70 | 0), (D + 110 | 0), (W - 340 | 0), (h + 70 | 0), 36);
+    return HBMachines.Rod(b, n, 24, (D + 100 | 0), (W - 420 | 0), (h + 70 | 0), (D + 100 | 0), (W - 260 | 0), (h + 70 | 0), 20);
+  },
+  ToolChest(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+      n = HBMachines.Rod(b, n, 23, Math.imul(k, ((D - 70 | 0))), ((-W | 0) + 40 | 0), 50, Math.imul(k, ((D - 70 | 0))), ((-W | 0) + 85 | 0), 50, 100);
+      n = HBMachines.Rod(b, n, 23, Math.imul(k, ((D - 70 | 0))), (W - 85 | 0), 50, Math.imul(k, ((D - 70 | 0))), (W - 40 | 0), 50, 100);
+    }
+    n = HBMachines.Box(b, n, 0, 6, (-D | 0), (-W | 0), 105, (D - 20 | 0), W, (h - 20 | 0));
+    n = HBMachines.Box(b, n, 0, 23, (-D | 0), (-W | 0), (h - 22 | 0), D, W, h);
+    let rows = 6, z = 125;
+    for (let i = 0; (i < rows); i++) {
+      let tall = (Math.imul(((h - 165 | 0)), (((i < 2) ? 25 : 12))) / 100 | 0);
+      n = HBMachines.Box(b, n, 0, 6, (D - 22 | 0), ((-W | 0) + 18 | 0), z, (D - 4 | 0), (W - 18 | 0), ((z + tall | 0) - 8 | 0));
+      n = HBMachines.Box(b, n, 0, 24, (D - 6 | 0), ((-W | 0) + 30 | 0), ((z + tall | 0) - 32 | 0), (D + 10 | 0), (W - 30 | 0), ((z + tall | 0) - 14 | 0));
+      z = (z + tall | 0);
+    }
+    n = HBMachines.Rod(b, n, 24, ((-D | 0) + 80 | 0), (W + 45 | 0), (h - 90 | 0), (D - 80 | 0), (W + 45 | 0), (h - 90 | 0), 30);
+    n = HBMachines.Rod(b, n, 24, ((-D | 0) + 80 | 0), (W - 5 | 0), (h - 90 | 0), ((-D | 0) + 80 | 0), (W + 45 | 0), (h - 90 | 0), 24);
+    n = HBMachines.Rod(b, n, 24, (D - 80 | 0), (W - 5 | 0), (h - 90 | 0), (D - 80 | 0), (W + 45 | 0), (h - 90 | 0), 24);
+    n = HBMachines.Rod(b, n, 24, (-60), ((-W | 0) + 120 | 0), (h + 12 | 0), 40, ((-W | 0) + 340 | 0), (h + 12 | 0), 22);
+    return HBMachines.Box(b, n, 0, 45, (-80), (W - 260 | 0), h, 60, (W - 140 | 0), (h + 90 | 0));
+  },
+  Treadmill(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    n = HBMachines.Box(b, n, 0, 44, (-D | 0), ((-W | 0) + 60 | 0), 40, (D - 250 | 0), (W - 60 | 0), 150);
+    n = HBMachines.Twin(b, n, 0, 53, ((-D | 0) + 20 | 0), (W - 130 | 0), 130, (D - 250 | 0), (W - 40 | 0), 175);
+    n = HBMachines.Box(b, n, 0, 23, ((-D | 0) + 15 | 0), ((-W | 0) + 130 | 0), 140, (D - 280 | 0), (W - 130 | 0), 165);
+    for (let i = 0; (i < 3); i++) n = HBMachines.Box(b, n, 0, 21, (((-D | 0) + 200 | 0) + Math.imul(i, 400) | 0), (-8), 164, (((-D | 0) + 380 | 0) + Math.imul(i, 400) | 0), 8, 167);
+    n = HBMachines.Box(b, n, 3, 53, (D - 420 | 0), ((-W | 0) + 40 | 0), 30, D, (W - 40 | 0), 240);
+    n = HBMachines.Rod(b, n, 53, (D - 180 | 0), ((-W | 0) + 60 | 0), 150, (D - 330 | 0), ((-W | 0) + 60 | 0), (h - 120 | 0), 70);
+    n = HBMachines.Rod(b, n, 53, (D - 180 | 0), (W - 60 | 0), 150, (D - 330 | 0), (W - 60 | 0), (h - 120 | 0), 70);
+    n = HBMachines.Rod(b, n, 23, (D - 330 | 0), ((-W | 0) + 60 | 0), (h - 280 | 0), (D - 780 | 0), ((-W | 0) + 60 | 0), (h - 330 | 0), 45);
+    n = HBMachines.Rod(b, n, 23, (D - 330 | 0), (W - 60 | 0), (h - 280 | 0), (D - 780 | 0), (W - 60 | 0), (h - 330 | 0), 45);
+    n = HBMachines.Box(b, n, 3, 23, (D - 400 | 0), ((-W | 0) + 30 | 0), (h - 180 | 0), (D - 280 | 0), (W - 30 | 0), h);
+    n = HBMachines.Box(b, n, 0, 30, (D - 408 | 0), (-160), (h - 140 | 0), (D - 396 | 0), 160, (h - 30 | 0));
+    return HBMachines.Twin(b, n, 0, 37, (D - 408 | 0), 200, (h - 100 | 0), (D - 396 | 0), 235, (h - 65 | 0));
+  },
+  Bike(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, fly = 460;
+    n = HBMachines.Rod(b, n, 23, ((-D | 0) + 60 | 0), ((-W | 0) + 20 | 0), 40, ((-D | 0) + 60 | 0), (W - 20 | 0), 40, 70);
+    n = HBMachines.Rod(b, n, 23, (D - 60 | 0), ((-W | 0) + 20 | 0), 40, (D - 60 | 0), (W - 20 | 0), 40, 70);
+    n = HBMachines.Rod(b, n, 53, ((-D | 0) + 60 | 0), 0, 60, (D - 60 | 0), 0, 60, 70);
+    n = HBMachines.Rod(b, n, 22, (D - 330 | 0), (-30), 330, (D - 330 | 0), 30, 330, fly);
+    n = HBMachines.Rod(b, n, 44, (D - 330 | 0), (-34), 330, (D - 330 | 0), 34, 330, (Math.imul(fly, 70) / 100 | 0));
+    n = HBMachines.Rod(b, n, 53, (D - 330 | 0), 0, 330, (D - 420 | 0), 0, (h - 230 | 0), 70);
+    n = HBMachines.Rod(b, n, 53, (-30), 0, 330, ((-D | 0) + 330 | 0), 0, (h - 330 | 0), 70);
+    n = HBMachines.Rod(b, n, 53, (D - 370 | 0), 0, 500, (-40), 0, 330, 70);
+    n = HBMachines.Rod(b, n, 53, (-30), 0, 320, ((-D | 0) + 100 | 0), 0, 70, 60);
+    n = HBMachines.Box(b, n, 3, 23, ((-D | 0) + 190 | 0), (-95), (h - 340 | 0), ((-D | 0) + 460 | 0), 95, (h - 270 | 0));
+    n = HBMachines.Rod(b, n, 23, (D - 440 | 0), (-210), (h - 200 | 0), (D - 440 | 0), 210, (h - 200 | 0), 38);
+    n = HBMachines.Rod(b, n, 23, (D - 440 | 0), (-205), (h - 200 | 0), (D - 270 | 0), (-190), (h - 130 | 0), 36);
+    n = HBMachines.Rod(b, n, 23, (D - 440 | 0), 205, (h - 200 | 0), (D - 270 | 0), 190, (h - 130 | 0), 36);
+    n = HBMachines.Box(b, n, 0, 33, (D - 330 | 0), (-150), (h - 180 | 0), (D - 300 | 0), 150, h);
+    n = HBMachines.Box(b, n, 0, 30, (D - 336 | 0), (-135), (h - 165 | 0), (D - 328 | 0), 135, (h - 15 | 0));
+    n = HBMachines.Rod(b, n, 44, (-30), (-50), 330, (-30), 50, 330, 220);
+    n = HBMachines.Rod(b, n, 22, (-30), 60, 330, 60, 60, 200, 30);
+    n = HBMachines.Rod(b, n, 22, (-30), (-60), 330, (-120), (-60), 460, 30);
+    n = HBMachines.Box(b, n, 0, 23, 10, 60, 185, 110, 170, 210);
+    return HBMachines.Box(b, n, 0, 23, (-170), (-170), 450, (-70), (-60), 475);
+  },
+  Rower(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    n = HBMachines.Rod(b, n, 22, ((-D | 0) + 40 | 0), 0, 330, (D - 520 | 0), 0, 250, 70);
+    n = HBMachines.Rod(b, n, 23, ((-D | 0) + 60 | 0), ((-W | 0) + 60 | 0), 30, ((-D | 0) + 60 | 0), (W - 60 | 0), 30, 55);
+    n = HBMachines.Rod(b, n, 23, ((-D | 0) + 60 | 0), 0, 30, ((-D | 0) + 60 | 0), 0, 330, 55);
+    n = HBMachines.Rod(b, n, 23, (D - 120 | 0), ((-W | 0) + 30 | 0), 30, (D - 120 | 0), (W - 30 | 0), 30, 55);
+    n = HBMachines.Rod(b, n, 23, (D - 560 | 0), 0, 250, (D - 120 | 0), 0, 60, 70);
+    n = HBMachines.Rod(b, n, 44, (D - 330 | 0), (-90), 330, (D - 330 | 0), 90, 330, 560);
+    n = HBMachines.Rod(b, n, 22, (D - 330 | 0), (-95), 330, (D - 330 | 0), 95, 330, 260);
+    n = HBMachines.Box(b, n, 3, 23, ((Math.imul((-D | 0), 45) / 100 | 0) - 160 | 0), (-170), 330, ((Math.imul((-D | 0), 45) / 100 | 0) + 160 | 0), 170, 410);
+    n = HBMachines.Twin(b, n, 0, 23, (D - 760 | 0), 90, 180, (D - 560 | 0), 210, 330);
+    n = HBMachines.Rod(b, n, 19, (D - 640 | 0), (-230), 460, (D - 640 | 0), 230, 460, 38);
+    n = HBMachines.Rod(b, n, 23, (D - 640 | 0), 0, 460, (D - 420 | 0), 0, 420, 14);
+    n = HBMachines.Rod(b, n, 23, (D - 330 | 0), 0, 560, (D - 450 | 0), 0, (h - 90 | 0), 40);
+    n = HBMachines.Box(b, n, 0, 33, (D - 480 | 0), (-110), (h - 150 | 0), (D - 450 | 0), 110, h);
+    return HBMachines.Box(b, n, 0, 30, (D - 486 | 0), (-95), (h - 135 | 0), (D - 478 | 0), 95, (h - 15 | 0));
+  },
+  Weights(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, bar = (h - 200 | 0);
+    n = HBMachines.Box(b, n, 3, 37, ((-D | 0) + 40 | 0), (-150), 400, (D - 40 | 0), 150, 480);
+    n = HBMachines.Box(b, n, 0, 44, ((-D | 0) + 60 | 0), (-40), 340, (D - 60 | 0), 40, 405);
+    n = HBMachines.Rod(b, n, 23, ((-D | 0) + 120 | 0), (-200), 25, ((-D | 0) + 120 | 0), 200, 25, 50);
+    n = HBMachines.Rod(b, n, 23, ((-D | 0) + 120 | 0), 0, 25, ((-D | 0) + 120 | 0), 0, 360, 60);
+    let x = (D - 260 | 0);
+    n = HBMachines.Rod(b, n, 23, x, (Math.imul((-W | 0), 52) / 100 | 0), 0, x, (Math.imul((-W | 0), 52) / 100 | 0), (bar - 10 | 0), 65);
+    n = HBMachines.Rod(b, n, 23, x, (Math.imul(W, 52) / 100 | 0), 0, x, (Math.imul(W, 52) / 100 | 0), (bar - 10 | 0), 65);
+    n = HBMachines.Rod(b, n, 23, x, (Math.imul((-W | 0), 52) / 100 | 0), 200, x, (Math.imul(W, 52) / 100 | 0), 200, 55);
+    n = HBMachines.Rod(b, n, 24, (x + 20 | 0), (-W | 0), bar, (x + 20 | 0), W, bar, 30);
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+      n = HBMachines.Rod(b, n, 23, (x + 20 | 0), (Math.imul(Math.imul(k, W), 76) / 100 | 0), bar, (x + 20 | 0), Math.imul(k, (((Math.imul(W, 76) / 100 | 0) + 45 | 0))), bar, 400);
+      n = HBMachines.Rod(b, n, 38, (x + 20 | 0), Math.imul(k, (((Math.imul(W, 76) / 100 | 0) + 45 | 0))), bar, (x + 20 | 0), Math.imul(k, (((Math.imul(W, 76) / 100 | 0) + 85 | 0))), bar, 300);
+      n = HBMachines.Rod(b, n, 24, (x + 20 | 0), Math.imul(k, (((Math.imul(W, 76) / 100 | 0) + 85 | 0))), bar, (x + 20 | 0), Math.imul(k, (((Math.imul(W, 76) / 100 | 0) + 105 | 0))), bar, 70);
+    }
+    n = HBMachines.Rod(b, n, 24, (-80), ((-W | 0) + 110 | 0), 70, 80, ((-W | 0) + 110 | 0), 70, 32);
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) n = HBMachines.Rod(b, n, 23, Math.imul(k, 130), ((-W | 0) + 110 | 0), 70, Math.imul(k, 60), ((-W | 0) + 110 | 0), 70, 140);
+    return n;
+  },
+  Pool(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) n = HBMachines.Twin(b, n, 5, 20, (Math.imul(k, ((D - 230 | 0))) - 90 | 0), (W - 290 | 0), 0, (Math.imul(k, ((D - 230 | 0))) + 90 | 0), (W - 110 | 0), (h - 150 | 0));
+    n = HBMachines.Box(b, n, 0, 20, ((-D | 0) + 70 | 0), ((-W | 0) + 70 | 0), (h - 260 | 0), (D - 70 | 0), (W - 70 | 0), (h - 60 | 0));
+    n = HBMachines.Twin(b, n, 0, 20, (-D | 0), (W - 120 | 0), (h - 80 | 0), D, W, h);
+    n = HBMachines.Box(b, n, 0, 20, (-D | 0), ((-W | 0) + 120 | 0), (h - 80 | 0), ((-D | 0) + 120 | 0), (W - 120 | 0), h);
+    n = HBMachines.Box(b, n, 0, 20, (D - 120 | 0), ((-W | 0) + 120 | 0), (h - 80 | 0), D, (W - 120 | 0), h);
+    n = HBMachines.Box(b, n, 0, 51, ((-D | 0) + 115 | 0), ((-W | 0) + 115 | 0), (h - 70 | 0), (D - 115 | 0), (W - 115 | 0), (h - 35 | 0));
+    for (let k = (-1); (k <= 1); k++) n = HBMachines.Twin(b, n, 2, 23, (Math.imul(k, ((D - 118 | 0))) - 62 | 0), (W - (((k === 0) ? 145 : 180)) | 0), (h - 60 | 0), (Math.imul(k, ((D - 118 | 0))) + 62 | 0), (W - (((k === 0) ? 21 : 56)) | 0), (h + 4 | 0));
+    let x = (Math.imul((-D | 0), 42) / 100 | 0), z = (h - 35 | 0);
+    for (let i = 0; (i < 4); i++) for (let j = 0; (j <= i); j++) {
+      let mat = (((((Math.imul(i, 3) + j | 0)) % 5 | 0) === 0) ? 45 : (((((Math.imul(i, 3) + j | 0)) % 5 | 0) === 1) ? 38 : (((((Math.imul(i, 3) + j | 0)) % 5 | 0) === 2) ? 37 : (((((Math.imul(i, 3) + j | 0)) % 5 | 0) === 3) ? 23 : 47)))), y = (Math.imul(j, 64) - Math.imul(i, 32) | 0);
+      n = HBMachines.Box(b, n, 4, mat, ((x - Math.imul(i, 56) | 0) - 30 | 0), (y - 30 | 0), z, ((x - Math.imul(i, 56) | 0) + 30 | 0), (y + 30 | 0), (z + 60 | 0));
+    }
+    n = HBMachines.Box(b, n, 4, 21, ((Math.imul(D, 45) / 100 | 0) - 30 | 0), 10, z, ((Math.imul(D, 45) / 100 | 0) + 30 | 0), 70, (z + 60 | 0));
+    return HBMachines.Rod(b, n, 19, (Math.imul(D, 50) / 100 | 0), 45, (z + 35 | 0), (D + 20 | 0), (Math.imul(W, 60) / 100 | 0), (h + 60 | 0), 24);
+  },
+  PingPong(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    n = HBMachines.Box(b, n, 0, 54, (-D | 0), (-W | 0), (h - 28 | 0), (-6), W, h);
+    n = HBMachines.Box(b, n, 0, 54, 6, (-W | 0), (h - 28 | 0), D, W, h);
+    n = HBMachines.Twin(b, n, 0, 21, (-D | 0), (W - 20 | 0), (h - 26 | 0), D, (W + 1 | 0), (h + 2 | 0));
+    n = HBMachines.Box(b, n, 0, 21, ((-D | 0) - 1 | 0), (-W | 0), (h - 26 | 0), ((-D | 0) + 20 | 0), W, (h + 2 | 0));
+    n = HBMachines.Box(b, n, 0, 21, (D - 20 | 0), (-W | 0), (h - 26 | 0), (D + 1 | 0), W, (h + 2 | 0));
+    n = HBMachines.Box(b, n, 0, 21, (-D | 0), (-4), (h - 26 | 0), D, 4, (h + 2 | 0));
+    n = HBMachines.Box(b, n, 0, 44, (-5), ((-W | 0) - 100 | 0), h, 5, (W + 100 | 0), (h + 145 | 0));
+    n = HBMachines.Box(b, n, 0, 21, (-8), ((-W | 0) - 100 | 0), (h + 138 | 0), 8, (W + 100 | 0), (h + 155 | 0));
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+      n = HBMachines.Twin(b, n, 0, 23, ((Math.imul(Math.imul(k, D), 55) / 100 | 0) - 25 | 0), (W - 190 | 0), 0, ((Math.imul(Math.imul(k, D), 55) / 100 | 0) + 25 | 0), (W - 140 | 0), (h - 28 | 0));
+      n = HBMachines.Box(b, n, 0, 23, ((Math.imul(Math.imul(k, D), 55) / 100 | 0) - 20 | 0), ((-W | 0) + 150 | 0), (h - 110 | 0), ((Math.imul(Math.imul(k, D), 55) / 100 | 0) + 20 | 0), (W - 150 | 0), (h - 70 | 0));
+      n = HBMachines.Box(b, n, 2, ((k < 0) ? 37 : 23), ((Math.imul(Math.imul(k, D), 70) / 100 | 0) - 85 | 0), (Math.imul(k, 250) - 78 | 0), h, ((Math.imul(Math.imul(k, D), 70) / 100 | 0) + 85 | 0), (Math.imul(k, 250) + 78 | 0), (h + 14 | 0));
+      n = HBMachines.Box(b, n, 0, 19, ((Math.imul(Math.imul(k, D), 70) / 100 | 0) + (((k < 0) ? (-190) : 75)) | 0), (Math.imul(k, 250) - 16 | 0), h, ((Math.imul(Math.imul(k, D), 70) / 100 | 0) + (((k < 0) ? (-75) : 190)) | 0), (Math.imul(k, 250) + 16 | 0), (h + 22 | 0));
+    }
+    return HBMachines.Box(b, n, 4, 21, 340, (-60), (h + 200 | 0), 380, (-20), (h + 240 | 0));
+  },
+};
+
 export const HBMenu = {
-  T_BUILD: 0,
-  T_DOOR: 1,
-  T_WINDOW: 2,
-  T_FURNITURE: 3,
-  T_STAIRS: 4,
-  T_DELETE: 5,
-  T_HOUSE: 6,
-  TOOLS: 7,
+  T_CHANGE: 0,
+  T_BUILD: 1,
+  T_DOOR: 2,
+  T_WINDOW: 3,
+  T_FURNITURE: 4,
+  T_STAIRS: 5,
+  T_DELETE: 6,
+  T_HOUSE: 7,
+  TOOLS: 8,
   B_ROOM: 0,
   B_SLANTED: 1,
   B_FLOOR: 2,
@@ -3266,7 +8795,7 @@ export const HBMenu = {
   H_EMPTY: 10,
   H_BEAM: 11,
   LISTS: 7,
-  PIECES: 25,
+  PIECES: 50,
   SETS: 7,
   SLOTS: 3,
   CMD_NONE: 0,
@@ -3287,10 +8816,16 @@ export const HBMenu = {
   CMD_EMPTY: 15,
   TAP_DOOR: 0,
   TAP_WINDOW: 1,
-  TAP_TURN: 2,
-  TAP_SAME: 3,
-  TAP_DELETE: 4,
-  TAPS: 5,
+  TAP_FURNISH: 2,
+  TAP_WALL: 3,
+  TAP_ROOM: 4,
+  TAP_MOVE: 5,
+  TAP_DRAW: 6,
+  TAP_TURN: 7,
+  TAP_LOOK: 8,
+  TAP_SAME: 9,
+  TAP_DELETE: 10,
+  TAPS: 11,
   TapName(tile) {
     switch (tile) {
       case 0:
@@ -3298,8 +8833,20 @@ export const HBMenu = {
       case 1:
         return "Window";
       case 2:
-        return "Turn";
+        return "Furniture here";
       case 3:
+        return "Wall from here";
+      case 4:
+        return "Room here";
+      case 5:
+        return "Move";
+      case 6:
+        return "Draw from here";
+      case 7:
+        return "Turn";
+      case 8:
+        return "Look";
+      case 9:
         return "Same again";
       default:
         return "Delete";
@@ -3307,15 +8854,15 @@ export const HBMenu = {
   },
   Kinds(tool) {
     switch (tool) {
-      case 0:
-        return 4;
       case 1:
-        return 2;
+        return 4;
       case 2:
         return 2;
       case 3:
-        return 39;
-      case 6:
+        return 2;
+      case 4:
+        return 64;
+      case 7:
         return 11;
       default:
         return 1;
@@ -3324,16 +8871,18 @@ export const HBMenu = {
   ToolName(tool) {
     switch (tool) {
       case 0:
-        return "Build";
+        return "Change";
       case 1:
-        return "Door";
+        return "Build";
       case 2:
-        return "Window";
+        return "Door";
       case 3:
-        return "Furniture";
+        return "Window";
       case 4:
-        return "Stairs";
+        return "Furniture";
       case 5:
+        return "Stairs";
+      case 6:
         return "Delete";
       default:
         return "House";
@@ -3344,53 +8893,103 @@ export const HBMenu = {
       case 7:
         return 0;
       case 8:
-        return 16;
+        return 25;
       case 9:
-        return 11;
+        return 26;
       case 10:
-        return 8;
+        return 16;
       case 11:
-        return 7;
+        return 11;
       case 12:
-        return 9;
+        return 27;
       case 13:
-        return 10;
+        return 41;
       case 14:
-        return 2;
+        return 8;
       case 15:
-        return 6;
+        return 7;
       case 16:
-        return 15;
+        return 9;
       case 17:
-        return 5;
+        return 10;
       case 18:
-        return 3;
+        return 2;
       case 19:
-        return 18;
+        return 6;
       case 20:
-        return 20;
+        return 15;
       case 21:
-        return 21;
+        return 5;
       case 22:
-        return 22;
+        return 32;
       case 23:
-        return 23;
+        return 33;
       case 24:
-        return 24;
+        return 34;
       case 25:
-        return 4;
+        return 35;
       case 26:
-        return 19;
+        return 30;
       case 27:
-        return 1;
+        return 3;
       case 28:
-        return 17;
+        return 29;
       case 29:
-        return 13;
+        return 18;
       case 30:
-        return 14;
+        return 28;
       case 31:
+        return 20;
+      case 32:
+        return 21;
+      case 33:
+        return 39;
+      case 34:
+        return 22;
+      case 35:
+        return 23;
+      case 36:
+        return 24;
+      case 37:
+        return 40;
+      case 38:
+        return 42;
+      case 39:
+        return 4;
+      case 40:
+        return 19;
+      case 41:
+        return 31;
+      case 42:
+        return 44;
+      case 43:
+        return 1;
+      case 44:
+        return 43;
+      case 45:
+        return 17;
+      case 46:
+        return 13;
+      case 47:
+        return 14;
+      case 48:
         return 12;
+      case 49:
+        return 36;
+      case 50:
+        return 37;
+      case 51:
+        return 38;
+      case 52:
+        return 45;
+      case 53:
+        return 47;
+      case 54:
+        return 46;
+      case 55:
+        return 48;
+      case 56:
+        return 49;
       default:
         return (-1);
     }
@@ -3399,35 +8998,35 @@ export const HBMenu = {
     return (((kind >= 0) && (kind < 7)) ? kind : (-1));
   },
   SetOf(kind) {
-    return (((kind >= 32) && (kind < 39)) ? ((kind - 7 | 0) - 25 | 0) : (-1));
+    return (((kind >= 57) && (kind < 64)) ? ((kind - 7 | 0) - 50 | 0) : (-1));
   },
   RowOf(kind) {
-    return ((kind < 7) ? 0 : ((kind < 32) ? 1 : 2));
+    return ((kind < 7) ? 0 : ((kind < 57) ? 1 : 2));
   },
   RowFirst(row) {
-    return ((row === 0) ? 0 : ((row === 1) ? 7 : 32));
+    return ((row === 0) ? 0 : ((row === 1) ? 7 : 57));
   },
   RowLength(row) {
-    return ((row === 0) ? 7 : ((row === 1) ? 25 : 7));
+    return ((row === 0) ? 7 : ((row === 1) ? 50 : 7));
   },
   FirstPiece(room) {
     switch (room) {
       case 0:
         return 7;
       case 1:
-        return 10;
-      case 2:
         return 14;
-      case 3:
+      case 2:
         return 18;
-      case 4:
-        return 25;
-      case 5:
+      case 3:
         return 27;
+      case 4:
+        return 39;
+      case 5:
+        return 43;
       case 6:
-        return 29;
+        return 46;
       default:
-        return 32;
+        return 57;
     }
   },
   KindIn(row, room) {
@@ -3435,7 +9034,7 @@ export const HBMenu = {
   },
   RoomOf(kind) {
     if ((kind < 7)) return kind;
-    if ((kind >= 32)) return ((kind - 7 | 0) - 25 | 0);
+    if ((kind >= 57)) return ((kind - 7 | 0) - 50 | 0);
     let room = 0;
     while ((kind >= HBMenu.FirstPiece((room + 1 | 0)))) room++;
     return room;
@@ -3510,16 +9109,66 @@ export const HBMenu = {
         return "Plant";
       case 24:
         return "Rug";
+      case 25:
+        return "Bunk bed";
+      case 26:
+        return "Crib";
+      case 27:
+        return "Dresser";
+      case 28:
+        return "Footstool";
+      case 29:
+        return "Corner sofa";
+      case 30:
+        return "Stool";
+      case 31:
+        return "Bench";
+      case 32:
+        return "Island";
+      case 33:
+        return "Wall cabinet";
+      case 34:
+        return "Microwave";
+      case 35:
+        return "Range hood";
+      case 36:
+        return "Furnace";
+      case 37:
+        return "Heat pump";
+      case 38:
+        return "Radiator";
+      case 39:
+        return "Fireplace";
+      case 40:
+        return "Ceiling fan";
+      case 41:
+        return "Mirror";
+      case 42:
+        return "Piano";
+      case 43:
+        return "Office chair";
+      case 44:
+        return "Console table";
+      case 45:
+        return "Coat rack";
+      case 46:
+        return "Car";
+      case 47:
+        return "Workbench";
+      case 48:
+        return "Treadmill";
+      case 49:
+        return "Pool table";
       default:
         return "Furniture";
     }
   },
   KindName(tool, kind) {
-    if ((tool === 0)) return ((kind === 0) ? "Room or wall" : ((kind === 1) ? "Slanted wall" : ((kind === 2) ? "Floor only" : "Hole in floor")));
-    if ((tool === 1)) return ((kind === 0) ? "Door" : "Open doorway");
-    if ((tool === 2)) return ((kind === 0) ? "Window" : "High window");
-    if ((tool === 3)) return ((HBMenu.ListOf(kind) >= 0) ? HBMenu.RoomName(kind) : ((HBMenu.SetOf(kind) >= 0) ? (HBMenu.RoomName(HBMenu.SetOf(kind)) + " set") : HBMenu.PieceName(HBMenu.PieceOf(kind))));
-    if ((tool === 6)) {
+    if ((tool === 1)) return ((kind === 0) ? "Room or wall" : ((kind === 1) ? "Slanted wall" : ((kind === 2) ? "Floor only" : "Hole in floor")));
+    if ((tool === 2)) return ((kind === 0) ? "Door" : "Open doorway");
+    if ((tool === 3)) return ((kind === 0) ? "Window" : "High window");
+    if ((tool === 4)) return ((HBMenu.ListOf(kind) >= 0) ? HBMenu.RoomName(kind) : ((HBMenu.SetOf(kind) >= 0) ? (HBMenu.RoomName(HBMenu.SetOf(kind)) + " set") : HBMenu.PieceName(HBMenu.PieceOf(kind))));
+    if ((tool === 7)) {
       switch (kind) {
         case 4:
           return "Copy floor up";
@@ -3549,10 +9198,386 @@ export const HBMenu = {
     }
     return HBMenu.ToolName(tool);
   },
+  Looks(t, o) {
+    if ((t[(o + 1 | 0)] === 6)) return HBCatalog.Styles(t[(o + 6 | 0)]);
+    return ((t[(o + 1 | 0)] === 3) ? HBCatalog.OpeningStyles(t[(o + 8 | 0)]) : 0);
+  },
+  LookField(t, o) {
+    return ((t[(o + 1 | 0)] === 6) ? 10 : 10);
+  },
+  LookOf(t, o) {
+    return (t[(o + HBMenu.LookField(t, o) | 0)] % HBMenu.Looks(t, o) | 0);
+  },
+  LookName(t, o) {
+    if ((t[(o + 1 | 0)] === 6)) return HBCatalog.StyleName(t[(o + 6 | 0)], HBMenu.LookOf(t, o));
+    return HBCatalog.OpeningStyleName(t[(o + 8 | 0)], HBMenu.LookOf(t, o));
+  },
+  NextLook(t, ops, id) {
+    ops[0] = 0;
+    let o = HBStore.Find(t, id);
+    if ((o < 0)) return 13;
+    let n = HBMenu.Looks(t, o);
+    if ((n < 2)) return 19;
+    let r = HBEdit.AddCopy(ops, t, id), f = HBMenu.LookField(t, o);
+    ops[(r + f | 0)] = (((t[(o + f | 0)] + 1 | 0)) % n | 0);
+    return 0;
+  },
+};
+
+export const HBOpenings = {
+  BAR: 0,
+  GLASS: 4,
+  PAINT: 5,
+  RED: 6,
+  PLASTER: 0,
+  TRIM: 43,
+  PANEL: 48,
+  SHADOW: 44,
+  BRASS: 41,
+  WOOD: 19,
+  WALNUT: 20,
+  BLACK: 23,
+  WHITE: 21,
+  CHROME: 24,
+  BOOK: 46,
+  WATER: 30,
+  SWING: 45,
+  CASE: 60,
+  LAP: 14,
+  LEAF: 42,
+  L_PANEL: 0,
+  L_FLUSH: 1,
+  L_GLASS: 2,
+  L_HALF: 3,
+  L_ENTRY: 4,
+  L_CRAFT: 5,
+  Box(b, n, shape, mat, x0, y0, z0, x1, y1, z1) {
+    return HBProps.Box(b, n, shape, mat, x0, y0, z0, x1, y1, z1);
+  },
+  Twin(b, n, mat, x0, y0, z0, x1, y1, z1) {
+    return HBProps.Twin(b, n, 0, mat, x0, y0, z0, x1, y1, z1);
+  },
+  Slab(b, n, mat, x0, y0, z0, x1, y1, z1, width) {
+    return HBProps.Slab(b, n, mat, x0, y0, z0, x1, y1, z1, width);
+  },
+  Rod(b, n, mat, x0, y0, z0, x1, y1, z1, thick) {
+    return HBProps.Rod(b, n, mat, HBGrid.Round(x0), HBGrid.Round(y0), z0, HBGrid.Round(x1), HBGrid.Round(y1), z1, thick);
+  },
+  Parts(s, b) {
+    let type = s[1], style = (s[5] / 4 | 0), swing = (s[5] & 3), W = (s[2] / 2 | 0), T = (s[3] / 2 | 0), h = s[4];
+    style = HBCatalog.Clamped(style, HBCatalog.OpeningStyles(type));
+    if ((type === 3)) return HBOpenings.Window(b, style, swing, W, T, h);
+    if ((type === 4)) return HBOpenings.Passage(b, style, W, T, h);
+    return HBOpenings.Door(b, type, style, swing, W, T, h);
+  },
+  Frame(b, n, W, T, h) {
+    n = HBOpenings.Twin(b, n, 43, ((-T | 0) - 14 | 0), (W - 22 | 0), 0, (T + 14 | 0), (W + 60 | 0), (h + 60 | 0));
+    return HBOpenings.Box(b, n, 0, 43, (((-T | 0) - 14 | 0) + 1 | 0), (-W | 0), (h - 22 | 0), ((T + 14 | 0) - 1 | 0), W, (h + 60 | 0));
+  },
+  Passage(b, style, W, T, h) {
+    if ((style === 0)) return HBOpenings.Frame(b, 0, W, T, h);
+    let n = HBOpenings.Twin(b, 0, 0, ((-T | 0) - 2 | 0), (W - 12 | 0), 0, (T + 2 | 0), (W + 2 | 0), h);
+    n = HBOpenings.Box(b, n, 0, 0, ((-T | 0) - 2 | 0), (-W | 0), (h - 12 | 0), (T + 2 | 0), W, (h + 2 | 0));
+    if ((style !== 2)) return HBOpenings.Twin(b, n, 43, ((-T | 0) - 14 | 0), (W - 14 | 0), 0, (T + 14 | 0), (W + 1 | 0), 90);
+    let rise = ((W < (h / 3 | 0)) ? W : (h / 3 | 0));
+    for (let i = 0; (i < 16); i++) {
+      let u = (1 - (((i + 0.5)) / 16));
+      let drop = HBGrid.Round((rise * ((1 - Math.sqrt((1 - (u * u)))))));
+      n = HBOpenings.Twin(b, n, 0, ((-T | 0) - 1 | 0), (Math.imul(W, ((15 - i | 0))) / 16 | 0), (h - drop | 0), (T + 1 | 0), (Math.imul(W, ((16 - i | 0))) / 16 | 0), h);
+    }
+    return n;
+  },
+  Door(b, type, style, swing, W, T, h) {
+    let along = ((((swing & 1)) === 0) ? 1 : (-1)), side = ((((swing & 2)) === 0) ? (-1) : 1);
+    let inner = (type === 0), entry = (type === 1);
+    let n = HBOpenings.Frame(b, 0, W, T, h);
+    if (!inner) n = HBOpenings.Box(b, n, 0, 44, ((-T | 0) - 14 | 0), ((-W | 0) + 22 | 0), 0, (T + 14 | 0), (W - 22 | 0), 12);
+    let mat = (inner ? 5 : 6);
+    if (inner) {
+      if ((style === 3)) return HBOpenings.Closet(b, n, W, h);
+      if ((style === 4)) return HBOpenings.Pocket(b, n, along, W, T, h);
+      if ((style === 5)) return HBOpenings.Bifold(b, n, side, W, h);
+      if ((style === 6)) return HBOpenings.Barn(b, n, along, side, W, T, h);
+      if ((style === 2)) {
+        n = HBOpenings.Leaf(b, n, 2, mat, 1, side, W, T, h, W);
+        return HBOpenings.Leaf(b, n, 2, mat, (-1), side, W, T, h, W);
+      }
+      return HBOpenings.Leaf(b, n, ((style === 1) ? 2 : ((style === 7) ? 1 : 0)), ((style === 7) ? 19 : mat), along, side, W, T, h, Math.imul(W, 2));
+    }
+    if (entry) {
+      if ((style === 2)) {
+        n = HBOpenings.Leaf(b, n, 4, mat, 1, side, W, T, h, W);
+        return HBOpenings.Leaf(b, n, 4, mat, (-1), side, W, T, h, W);
+      }
+      if ((style === 1)) return HBOpenings.Leaf(b, n, 5, 20, along, side, W, T, h, Math.imul(W, 2));
+      if ((style !== 3)) return HBOpenings.Leaf(b, n, 4, mat, along, side, W, T, h, Math.imul(W, 2));
+      let half = HBOpenings.Between(W);
+      for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+        let a = ((k < 0) ? ((-W | 0) + 20 | 0) : half), e = ((k < 0) ? (-half | 0) : (W - 20 | 0));
+        n = HBOpenings.Box(b, n, 0, 43, (-45), ((k < 0) ? (e - 45 | 0) : a), 0, 45, ((k < 0) ? e : (a + 45 | 0)), h);
+        n = HBOpenings.Box(b, n, 0, 43, (-40), a, 12, 40, e, (Math.imul(h, 20) / 100 | 0));
+        n = HBOpenings.Box(b, n, 0, 4, (-8), a, (Math.imul(h, 19) / 100 | 0), 8, e, (h - 20 | 0));
+        for (let i = 1; (i < 3); i++) n = HBOpenings.Box(b, n, 0, 43, (-16), a, (Math.imul(h, ((20 + Math.imul(i, 26) | 0))) / 100 | 0), 16, e, ((Math.imul(h, ((20 + Math.imul(i, 26) | 0))) / 100 | 0) + 24 | 0));
+      }
+      return HBOpenings.Leaf(b, n, 4, mat, along, side, half, T, h, Math.imul(half, 2));
+    }
+    if ((style === 3)) return HBOpenings.Patio(b, n, along, W, h);
+    if ((style === 5)) return HBOpenings.Garage(b, n, side, W, T, h);
+    if ((style === 2)) {
+      n = HBOpenings.Leaf(b, n, 2, 21, 1, side, W, T, h, W);
+      return HBOpenings.Leaf(b, n, 2, 21, (-1), side, W, T, h, W);
+    }
+    return HBOpenings.Leaf(b, n, ((style === 1) ? 2 : ((style === 4) ? 0 : 3)), mat, along, side, W, T, h, Math.imul(W, 2));
+  },
+  Between(W) {
+    return (((W - 200 | 0) > 480) ? 480 : (Math.imul(W, 62) / 100 | 0));
+  },
+  Leaf(b, n, make, mat, along, side, W, T, h, wide) {
+    let hx = Math.imul(side, (((T + 14 | 0) - 20 | 0))), hy = Math.imul((-along | 0), ((W - 28 | 0))), len = (wide - (((wide > W) ? 60 : 34)) | 0);
+    let dx = (side * 0.984807753012208), dy = (along * 0.17364817766693);
+    let relief = ((mat === 6) ? 46 : ((mat === 20) ? 19 : 48)), top = (h - 28 | 0);
+    let in0 = ((len < 500) ? 70 : 120), x0 = (hx + (dx * in0)), y0 = (hy + (dy * in0)), x1 = (hx + (dx * ((len - in0)))), y1 = (hy + (dy * ((len - in0)))), ex = (hx + (dx * len)), ey = (hy + (dy * len));
+    if (((make === 2) || (make === 3))) {
+      let low = ((make === 3) ? (Math.imul(h, 42) / 100 | 0) : 230);
+      n = HBOpenings.Slab(b, n, mat, hx, hy, 14, ex, ey, low, 42);
+      n = HBOpenings.Slab(b, n, mat, hx, hy, (top - 120 | 0), ex, ey, top, 42);
+      n = HBOpenings.Slab(b, n, mat, hx, hy, low, x0, y0, (top - 120 | 0), 42);
+      n = HBOpenings.Slab(b, n, mat, x1, y1, low, ex, ey, (top - 120 | 0), 42);
+      n = HBOpenings.Slab(b, n, 4, x0, y0, (low - 5 | 0), x1, y1, (top - 115 | 0), 12);
+      if ((make === 3)) n = HBOpenings.Slab(b, n, relief, x0, y0, 150, x1, y1, (Math.imul(h, 36) / 100 | 0), 56);
+      else for (let i = 1; (i < 4); i++) {
+        let z = (low + (Math.imul((((top - 120 | 0) - low | 0)), i) / 4 | 0) | 0);
+        n = HBOpenings.Slab(b, n, mat, x0, y0, (z - 11 | 0), x1, y1, (z + 11 | 0), 26);
+      }
+    }
+    else {
+      n = HBOpenings.Slab(b, n, mat, hx, hy, 14, ex, ey, top, 42);
+      if ((make === 5)) {
+        for (let i = 0; (i < 3); i++) {
+          let a = ((in0 + ((((len - (in0 * 2))) * i) / 3)) + 12), e = ((in0 + ((((len - (in0 * 2))) * ((i + 1 | 0))) / 3)) - 12);
+          n = HBOpenings.Slab(b, n, 30, (hx + (dx * a)), (hy + (dy * a)), (Math.imul(h, 74) / 100 | 0), (hx + (dx * e)), (hy + (dy * e)), (top - 120 | 0), 52);
+          if ((i < 2)) n = HBOpenings.Slab(b, n, relief, (hx + (dx * (((in0 + ((((len - (in0 * 2))) * i) / 2)) + 20)))), (hy + (dy * (((in0 + ((((len - (in0 * 2))) * i) / 2)) + 20)))), 160, (hx + (dx * (((in0 + ((((len - (in0 * 2))) * ((i + 1 | 0))) / 2)) - 20)))), (hy + (dy * (((in0 + ((((len - (in0 * 2))) * ((i + 1 | 0))) / 2)) - 20)))), (Math.imul(h, 64) / 100 | 0), 54);
+        }
+        n = HBOpenings.Slab(b, n, relief, (hx + (dx * 60)), (hy + (dy * 60)), (Math.imul(h, 69) / 100 | 0), (hx + (dx * ((len - 60)))), (hy + (dy * ((len - 60)))), (Math.imul(h, 71) / 100 | 0), 92);
+      }
+      else if ((make !== 1)) {
+        n = HBOpenings.Slab(b, n, relief, x0, y0, 150, x1, y1, (Math.imul(h, 41) / 100 | 0), 56);
+        n = HBOpenings.Slab(b, n, relief, x0, y0, (Math.imul(h, 54) / 100 | 0), x1, y1, ((make === 4) ? (Math.imul(h, 72) / 100 | 0) : (top - 150 | 0)), 56);
+        if ((make === 4)) n = HBOpenings.Slab(b, n, 30, x0, y0, (Math.imul(h, 76) / 100 | 0), x1, y1, (top - 130 | 0), 52);
+      }
+    }
+    let kx = (hx + (dx * ((len - 60)))), ky = (hy + (dy * ((len - 60)))), qx = ((-dy) * 60), qy = (dx * 60);
+    let hz = ((1000 < (h - 200 | 0)) ? 1000 : (h / 2 | 0)), knob = ((make === 1) ? 23 : 41);
+    n = HBOpenings.Rod(b, n, knob, (kx - qx), (ky - qy), hz, (kx + qx), (ky + qy), hz, 34);
+    n = HBOpenings.Rod(b, n, knob, (kx - qx), (ky - qy), hz, ((kx - qx) - (dx * 120)), ((ky - qy) - (dy * 120)), hz, 26);
+    n = HBOpenings.Rod(b, n, knob, (kx + qx), (ky + qy), hz, ((kx + qx) - (dx * 120)), ((ky + qy) - (dy * 120)), hz, 26);
+    let ax = hx, ay = (hy + (along * len));
+    for (let i = 1; (i <= 5); i++) {
+      let cx = (hx + ((side * HBStore.Sin(Math.imul(i, 15))) * len)), cy = (hy + ((along * HBStore.Cos(Math.imul(i, 15))) * len));
+      n = HBOpenings.Slab(b, n, 45, ax, ay, 0, cx, cy, 6, 22);
+      ax = cx;
+      ay = cy;
+    }
+    return n;
+  },
+  Closet(b, n, W, h) {
+    n = HBOpenings.Box(b, n, 0, 24, (-50), ((-W | 0) + 22 | 0), (h - 70 | 0), 50, (W - 22 | 0), (h - 22 | 0));
+    n = HBOpenings.Box(b, n, 0, 44, (-50), ((-W | 0) + 22 | 0), 0, 50, (W - 22 | 0), 10);
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+      let a = ((k < 0) ? ((-W | 0) + 22 | 0) : (Math.imul((-W | 0), 20) / 100 | 0)), e = ((k < 0) ? 30 : (Math.imul(W, 80) / 100 | 0)), x = Math.imul(k, 24);
+      n = HBOpenings.Box(b, n, 0, 5, (x - 17 | 0), a, 14, (x + 17 | 0), e, (h - 40 | 0));
+      n = HBOpenings.Box(b, n, 0, 48, (x - 22 | 0), (a + 90 | 0), 130, (x + 22 | 0), (e - 90 | 0), (Math.imul(h, 45) / 100 | 0));
+      n = HBOpenings.Box(b, n, 0, 48, (x - 22 | 0), (a + 90 | 0), (Math.imul(h, 50) / 100 | 0), (x + 22 | 0), (e - 90 | 0), (h - 160 | 0));
+      n = HBOpenings.Rod(b, n, 41, (x - 26 | 0), ((k < 0) ? (a + 50 | 0) : (e - 50 | 0)), 1000, (x + 26 | 0), ((k < 0) ? (a + 50 | 0) : (e - 50 | 0)), 1000, 60);
+    }
+    return n;
+  },
+  Pocket(b, n, along, W, T, h) {
+    let far = Math.imul((-along | 0), ((W - 22 | 0))), near = (Math.imul(Math.imul(along, W), 10) / 100 | 0), a = ((far < near) ? far : near), e = ((far < near) ? near : far), pull = (near - Math.imul(along, 60) | 0);
+    n = HBOpenings.Box(b, n, 0, 44, (-26), ((-W | 0) + 22 | 0), (h - 40 | 0), 26, (W - 22 | 0), (h - 20 | 0));
+    n = HBOpenings.Box(b, n, 0, 44, (-26), ((-W | 0) + 20 | 0), 0, 26, ((-W | 0) + 26 | 0), (h - 20 | 0));
+    n = HBOpenings.Box(b, n, 0, 5, (-19), a, 12, 19, e, (h - 30 | 0));
+    n = HBOpenings.Box(b, n, 0, 48, (-24), (a + 60 | 0), 150, 24, (e - 110 | 0), (Math.imul(h, 45) / 100 | 0));
+    n = HBOpenings.Box(b, n, 0, 48, (-24), (a + 60 | 0), (Math.imul(h, 52) / 100 | 0), 24, (e - 110 | 0), (h - 170 | 0));
+    return HBOpenings.Box(b, n, 0, 41, (-27), (pull - 25 | 0), 920, 27, (pull + 25 | 0), 1080);
+  },
+  Bifold(b, n, side, W, h) {
+    n = HBOpenings.Box(b, n, 0, 24, (-22), ((-W | 0) + 22 | 0), (h - 50 | 0), 22, (W - 22 | 0), (h - 22 | 0));
+    let two = (W >= 450);
+    let leaf = (((two ? (W - 30 | 0) : (Math.imul(W, 2) - 50 | 0))) * 0.5), x = ((side * leaf) * 0.82), y = (leaf * 0.57);
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+      if ((!two && (k > 0))) break;
+      let y0 = Math.imul(k, ((W - 30 | 0))), y1 = (y0 - (k * y)), y2 = (y1 - (k * y));
+      n = HBOpenings.Slab(b, n, 5, 0, y0, 14, x, y1, (h - 52 | 0), 34);
+      n = HBOpenings.Slab(b, n, 5, x, y1, 14, 0, y2, (h - 52 | 0), 34);
+      for (let i = 0; (i < 2); i++) {
+        let z0 = ((i === 0) ? 140 : (Math.imul(h, 52) / 100 | 0)), z1 = ((i === 0) ? (Math.imul(h, 45) / 100 | 0) : (h - 180 | 0));
+        n = HBOpenings.Slab(b, n, 48, (x * 0.22), (y0 + (((y1 - y0)) * 0.22)), z0, (x * 0.78), (y0 + (((y1 - y0)) * 0.78)), z1, 44);
+        n = HBOpenings.Slab(b, n, 48, (x * 0.78), (y1 + (((y2 - y1)) * 0.22)), z0, (x * 0.22), (y1 + (((y2 - y1)) * 0.78)), z1, 44);
+      }
+      n = HBOpenings.Box(b, n, 4, 41, (HBGrid.Round(((x * 0.5) + Math.imul(side, 30))) - 22 | 0), (HBGrid.Round((((y1 + y2)) * 0.5)) - 22 | 0), 960, (HBGrid.Round(((x * 0.5) + Math.imul(side, 30))) + 22 | 0), (HBGrid.Round((((y1 + y2)) * 0.5)) + 22 | 0), 1004);
+    }
+    return n;
+  },
+  Barn(b, n, along, side, W, T, h) {
+    let x = Math.imul(side, ((T + 62 | 0))), x0 = (x - 20 | 0), x1 = (x + 20 | 0), half = (W + 40 | 0), mid = Math.imul((-along | 0), W), a = (mid - half | 0), face = ((side > 0) ? x1 : x0), low = ((side > 0) ? x1 : (x0 - 14 | 0));
+    let rail = (h + 110 | 0), f = Math.imul(side, ((T + 40 | 0)));
+    n = HBOpenings.Box(b, n, 0, 23, (f - 5 | 0), (((Math.imul((-W | 0), 3) - 60 | 0) < (Math.imul((-W | 0), 2) - half | 0)) ? (((along > 0) ? (Math.imul((-W | 0), 3) - 40 | 0) : (-W | 0))) : (-W | 0)), rail, (f + 5 | 0), ((along > 0) ? W : (Math.imul(W, 3) + 40 | 0)), (rail + 45 | 0));
+    for (let i = 0; (i < 5); i++) n = HBOpenings.Box(b, n, 0, (((i % 2 | 0) === 0) ? 19 : 20), x0, ((a + (Math.imul(Math.imul(half, 2), i) / 5 | 0) | 0) + 2 | 0), 14, x1, ((a + (Math.imul(Math.imul(half, 2), ((i + 1 | 0))) / 5 | 0) | 0) - 2 | 0), (h + 40 | 0));
+    for (let i = 0; (i < 3); i++) {
+      let z = ((i === 0) ? 60 : ((i === 1) ? ((h / 2 | 0) - 60 | 0) : (h - 110 | 0)));
+      n = HBOpenings.Box(b, n, 0, 20, low, a, z, (low + 14 | 0), (a + Math.imul(half, 2) | 0), (z + 120 | 0));
+    }
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+      n = HBOpenings.Box(b, n, 0, 23, (low - 3 | 0), ((mid + (Math.imul(Math.imul(k, half), 60) / 100 | 0) | 0) - 22 | 0), (h - 160 | 0), (low + 17 | 0), ((mid + (Math.imul(Math.imul(k, half), 60) / 100 | 0) | 0) + 22 | 0), (rail + 60 | 0));
+      n = HBOpenings.Rod(b, n, 23, (f - 14 | 0), (mid + (Math.imul(Math.imul(k, half), 60) / 100 | 0) | 0), (rail + 75 | 0), (f + 14 | 0), (mid + (Math.imul(Math.imul(k, half), 60) / 100 | 0) | 0), (rail + 75 | 0), 110);
+    }
+    let at = (mid + Math.imul(along, ((half - 90 | 0))) | 0);
+    return HBOpenings.Rod(b, n, 23, (face + Math.imul(side, 40) | 0), at, 850, (face + Math.imul(side, 40) | 0), at, 1150, 28);
+  },
+  Patio(b, n, along, W, h) {
+    n = HBOpenings.Box(b, n, 0, 24, (-55), ((-W | 0) + 22 | 0), 0, 55, (W - 22 | 0), 24);
+    for (let k = 0; (k < 2); k++) {
+      let a = ((k === 0) ? ((-W | 0) + 22 | 0) : (-30)), e = ((k === 0) ? 30 : (W - 22 | 0)), x = ((k === 0) ? (-24) : 24);
+      if ((along < 0)) {
+        let c = a;
+        a = (-e | 0);
+        e = (-c | 0);
+      }
+      if ((k === 1)) {
+        let go = (Math.imul(Math.imul((-along | 0), W), 30) / 100 | 0);
+        a = (a + go | 0);
+        e = (e + go | 0);
+      }
+      n = HBOpenings.Box(b, n, 0, 21, (x - 19 | 0), a, 24, (x + 19 | 0), (a + 75 | 0), (h - 24 | 0));
+      n = HBOpenings.Box(b, n, 0, 21, (x - 19 | 0), (e - 75 | 0), 24, (x + 19 | 0), e, (h - 24 | 0));
+      n = HBOpenings.Box(b, n, 0, 21, (x - 18 | 0), (a + 70 | 0), 24, (x + 18 | 0), (e - 70 | 0), 130);
+      n = HBOpenings.Box(b, n, 0, 21, (x - 18 | 0), (a + 70 | 0), (h - 104 | 0), (x + 18 | 0), (e - 70 | 0), (h - 24 | 0));
+      n = HBOpenings.Box(b, n, 0, 4, (x - 6 | 0), (a + 70 | 0), 125, (x + 6 | 0), (e - 70 | 0), (h - 100 | 0));
+      if ((k === 0)) continue;
+      let at = ((along > 0) ? (e - 38 | 0) : (a + 38 | 0));
+      n = HBOpenings.Rod(b, n, 23, (x + 40 | 0), at, 900, (x + 40 | 0), at, 1200, 26);
+    }
+    return n;
+  },
+  Garage(b, n, side, W, T, h) {
+    let cols = (Math.imul(W, 2) / 700 | 0);
+    for (let r = 0; (r < 4); r++) {
+      let z0 = (12 + (Math.imul(((h - 34 | 0)), r) / 4 | 0) | 0), z1 = ((12 + (Math.imul(((h - 34 | 0)), ((r + 1 | 0))) / 4 | 0) | 0) - 8 | 0);
+      n = HBOpenings.Box(b, n, 0, 21, (-25), ((-W | 0) + 22 | 0), z0, 25, (W - 22 | 0), z1);
+      for (let c = 0; (c < cols); c++) {
+        let a = ((((-W | 0) + 50 | 0) + (Math.imul(((Math.imul(W, 2) - 100 | 0)), c) / cols | 0) | 0) + 40 | 0), e = ((((-W | 0) + 50 | 0) + (Math.imul(((Math.imul(W, 2) - 100 | 0)), ((c + 1 | 0))) / cols | 0) | 0) - 40 | 0);
+        n = HBOpenings.Box(b, n, 0, ((r === 3) ? 33 : 48), (-32), a, (z0 + 90 | 0), 32, e, (z1 - 90 | 0));
+      }
+    }
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+      n = HBOpenings.Rod(b, n, 24, Math.imul(side, ((T + 40 | 0))), Math.imul(k, ((W - 10 | 0))), 20, Math.imul(side, ((T + 40 | 0))), Math.imul(k, ((W - 10 | 0))), (h - 60 | 0), 40);
+      n = HBOpenings.Rod(b, n, 24, Math.imul(side, ((T + 40 | 0))), Math.imul(k, ((W - 10 | 0))), (h - 60 | 0), Math.imul(side, ((T + 140 | 0))), Math.imul(k, ((W - 10 | 0))), (h + 30 | 0), 40);
+    }
+    return HBOpenings.Box(b, n, 0, 23, (-44), (-90), 260, 44, 90, 300);
+  },
+  Sash(b, n, x, y0, y1, z0, z1, wide) {
+    n = HBOpenings.Box(b, n, 0, 48, (x - 20 | 0), y0, z0, (x + 20 | 0), (y0 + wide | 0), z1);
+    n = HBOpenings.Box(b, n, 0, 48, (x - 20 | 0), (y1 - wide | 0), z0, (x + 20 | 0), y1, z1);
+    n = HBOpenings.Box(b, n, 0, 48, (x - 19 | 0), (y0 + wide | 0), z0, (x + 19 | 0), (y1 - wide | 0), (z0 + wide | 0));
+    n = HBOpenings.Box(b, n, 0, 48, (x - 19 | 0), (y0 + wide | 0), (z1 - wide | 0), (x + 19 | 0), (y1 - wide | 0), z1);
+    return HBOpenings.Box(b, n, 0, 4, (x - 6 | 0), (y0 + wide | 0), (z0 + wide | 0), (x + 6 | 0), (y1 - wide | 0), (z1 - wide | 0));
+  },
+  Window(b, style, swing, W, T, h) {
+    let n = 0, out1 = ((((swing & 2)) === 0) ? 1 : (-1)), z0 = 12, z1 = (h - 18 | 0), y0 = ((-W | 0) + 18 | 0), y1 = (W - 18 | 0);
+    if ((style === 5)) return HBOpenings.Bay(b, out1, W, T, h);
+    n = HBOpenings.Twin(b, n, 43, ((-T | 0) - 14 | 0), (W - 18 | 0), 0, (T + 14 | 0), (W + 60 | 0), (h + 60 | 0));
+    n = HBOpenings.Box(b, n, 0, 43, (((-T | 0) - 14 | 0) + 1 | 0), (-W | 0), (h - 18 | 0), ((T + 14 | 0) - 1 | 0), W, (h + 60 | 0));
+    n = HBOpenings.Box(b, n, 0, 43, (((-T | 0) - 14 | 0) - 45 | 0), (((-W | 0) - 60 | 0) - 30 | 0), (-40), ((T + 14 | 0) + 45 | 0), ((W + 60 | 0) + 30 | 0), 12);
+    if ((style === 3)) return HBOpenings.Sash(b, n, 0, y0, y1, z0, z1, 45);
+    if ((style === 6)) {
+      n = HBOpenings.Sash(b, n, 0, y0, y1, z0, z1, 50);
+      let cols = HBGrid.Round((Math.imul(W, 2) / 330)), rows = HBGrid.Round((h / 380));
+      for (let i = 1; (i < cols); i++) {
+        let y = (y0 + (Math.imul(((y1 - y0 | 0)), i) / cols | 0) | 0);
+        n = HBOpenings.Box(b, n, 0, 48, (-14), (y - 11 | 0), (z0 + 45 | 0), 14, (y + 11 | 0), (z1 - 45 | 0));
+      }
+      for (let i = 1; (i < rows); i++) {
+        let z = (z0 + (Math.imul(((z1 - z0 | 0)), i) / rows | 0) | 0);
+        n = HBOpenings.Box(b, n, 0, 48, (-13), (y0 + 45 | 0), (z - 11 | 0), 13, (y1 - 45 | 0), (z + 11 | 0));
+      }
+      return n;
+    }
+    if ((style === 2)) {
+      n = HBOpenings.Box(b, n, 0, 24, (-48), y0, z0, 48, y1, (z0 + 14 | 0));
+      let go = (Math.imul(W, 22) / 100 | 0);
+      n = HBOpenings.Sash(b, n, 24, y0, 25, (z0 + 10 | 0), z1, 45);
+      n = HBOpenings.Sash(b, n, (-24), ((-25) - go | 0), (y1 - go | 0), (z0 + 10 | 0), z1, 45);
+      return HBOpenings.Rod(b, n, 44, (-52), ((y1 - go | 0) - 22 | 0), ((h / 2 | 0) - 60 | 0), (-52), ((y1 - go | 0) - 22 | 0), ((h / 2 | 0) + 60 | 0), 18);
+    }
+    let units = (((Math.imul(W, 2) + 450 | 0)) / (((style === 0) ? 1000 : 750)) | 0);
+    if ((units < 1)) units = 1;
+    for (let i = 0; (i < units); i++) {
+      let a = (y0 + (Math.imul(((y1 - y0 | 0)), i) / units | 0) | 0), e = (y0 + (Math.imul(((y1 - y0 | 0)), ((i + 1 | 0))) / units | 0) | 0), mid = (((z0 + z1 | 0)) / 2 | 0);
+      if ((i > 0)) n = HBOpenings.Box(b, n, 0, 43, (-50), (a - 25 | 0), z0, 50, (a + 25 | 0), z1);
+      if ((style === 0)) {
+        n = HBOpenings.Sash(b, n, 22, (a + 5 | 0), (e - 5 | 0), (mid - 20 | 0), z1, 42);
+        n = HBOpenings.Sash(b, n, (-22), (a + 5 | 0), (e - 5 | 0), z0, (mid + 24 | 0), 42);
+        n = HBOpenings.Box(b, n, 0, 41, (-40), ((((a + e | 0)) / 2 | 0) - 30 | 0), (mid + 20 | 0), 12, ((((a + e | 0)) / 2 | 0) + 30 | 0), (mid + 36 | 0));
+      }
+      else if ((style === 1)) {
+        let left = (Math.imul(i, 2) < units);
+        let hy = (left ? (a + 12 | 0) : (e - 12 | 0)), w = ((e - a | 0) - 24 | 0), ux = (out1 * 0.642787609686539), uy = (((left ? 1 : (-1))) * 0.766044443118978), x = Math.imul(out1, 25);
+        n = HBOpenings.Slab(b, n, 48, x, hy, z0, (x + (ux * 48)), (hy + (uy * 48)), z1, 38);
+        n = HBOpenings.Slab(b, n, 48, (x + (ux * ((w - 48)))), (hy + (uy * ((w - 48)))), z0, (x + (ux * w)), (hy + (uy * w)), z1, 38);
+        n = HBOpenings.Slab(b, n, 48, (x + (ux * 48)), (hy + (uy * 48)), z0, (x + (ux * ((w - 48)))), (hy + (uy * ((w - 48)))), (z0 + 48 | 0), 36);
+        n = HBOpenings.Slab(b, n, 48, (x + (ux * 48)), (hy + (uy * 48)), (z1 - 48 | 0), (x + (ux * ((w - 48)))), (hy + (uy * ((w - 48)))), z1, 36);
+        n = HBOpenings.Slab(b, n, 4, (x + (ux * 48)), (hy + (uy * 48)), (z0 + 48 | 0), (x + (ux * ((w - 48)))), (hy + (uy * ((w - 48)))), (z1 - 48 | 0), 12);
+        n = HBOpenings.Rod(b, n, 44, Math.imul((-out1 | 0), 30), (((a + e | 0)) / 2 | 0), (z0 + 20 | 0), Math.imul((-out1 | 0), 90), (((a + e | 0)) / 2 | 0), (z0 + 60 | 0), 18);
+      }
+      else {
+        n = HBOpenings.Box(b, n, 0, 48, (-20), (a + 5 | 0), (z1 - 40 | 0), 20, (e - 5 | 0), z1);
+        n = HBOpenings.Box(b, n, 0, 48, (-20), (a + 5 | 0), z0, 20, (e - 5 | 0), (z0 + 22 | 0));
+        let reach = Math.imul(out1, ((Math.imul(h, 45) / 100 | 0)));
+        n = HBOpenings.Rod(b, n, 48, 0, (a + 25 | 0), (z1 - 20 | 0), reach, (a + 25 | 0), (z0 + (Math.imul(h, 12) / 100 | 0) | 0), 40);
+        n = HBOpenings.Rod(b, n, 48, 0, (e - 25 | 0), (z1 - 20 | 0), reach, (e - 25 | 0), (z0 + (Math.imul(h, 12) / 100 | 0) | 0), 40);
+        n = HBOpenings.Rod(b, n, 48, reach, (a + 10 | 0), (z0 + (Math.imul(h, 12) / 100 | 0) | 0), reach, (e - 10 | 0), (z0 + (Math.imul(h, 12) / 100 | 0) | 0), 44);
+        for (let k = 0; (k < 6); k++) {
+          let xa = (Math.imul(reach, k) / 6 | 0), xb = (Math.imul(reach, ((k + 1 | 0))) / 6 | 0), zb = ((z1 - 20 | 0) - (Math.imul(((((z1 - 20 | 0) - z0 | 0) - (Math.imul(h, 12) / 100 | 0) | 0)), k) / 6 | 0) | 0), za = ((z1 - 20 | 0) - (Math.imul(((((z1 - 20 | 0) - z0 | 0) - (Math.imul(h, 12) / 100 | 0) | 0)), ((k + 1 | 0))) / 6 | 0) | 0);
+          n = HBOpenings.Box(b, n, 0, 4, ((xa < xb) ? xa : xb), (a + 40 | 0), za, ((xa < xb) ? xb : xa), (e - 40 | 0), zb);
+        }
+        n = HBOpenings.Rod(b, n, 44, 0, (((a + e | 0)) / 2 | 0), (z0 + 20 | 0), reach, (((a + e | 0)) / 2 | 0), (z0 + (Math.imul(h, 12) / 100 | 0) | 0), 14);
+      }
+    }
+    return n;
+  },
+  BayDepth(W) {
+    return (((Math.imul(W, 2) / 5 | 0) < 500) ? (Math.imul(W, 2) / 5 | 0) : 500);
+  },
+  Bay(b, side, W, T, h) {
+    let deep = HBOpenings.BayDepth(W), n = 0, far = Math.imul(side, ((T + deep | 0))), face = Math.imul(side, T), flank = (Math.imul(W, 45) / 100 | 0);
+    n = HBOpenings.Twin(b, n, 43, ((-T | 0) - 14 | 0), (W - 18 | 0), 0, (T + 14 | 0), (W + 60 | 0), (h + 60 | 0));
+    n = HBOpenings.Box(b, n, 0, 43, (((-T | 0) - 14 | 0) + 1 | 0), (-W | 0), (h - 18 | 0), ((T + 14 | 0) - 1 | 0), W, (h + 60 | 0));
+    for (let cap = 0; (cap < 2); cap++) {
+      let z0 = ((cap === 0) ? (-120) : (h - 20 | 0)), z1 = ((cap === 0) ? 20 : (h + 90 | 0)), mat = ((cap === 0) ? 19 : 44);
+      n = HBOpenings.Box(b, n, 0, ((cap === 0) ? 19 : 43), ((side > 0) ? ((-T | 0) - 40 | 0) : face), (-W | 0), (z0 + (((cap === 0) ? 90 : 0)) | 0), ((side > 0) ? face : (T + 40 | 0)), W, ((cap === 0) ? z1 : (h - 2 | 0)));
+      for (let i = 0; (i < 8); i++) {
+        let xa = (face + (Math.imul(((far - face | 0)), i) / 8 | 0) | 0), xb = (face + (Math.imul(((far - face | 0)), ((i + 1 | 0))) / 8 | 0) | 0), y = ((W + (Math.imul(((flank - W | 0)), ((Math.imul(i, 2) + 1 | 0))) / 16 | 0) | 0) + 30 | 0);
+        n = HBOpenings.Box(b, n, 0, mat, ((xa < xb) ? xa : xb), (-y | 0), z0, ((xa < xb) ? xb : xa), y, z1);
+      }
+    }
+    for (let i = 0; (i < 3); i++) {
+      let xa = ((i === 0) ? face : far), ya = ((i === 0) ? ((-W | 0) + 10 | 0) : ((i === 1) ? (-flank | 0) : flank)), xb = ((i === 2) ? face : far), yb = ((i === 0) ? (-flank | 0) : ((i === 1) ? flank : (W - 10 | 0)));
+      let len = Math.sqrt(((((xb - xa)) * ((xb - xa))) + (((yb - ya)) * ((yb - ya))))), ux = (((xb - xa)) / len), uy = (((yb - ya)) / len);
+      n = HBOpenings.Slab(b, n, 48, xa, ya, 20, (xa + (ux * 55)), (ya + (uy * 55)), (h - 20 | 0), 50);
+      n = HBOpenings.Slab(b, n, 48, (xb - (ux * 55)), (yb - (uy * 55)), 20, xb, yb, (h - 20 | 0), 50);
+      n = HBOpenings.Slab(b, n, 48, xa, ya, 20, xb, yb, 80, 48);
+      n = HBOpenings.Slab(b, n, 48, xa, ya, (h - 80 | 0), xb, yb, (h - 20 | 0), 48);
+      n = HBOpenings.Slab(b, n, 48, xa, ya, ((h / 2 | 0) - 18 | 0), xb, yb, ((h / 2 | 0) + 18 | 0), 36);
+      n = HBOpenings.Slab(b, n, 4, (xa + (ux * 50)), (ya + (uy * 50)), 75, (xb - (ux * 50)), (yb - (uy * 50)), (h - 75 | 0), 12);
+    }
+    n = HBOpenings.Box(b, n, 3, 26, ((side > 0) ? (T + 60 | 0) : ((-T | 0) - 200 | 0)), (Math.imul(W, 20) / 100 | 0), 20, ((side > 0) ? (T + 200 | 0) : ((-T | 0) - 60 | 0)), ((Math.imul(W, 20) / 100 | 0) + 380 | 0), 330);
+    return n;
+  },
 };
 
 export const HBPack = {
-  VERSION: 2,
+  VERSION: 3,
   HEAD: 18,
   OK: 0,
   BAD_MAGIC: 1,
@@ -3608,13 +9633,16 @@ export const HBPack = {
     return pos;
   },
   ReadRecord(b, pos, t, o, prevId, r) {
+    return HBPack.ReadRecordOf(3, b, pos, t, o, prevId, r);
+  },
+  ReadRecordOf(version, b, pos, t, o, prevId, r) {
     if ((pos >= b.length)) return (-1);
     let kind = b[pos];
     pos++;
     let auto = ((kind >= 64) ? 1 : 0);
     kind = (kind - Math.imul(auto, 64) | 0);
     if (((auto === 1) && !HBPack.MayBeAuto(kind))) return (-1);
-    let n = HBSchema.FieldCount(kind);
+    let n = HBSchema.FieldCountIn(version, kind);
     if ((n === 0)) return (-1);
     for (let f = 3; (f < 12); f++) t[(o + f | 0)] = 0;
     t[(o + 1 | 0)] = kind;
@@ -3651,17 +9679,18 @@ export const HBPack = {
   },
   Pack(t) {
     let n = t[0];
-    let b = new Uint8Array((18 + Math.imul(n, 52) | 0));
+    let b = new Uint8Array((20 + Math.imul(n, 52) | 0));
     b[0] = 72;
     b[1] = 66;
-    b[2] = 2;
+    b[2] = 3;
     b[3] = (t[3] & 255);
     HBPack.W16(b, 4, t[4]);
     HBPack.W16(b, 6, (t[5] & 65535));
     HBPack.W16(b, 8, (t[2] & 65535));
     HBPack.W16(b, 10, (((t[2] >> 16)) & 32767));
     HBPack.W16(b, 12, t[1]);
-    let pos = 18, prev = 0;
+    HBPack.W16(b, 18, (t[6] + Math.imul(t[7], 512) | 0));
+    let pos = 20, prev = 0;
     for (let i = 0; (i < n); i++) {
       let o = (8 + Math.imul(i, 12) | 0);
       pos = HBPack.WriteRecord(b, pos, t, o, prev);
@@ -3677,9 +9706,9 @@ export const HBPack = {
     return exact;
   },
   Check(b) {
-    if ((b.length < 18)) return 3;
+    if (((b.length < 18) || (((b[2] >= 3) && (b.length < 20))))) return 3;
     if (((b[0] !== 72) || (b[1] !== 66))) return 1;
-    if (((b[2] < 1) || (b[2] > 2))) return 2;
+    if (((b[2] < 1) || (b[2] > 3))) return 2;
     let r = new Int32Array(2);
     HBPack.Sum(b, 18, b.length, r);
     for (let i = 0; (i < 14); i++) r[0] = (((r[0] + Math.imul(b[i], ((i + 1 | 0))) | 0)) % 65521 | 0);
@@ -3698,11 +9727,11 @@ export const HBPack = {
     let cap = HBStore.Capacity(t);
     let n = new Int32Array(t.length);
     let r = new Int32Array(1);
-    let pos = 18, prev = 0, count = 0;
+    let more = ((b[2] >= 3) ? HBPack.R16(b, 18) : 0), pos = ((b[2] >= 3) ? 20 : 18), prev = 0, count = 0;
     while ((pos < b.length)) {
       if ((count >= cap)) return 5;
       let o = (8 + Math.imul(count, 12) | 0);
-      pos = HBPack.ReadRecord(b, pos, n, o, prev, r);
+      pos = HBPack.ReadRecordOf(b[2], b, pos, n, o, prev, r);
       if ((pos < 0)) return 6;
       if ((n[o] <= prev)) return 6;
       prev = n[o];
@@ -3714,7 +9743,9 @@ export const HBPack = {
     n[5] = HBPack.R16(b, 6);
     n[2] = HBPack.RevisionOf(b);
     n[1] = HBPack.R16(b, 12);
-    if ((((n[1] <= prev) || (n[4] < 1)) || (n[3] > 1))) return 6;
+    n[6] = (more & 511);
+    n[7] = (more >> 9);
+    if ((((((n[6] > 359) || (n[7] > 3)) || (n[1] <= prev)) || (n[4] < 1)) || (n[3] > 1))) return 6;
     copy(n, 0, t, 0, t.length);
     return 0;
   },
@@ -3780,9 +9811,7 @@ export const HBPlace = {
     return (((type === 0) || (type === 1)) || (type === 2));
   },
   OpeningLimit(type, max) {
-    if ((type === 3)) return ((max === 0) ? 500 : 3000);
-    if ((type === 4)) return ((max === 0) ? 700 : 3000);
-    return ((max === 0) ? 700 : 1000);
+    return HBCatalog.OpeningLimit(type, 0, max);
   },
   DoorFor(t, w, not) {
     if ((t[(w + 9 | 0)] === 0)) return 0;
@@ -3893,7 +9922,7 @@ export const HBPlace = {
     let n = 0, end = HBStore.At(t[0]);
     for (let o = 8; (o < end); o = (o + 12 | 0)) {
       if (((((t[(o + 1 | 0)] !== 3) || (t[(o + 2 | 0)] !== t[(w + 2 | 0)])) || (t[o] === self)) || (t[(o + 8 | 0)] === 3))) continue;
-      HBPlace.Footprint(t, o, 0, b);
+      HBPlace.Footprint(t, o, 0, 0, b);
       if (((((b[0] > (rect[0] - 250 | 0)) && (b[0] < (rect[2] + 250 | 0))) && (b[1] > (rect[1] - 250 | 0))) && (b[1] < (rect[3] + 250 | 0)))) n++;
     }
     return n;
@@ -3904,7 +9933,7 @@ export const HBPlace = {
     let end = HBStore.At(t[0]);
     for (let o = 8; (o < end); o = (o + 12 | 0)) {
       let kind = t[(o + 1 | 0)];
-      if ((((t[(o + 2 | 0)] !== t[(w + 2 | 0)]) || (((kind !== 5) && (kind !== 4)))) || !HBPlace.Footprint(t, o, 0, b))) continue;
+      if ((((t[(o + 2 | 0)] !== t[(w + 2 | 0)]) || (((kind !== 5) && (kind !== 4)))) || !HBPlace.Footprint(t, o, 0, 0, b))) continue;
       let u = (Math.abs(((((p[0] - b[0])) * b[2]) + (((p[1] - b[1])) * b[3]))) - b[4]), v = (Math.abs(((((p[1] - b[1])) * b[2]) - (((p[0] - b[0])) * b[3]))) - b[5]);
       if (((u < 900) && (v < 900))) return true;
     }
@@ -3922,6 +9951,7 @@ export const HBPlace = {
     ops[(r + 5 | 0)] = width;
     ops[(r + 6 | 0)] = height;
     ops[(r + 7 | 0)] = sill;
+    if ((ops[(r + 8 | 0)] !== type)) ops[(r + 10 | 0)] = 0;
     ops[(r + 8 | 0)] = type;
     ops[(r + 9 | 0)] = (HBPlace.IsDoor(type) ? hinge : 0);
     return HBPlace.Settle(t, ops);
@@ -3944,22 +9974,59 @@ export const HBPlace = {
     return HBPlace.OpeningSized(t, ops, level, x, y, type, 0, 0, (-1));
   },
   OpeningSized(t, ops, level, x, y, type, width, height, sill) {
+    return HBPlace.OpeningAs(t, ops, level, x, y, type, 0, width, height, sill);
+  },
+  OpeningAs(t, ops, level, x, y, type, style, width, height, sill) {
     ops[0] = 0;
     let s = new Float64Array(1);
     let w = HBTools.NearestWall(t, level, x, y, 700, s);
     if ((w < 0)) return 25;
     if ((type < 0)) type = HBPlace.DoorFor(t, w, 0);
     if (HBPlace.IntoAir(t, w, type)) return 30;
-    if ((width === 0)) width = HBTools.OpeningSize(type, 0);
-    if ((height === 0)) height = HBTools.OpeningSize(type, 1);
-    if ((sill < 0)) sill = HBTools.OpeningSize(type, 2);
-    let at = HBPlace.Fit(t, w, 0, s[0], width, 600), least = HBPlace.OpeningLimit(type, 0);
+    style = HBCatalog.Clamped(style, HBCatalog.OpeningStyles(type));
+    if ((width === 0)) width = HBCatalog.OpeningSizeOf(type, style, 0);
+    if ((height === 0)) height = HBCatalog.OpeningSizeOf(type, style, 1);
+    if ((sill < 0)) sill = HBCatalog.OpeningSizeOf(type, style, 2);
+    let at = HBPlace.Fit(t, w, 0, s[0], width, 600), least = HBCatalog.OpeningLimit(type, style, 0);
     while (((at < 0) && (width > least))) {
       width = Math.max(least, (width - 100 | 0));
       at = HBPlace.Fit(t, w, 0, s[0], width, 600);
     }
     if ((at < 0)) return 7;
-    return HBPlace.PutOpening(t, ops, 0, w, at, width, height, sill, type, HBPlace.Swing(t, w, 0, at, width));
+    let code = HBPlace.PutOpening(t, ops, 0, w, at, width, height, sill, type, HBPlace.Swing(t, w, 0, at, width));
+    if ((code === 0)) ops[12] = style;
+    return code;
+  },
+  OpeningStyle(t, ops, id, style) {
+    ops[0] = 0;
+    let o = HBStore.Find(t, id);
+    if (((o < 0) || (t[(o + 1 | 0)] !== 3))) return 13;
+    let type = t[(o + 8 | 0)], was = t[(o + 10 | 0)], width = t[(o + 5 | 0)], high = t[(o + 6 | 0)], sill = t[(o + 7 | 0)];
+    if (((style < 0) || (style >= HBCatalog.OpeningStyles(type)))) return 9;
+    if ((style === was)) return 19;
+    let w = HBStore.Find(t, t[(o + 3 | 0)]), at = t[(o + 4 | 0)], least = HBCatalog.OpeningLimit(type, style, 0);
+    let usual = (((width === HBCatalog.OpeningSizeOf(type, was, 0)) && (high === HBCatalog.OpeningSizeOf(type, was, 1))) && (sill === HBCatalog.OpeningSizeOf(type, was, 2)));
+    if (((usual || (width < least)) || (width > HBCatalog.OpeningLimit(type, style, 1)))) {
+      let mid = (at + (width * 0.5));
+      width = HBCatalog.OpeningSizeOf(type, style, 0);
+      if ((usual || (type !== 3))) {
+        high = HBCatalog.OpeningSizeOf(type, style, 1);
+        sill = HBCatalog.OpeningSizeOf(type, style, 2);
+      }
+      at = HBPlace.Fit(t, w, id, mid, width, 600);
+      while (((at < 0) && (width > least))) {
+        width = Math.max(least, (width - 100 | 0));
+        at = HBPlace.Fit(t, w, id, mid, width, 600);
+      }
+      if ((at < 0)) return 7;
+    }
+    let code = HBPlace.PutOpening(t, ops, id, w, at, width, high, sill, type, t[(o + 9 | 0)]);
+    if ((code === 19)) {
+      HBEdit.AddCopy(ops, t, id);
+      code = 0;
+    }
+    if ((code === 0)) ops[12] = style;
+    return code;
   },
   OpeningSpan(t, ops, wall, a, b, z0, z1, type) {
     ops[0] = 0;
@@ -4011,12 +10078,15 @@ export const HBPlace = {
     ops[0] = 0;
     let o = HBStore.Find(t, id);
     if (((o < 0) || (t[(o + 1 | 0)] !== 3))) return 13;
-    let w = HBStore.Find(t, t[(o + 3 | 0)]), type = t[(o + 8 | 0)], a = t[(o + 4 | 0)], b = (a + t[(o + 5 | 0)] | 0);
+    let w = HBStore.Find(t, t[(o + 3 | 0)]), type = t[(o + 8 | 0)], style = t[(o + 10 | 0)], a = t[(o + 4 | 0)], b = (a + t[(o + 5 | 0)] | 0);
     let lim = new Float64Array(2);
     if (!HBPlace.Clear(t, w, id, (((a + b | 0)) * 0.5), lim)) return 8;
     let width = Math.imul(HBGrid.Round(((((e === 0) ? (b - along) : (along - a))) / 100)), 100);
-    if (((HBPlace.IsDoor(type) && (width > HBPlace.OpeningLimit(type, 1))) && !HBPlace.IntoAir(t, w, 4))) type = 4;
-    width = Math.max(HBPlace.OpeningLimit(type, 0), Math.min(HBPlace.OpeningLimit(type, 1), width));
+    if (((HBPlace.IsDoor(type) && (width > HBCatalog.OpeningLimit(type, style, 1))) && !HBPlace.IntoAir(t, w, 4))) {
+      type = 4;
+      style = 0;
+    }
+    width = Math.max(HBCatalog.OpeningLimit(type, style, 0), Math.min(HBCatalog.OpeningLimit(type, style, 1), width));
     width = Math.min(width, ((e === 0) ? (b - (Math.trunc(lim[0]) | 0) | 0) : ((Math.trunc(lim[1]) | 0) - a | 0)));
     if ((width < 300)) return 7;
     return HBPlace.PutOpening(t, ops, id, w, ((e === 0) ? (b - width | 0) : a), width, t[(o + 6 | 0)], t[(o + 7 | 0)], type, t[(o + 9 | 0)]);
@@ -4049,7 +10119,7 @@ export const HBPlace = {
     ops[(r + 9 | 0)] = (((ops[(r + 9 | 0)] + 1 | 0)) % 4 | 0);
     return 0;
   },
-  Obstacles(t, level, self, high, cx, cy, ux, uy, hu, hn, from, to, hard) {
+  Obstacles(t, level, self, low, high, cx, cy, ux, uy, hu, hn, from, to, hard) {
     let n = 0, end = HBStore.At(t[0]);
     let b = new Float64Array(6);
     for (let o = 8; ((o < end) && (n < from.length)); o = (o + 12 | 0)) {
@@ -4075,7 +10145,7 @@ export const HBPlace = {
         n++;
         continue;
       }
-      if (!HBPlace.Footprint(t, o, high, b)) continue;
+      if (!HBPlace.Footprint(t, o, low, high, b)) continue;
       let mx = (b[0] - cx), my = (b[1] - cy), along = Math.abs(((b[2] * ux) + (b[3] * uy))), across = Math.abs(((b[3] * ux) - (b[2] * uy)));
       if ((Math.abs(((ux * my) - (uy * mx))) >= (((hn + (across * b[4])) + (along * b[5])) - 5))) continue;
       let s = ((mx * ux) + (my * uy)), e = (((along * b[4]) + (across * b[5])) + hu);
@@ -4086,10 +10156,12 @@ export const HBPlace = {
     }
     return n;
   },
-  Footprint(t, o, high, b) {
+  Footprint(t, o, low, high, b) {
     let kind = t[(o + 1 | 0)];
     if ((kind === 6)) {
       if ((t[(o + 6 | 0)] === 24)) return false;
+      let under = HBProps.MountAt(t, o);
+      if (((low >= (under + t[(o + 9 | 0)] | 0)) || (((under > 0) && ((low + high | 0) <= under))))) return false;
       b[0] = t[(o + 3 | 0)];
       b[1] = t[(o + 4 | 0)];
       b[2] = HBStore.Cos(t[(o + 5 | 0)]);
@@ -4109,6 +10181,7 @@ export const HBPlace = {
       return true;
     }
     if (((kind === 4) && (t[(o + 7 | 0)] === 1))) {
+      if ((low > 0)) return false;
       b[0] = (((t[(o + 3 | 0)] + t[(o + 5 | 0)] | 0)) * 0.5);
       b[1] = (((t[(o + 4 | 0)] + t[(o + 6 | 0)] | 0)) * 0.5);
       b[2] = 1;
@@ -4119,7 +10192,8 @@ export const HBPlace = {
     }
     if ((kind !== 3)) return false;
     let window = (t[(o + 8 | 0)] === 3);
-    if ((window && (((high <= 1200) || (high <= t[(o + 7 | 0)]))))) return false;
+    if ((window && (((low > 0) ? ((low >= (t[(o + 7 | 0)] + t[(o + 6 | 0)] | 0)) || ((low + high | 0) <= t[(o + 7 | 0)])) : ((high <= 1200) || (high <= t[(o + 7 | 0)])))))) return false;
+    if ((!window && (low >= t[(o + 6 | 0)]))) return false;
     let w = HBStore.Find(t, t[(o + 3 | 0)]);
     let len = HBStore.WallLength(t, w), mid = (t[(o + 4 | 0)] + (t[(o + 5 | 0)] * 0.5));
     b[2] = (((t[(w + 5 | 0)] - t[(w + 3 | 0)] | 0)) / len);
@@ -4130,10 +10204,10 @@ export const HBPlace = {
     b[5] = ((t[(w + 8 | 0)] * 0.5) + ((window ? 200 : 700)));
     return true;
   },
-  Slide(t, level, self, high, cx, cy, ux, uy, hu, hn, reach, flush) {
+  Slide(t, level, self, low, high, cx, cy, ux, uy, hu, hn, reach, flush) {
     let from = new Float64Array(96), to = new Float64Array(96);
     let hard = new Int32Array(96);
-    let n = HBPlace.Obstacles(t, level, self, high, cx, cy, ux, uy, hu, hn, from, to, hard);
+    let n = HBPlace.Obstacles(t, level, self, low, high, cx, cy, ux, uy, hu, hn, from, to, hard);
     let lo = (-reach), hi = reach;
     for (let i = 0; (i < n); i++) {
       if ((hard[i] !== 1)) continue;
@@ -4157,8 +10231,9 @@ export const HBPlace = {
   Blocked(t, level, self, type, x, y, rot, w, d, high) {
     let from = new Float64Array(96), to = new Float64Array(96);
     let hard = new Int32Array(96);
+    let o = ((self > 0) ? HBStore.Find(t, self) : (-1)), low = HBPlace.Under(t, level, type, (((o < 0) || (t[(o + 1 | 0)] !== 6)) ? 0 : t[(o + 10 | 0)]), high);
     let c = HBStore.Cos(rot), s = HBStore.Sin(rot);
-    let n = HBPlace.Obstacles(t, level, self, high, x, y, (-s), c, (w * 0.5), (d * 0.5), from, to, hard);
+    let n = HBPlace.Obstacles(t, level, self, low, high, x, y, (-s), c, (w * 0.5), (d * 0.5), from, to, hard);
     for (let i = 0; (i < n); i++) {
       if (((type === 24) && (hard[i] !== 1))) continue;
       let slack = ((hard[i] === 1) ? 20 : 5);
@@ -4166,25 +10241,155 @@ export const HBPlace = {
     }
     return false;
   },
+  Under(t, level, type, style, high) {
+    if (!HBCatalog.Hangs(type, style)) return 0;
+    let o = HBStore.Find(t, level);
+    return HBCatalog.MountOf(type, HBCatalog.Clamped(style, HBCatalog.Styles(type)), high, ((o < 0) ? 2440 : t[(o + 4 | 0)]));
+  },
   SizeLimit(type, which, max) {
-    let usual = HBSchema.FurnitureSize(type, which);
-    if ((type === 24)) return ((max === 0) ? 600 : 5000);
-    if ((type === 5)) return ((which === 0) ? (((max === 0) ? 300 : 4500)) : ((max === 0) ? 300 : 1200));
-    if ((type === 11)) return ((which === 0) ? (((max === 0) ? 600 : 4500)) : ((max === 0) ? 400 : 800));
-    if ((type === 4)) return ((which === 0) ? (((max === 0) ? 600 : 3500)) : ((max === 0) ? 500 : 1400));
-    if ((type === 17)) return ((which === 0) ? (((max === 0) ? 400 : 4500)) : ((max === 0) ? 200 : 600));
-    if ((type === 3)) return ((which === 0) ? (((max === 0) ? 1300 : 3500)) : ((max === 0) ? 750 : 1200));
-    if ((type === 0)) return ((which === 0) ? (((max === 0) ? 800 : 2200)) : ((max === 0) ? 1900 : 2300));
-    return ((max === 0) ? (Math.imul(usual, 6) / 10 | 0) : (Math.imul(usual, 16) / 10 | 0));
+    let usual = HBSchema.FurnitureSize(type, which), a = (Math.imul(usual, 6) / 10 | 0), e = (Math.imul(usual, 16) / 10 | 0);
+    let wide = (which === 0);
+    switch (type) {
+      case 24:
+        a = 600;
+        e = 5000;
+        break;
+      case 5:
+        a = 300;
+        e = (wide ? 4500 : 1200);
+        break;
+      case 33:
+        a = (wide ? 300 : 200);
+        e = (wide ? 4500 : 700);
+        break;
+      case 32:
+        a = (wide ? 800 : 600);
+        e = (wide ? 4500 : 1600);
+        break;
+      case 11:
+        a = (wide ? 600 : 400);
+        e = (wide ? 4500 : 800);
+        break;
+      case 4:
+        a = (wide ? 600 : 500);
+        e = (wide ? 3500 : 1600);
+        break;
+      case 17:
+        a = (wide ? 400 : 200);
+        e = (wide ? 4500 : 600);
+        break;
+      case 3:
+        a = (wide ? 1300 : 750);
+        e = (wide ? 3500 : 1200);
+        break;
+      case 29:
+        a = (wide ? 1700 : 1200);
+        e = (wide ? 4500 : 3500);
+        break;
+      case 0:
+        a = (wide ? 800 : 900);
+        e = (wide ? 2200 : 2300);
+        break;
+      case 25:
+        if (wide) e = 1700;
+        break;
+      case 1:
+        a = (wide ? 900 : 450);
+        e = (wide ? 2600 : 1700);
+        break;
+      case 2:
+        if (wide) e = 1300;
+        break;
+      case 7:
+        a = 380;
+        e = (wide ? 2200 : 800);
+        break;
+      case 9:
+        a = 750;
+        e = 2400;
+        break;
+      case 10:
+        a = (wide ? 650 : 1150);
+        e = (wide ? 1700 : 2100);
+        break;
+      case 12:
+        a = 230;
+        e = 900;
+        break;
+      case 21:
+        a = (wide ? 900 : 60);
+        break;
+      case 20:
+        if (wide) a = 400;
+        break;
+      case 22:
+        if (!wide) e = 1500;
+        break;
+      case 27:
+        if (wide) a = 600;
+        break;
+      case 28:
+        if (wide) e = 1600;
+        break;
+      case 31:
+        if (wide) {
+          a = 500;
+          e = 2600;
+        }
+        break;
+      case 35:
+        if (wide) e = 1600;
+        break;
+      case 37:
+        if (!wide) {
+          a = 150;
+          e = 1000;
+        }
+        break;
+      case 38:
+        a = (wide ? 300 : 60);
+        if (wide) e = 2500;
+        break;
+      case 39:
+        if (wide) {
+          a = 600;
+          e = 2600;
+        }
+        break;
+      case 41:
+        a = (wide ? 300 : 20);
+        e = (wide ? 2500 : 500);
+        break;
+      case 42:
+        if (!wide) {
+          a = 350;
+          e = 2800;
+        }
+        break;
+      case 45:
+        a = (wide ? 300 : 80);
+        if (wide) e = 2200;
+        break;
+      case 47:
+        if (wide) {
+          a = 500;
+          e = 4500;
+        }
+        break;
+      default:
+        break;
+    }
+    return ((max === 0) ? a : ((e > 6000) ? 6000 : e));
   },
   Stretches(type) {
-    return ((((type === 5) || (type === 11)) || (type === 4)) || (type === 17));
+    return (((((((((type === 5) || (type === 11)) || (type === 4)) || (type === 17)) || (type === 33)) || (type === 32)) || (type === 31)) || (type === 47)) || (type === 38));
   },
   InRows(type) {
-    return (((((((((HBPlace.Stretches(type) || (type === 2)) || (type === 6)) || (type === 7)) || (type === 15)) || (type === 13)) || (type === 14)) || (type === 16)) || (type === 10)) || (type === 9));
+    if (((type === 38) || (type === 32))) return false;
+    return ((((((((((((HBPlace.Stretches(type) || (type === 2)) || (type === 6)) || (type === 7)) || (type === 15)) || (type === 13)) || (type === 14)) || (type === 16)) || (type === 10)) || (type === 9)) || (type === 35)) || (type === 34)) || (type === 27));
   },
   StandsFree(type) {
-    return ((((type === 4) || (type === 20)) || (type === 19)) || (type === 24));
+    return ((((((((((((type === 4) || (type === 20)) || (type === 19)) || (type === 24)) || (type === 32)) || (type === 28)) || (type === 30)) || (type === 43)) || (type === 40)) || (type === 46)) || (type === 48)) || (type === 49));
   },
   Limited(v, type, which) {
     if ((v <= 0)) return HBSchema.FurnitureSize(type, which);
@@ -4202,7 +10407,8 @@ export const HBPlace = {
     }
     return at;
   },
-  Spot(t, level, self, type, w, d, high, p) {
+  Spot(t, level, self, type, style, w, d, high, p) {
+    let low = HBPlace.Under(t, level, type, style, high);
     let x = p[0], y = p[1];
     let rot = (Math.trunc(p[2]) | 0);
     let auto = (rot < 0);
@@ -4225,10 +10431,10 @@ export const HBPlace = {
       if (back) {
         let chair = ((auto && (type === 1)) ? 900 : 0), off = (face + hn), at = Math.imul(HBGrid.Round((s[0] / 50)), 50);
         let cx = ((t[(q + 3 | 0)] + (ux * at)) + (nx * off)), cy = ((t[(q + 4 | 0)] + (uy * at)) + (ny * off));
-        let go = HBPlace.Slide(t, level, self, high, (cx + (nx * chair)), (cy + (ny * chair)), ux, uy, hu, hn, 600, HBPlace.InRows(type));
+        let go = HBPlace.Slide(t, level, self, low, high, (cx + (nx * chair)), (cy + (ny * chair)), ux, uy, hu, hn, 600, HBPlace.InRows(type));
         if (((go >= 1000000000) && (chair > 0))) {
           chair = 0;
-          go = HBPlace.Slide(t, level, self, high, cx, cy, ux, uy, hu, hn, 600, HBPlace.InRows(type));
+          go = HBPlace.Slide(t, level, self, low, high, cx, cy, ux, uy, hu, hn, 600, HBPlace.InRows(type));
         }
         if ((go >= 1000000000)) return 23;
         p[0] = HBGrid.Round(((cx + (nx * chair)) + (ux * go)));
@@ -4242,9 +10448,9 @@ export const HBPlace = {
     p[2] = rot;
     if ((type !== 24)) {
       let fx = HBStore.Cos(rot), fy = HBStore.Sin(rot);
-      let a = HBPlace.Slide(t, level, self, high, x, y, (-fy), fx, (w * 0.5), (d * 0.5), 600, false);
+      let a = HBPlace.Slide(t, level, self, low, high, x, y, (-fy), fx, (w * 0.5), (d * 0.5), 600, false);
       if ((a !== 0)) {
-        let b = HBPlace.Slide(t, level, self, high, x, y, fx, fy, (d * 0.5), (w * 0.5), 600, false);
+        let b = HBPlace.Slide(t, level, self, low, high, x, y, fx, fy, (d * 0.5), (w * 0.5), 600, false);
         if (((a >= 1000000000) && (b >= 1000000000))) return 23;
         if ((Math.abs(a) <= Math.abs(b))) {
           x = (x - (fy * a));
@@ -4260,7 +10466,7 @@ export const HBPlace = {
     p[1] = HBGrid.Round(y);
     return 0;
   },
-  PutFurniture(t, ops, level, id, type, p, w, d, high) {
+  PutFurniture(t, ops, level, id, type, style, p, w, d, high) {
     ops[0] = 0;
     let r = ((id > 0) ? HBEdit.AddCopy(ops, t, id) : HBEdit.Add(ops, 1, 0, 6, level));
     if ((r < 0)) return 13;
@@ -4271,21 +10477,27 @@ export const HBPlace = {
     ops[(r + 7 | 0)] = w;
     ops[(r + 8 | 0)] = d;
     ops[(r + 9 | 0)] = high;
+    ops[(r + 10 | 0)] = style;
     ops[(r + 11 | 0)] = 0;
     return HBPlace.Settle(t, ops);
   },
   Furniture(t, ops, level, type, x, y, rot, w, d) {
+    return HBPlace.FurnitureAs(t, ops, level, type, 0, x, y, rot, w, d, 0);
+  },
+  FurnitureAs(t, ops, level, type, style, x, y, rot, w, d, high) {
     ops[0] = 0;
     if ((HBStore.Find(t, level) < 0)) return 2;
-    if (((type < 0) || (type >= 25))) return 9;
-    w = HBPlace.Limited(w, type, 0);
-    d = HBPlace.Limited(d, type, 1);
+    if (((type < 0) || (type >= 50))) return 9;
+    style = HBCatalog.Clamped(style, HBCatalog.Styles(type));
+    w = HBPlace.Limited(((w > 0) ? w : HBCatalog.SizeOf(type, style, 0)), type, 0);
+    d = HBPlace.Limited(((d > 0) ? d : HBCatalog.SizeOf(type, style, 1)), type, 1);
+    if ((high <= 0)) high = HBCatalog.SizeOf(type, style, 2);
     let p = new Float64Array(3);
     p[0] = x;
     p[1] = y;
     p[2] = rot;
-    let high = HBSchema.FurnitureSize(type, 2), code = HBPlace.Spot(t, level, 0, type, w, d, high, p);
-    return ((code !== 0) ? code : HBPlace.PutFurniture(t, ops, level, 0, type, p, w, d, high));
+    let code = HBPlace.Spot(t, level, 0, type, style, w, d, high, p);
+    return ((code !== 0) ? code : HBPlace.PutFurniture(t, ops, level, 0, type, style, p, w, d, high));
   },
   Facing(ops) {
     if ((ops[0] < 1)) return 0;
@@ -4299,9 +10511,9 @@ export const HBPlace = {
     p[0] = x;
     p[1] = y;
     p[2] = ((rot === (-2)) ? t[(o + 5 | 0)] : rot);
-    let type = t[(o + 6 | 0)], w = t[(o + 7 | 0)], d = t[(o + 8 | 0)], high = t[(o + 9 | 0)];
-    let code = HBPlace.Spot(t, t[(o + 2 | 0)], id, type, w, d, high, p);
-    return ((code !== 0) ? code : HBPlace.PutFurniture(t, ops, 0, id, type, p, w, d, high));
+    let type = t[(o + 6 | 0)], w = t[(o + 7 | 0)], d = t[(o + 8 | 0)], high = t[(o + 9 | 0)], style = t[(o + 10 | 0)];
+    let code = HBPlace.Spot(t, t[(o + 2 | 0)], id, type, style, w, d, high, p);
+    return ((code !== 0) ? code : HBPlace.PutFurniture(t, ops, 0, id, type, style, p, w, d, high));
   },
   FurnitureTurn(t, ops, id, by) {
     ops[0] = 0;
@@ -4313,7 +10525,20 @@ export const HBPlace = {
     ops[0] = 0;
     let o = HBStore.Find(t, id);
     if (((o < 0) || (t[(o + 1 | 0)] !== 6))) return 13;
-    let type = t[(o + 6 | 0)], rot = t[(o + 5 | 0)];
+    return HBPlace.Resize(t, ops, o, t[(o + 10 | 0)], w, d, high);
+  },
+  FurnitureStyle(t, ops, id, style) {
+    ops[0] = 0;
+    let o = HBStore.Find(t, id);
+    if (((o < 0) || (t[(o + 1 | 0)] !== 6))) return 13;
+    let type = t[(o + 6 | 0)], was = HBProps.StyleOf(t, o);
+    if (((style < 0) || (style >= HBCatalog.Styles(type)))) return 9;
+    let usual = (((t[(o + 7 | 0)] === HBCatalog.SizeOf(type, was, 0)) && (t[(o + 8 | 0)] === HBCatalog.SizeOf(type, was, 1))) && (t[(o + 9 | 0)] === HBCatalog.SizeOf(type, was, 2)));
+    if (((usual || (HBCatalog.PresetOf(type, was) > 0)) || (HBCatalog.PresetOf(type, style) > 0))) return HBPlace.Resize(t, ops, o, style, HBCatalog.SizeOf(type, style, 0), HBCatalog.SizeOf(type, style, 1), HBCatalog.SizeOf(type, style, 2));
+    return HBPlace.Resize(t, ops, o, style, 0, 0, 0);
+  },
+  Resize(t, ops, o, style, w, d, high) {
+    let id = t[o], type = t[(o + 6 | 0)], rot = t[(o + 5 | 0)];
     w = ((w > 0) ? HBPlace.Limited(w, type, 0) : t[(o + 7 | 0)]);
     d = ((d > 0) ? HBPlace.Limited(d, type, 1) : t[(o + 8 | 0)]);
     if ((high <= 0)) high = t[(o + 9 | 0)];
@@ -4323,28 +10548,28 @@ export const HBPlace = {
     p[1] = (t[(o + 4 | 0)] + (fy * k));
     p[2] = rot;
     if ((type !== 24)) {
-      let go = HBPlace.Slide(t, t[(o + 2 | 0)], id, high, p[0], p[1], (-fy), fx, (w * 0.5), (d * 0.5), 600, false);
+      let go = HBPlace.Slide(t, t[(o + 2 | 0)], id, HBPlace.Under(t, t[(o + 2 | 0)], type, style, high), high, p[0], p[1], (-fy), fx, (w * 0.5), (d * 0.5), 600, false);
       if ((go >= 1000000000)) return 23;
       p[0] = (p[0] - (fy * go));
       p[1] = (p[1] + (fx * go));
     }
-    return HBPlace.PutFurniture(t, ops, 0, id, type, p, w, d, high);
+    return HBPlace.PutFurniture(t, ops, 0, id, type, style, p, w, d, high);
   },
   FurnitureStretch(t, ops, id, side, x, y) {
     ops[0] = 0;
     let o = HBStore.Find(t, id);
     if (((o < 0) || (t[(o + 1 | 0)] !== 6))) return 13;
-    let type = t[(o + 6 | 0)], rot = t[(o + 5 | 0)], was = t[(o + 7 | 0)], d = t[(o + 8 | 0)], high = t[(o + 9 | 0)];
+    let type = t[(o + 6 | 0)], rot = t[(o + 5 | 0)], was = t[(o + 7 | 0)], d = t[(o + 8 | 0)], high = t[(o + 9 | 0)], style = t[(o + 10 | 0)];
     let sign = ((side === 0) ? 1 : (-1)), ux = ((-HBStore.Sin(rot)) * sign), uy = (HBStore.Cos(rot) * sign);
     let fixX = (t[(o + 3 | 0)] - ((ux * was) * 0.5)), fixY = (t[(o + 4 | 0)] - ((uy * was) * 0.5));
     let w = HBPlace.Limited(Math.max(1, Math.imul(HBGrid.Round(((((((x - fixX)) * ux) + (((y - fixY)) * uy))) / 50)), 50)), type, 0);
-    w = Math.min(w, ((Math.trunc(HBPlace.Free(t, t[(o + 2 | 0)], id, high, (fixX + (ux * 50)), (fixY + (uy * 50)), ux, uy, 50, (d * 0.5), 6000)) | 0) + 100 | 0));
+    w = Math.min(w, ((Math.trunc(HBPlace.Free(t, t[(o + 2 | 0)], id, HBPlace.Under(t, t[(o + 2 | 0)], type, style, high), high, (fixX + (ux * 50)), (fixY + (uy * 50)), ux, uy, 50, (d * 0.5), 6000)) | 0) + 100 | 0));
     if ((w < HBPlace.SizeLimit(type, 0, 0))) return 23;
     let p = new Float64Array(3);
     p[0] = (fixX + ((ux * w) * 0.5));
     p[1] = (fixY + ((uy * w) * 0.5));
     p[2] = rot;
-    return HBPlace.PutFurniture(t, ops, 0, id, type, p, w, d, high);
+    return HBPlace.PutFurniture(t, ops, 0, id, type, style, p, w, d, high);
   },
   FurnitureGrip(t, id, x, y, reach) {
     let o = HBStore.Find(t, id);
@@ -4353,10 +10578,10 @@ export const HBPlace = {
     let near = (half - Math.min(reach, (half * 0.6)));
     return ((a > near) ? 0 : ((a < (-near)) ? 1 : (-1)));
   },
-  Free(t, level, self, high, cx, cy, ux, uy, hu, hn, reach) {
+  Free(t, level, self, low, high, cx, cy, ux, uy, hu, hn, reach) {
     let from = new Float64Array(96), to = new Float64Array(96);
     let hard = new Int32Array(96);
-    let n = HBPlace.Obstacles(t, level, self, high, cx, cy, ux, uy, hu, hn, from, to, hard);
+    let n = HBPlace.Obstacles(t, level, self, low, high, cx, cy, ux, uy, hu, hn, from, to, hard);
     for (let i = 0; (i < n); i++) if ((((to[i] > 1) && (from[i] > (-20))) && (from[i] < reach))) reach = from[i];
     return Math.max(0, reach);
   },
@@ -4384,7 +10609,7 @@ export const HBPlace = {
     p[0] = (x0 + ((ux * slim) * 0.5));
     p[1] = (y0 + ((uy * slim) * 0.5));
     p[2] = (-((100 + deg | 0)) | 0);
-    let code = HBPlace.Spot(t, level, 0, type, slim, d, high, p);
+    let code = HBPlace.Spot(t, level, 0, type, 0, slim, d, high, p);
     if ((code !== 0)) return code;
     let vx = (-HBStore.Sin((Math.trunc(p[2]) | 0))), vy = HBStore.Cos((Math.trunc(p[2]) | 0)), same = ((vx * ux) + (vy * uy));
     if (((same < 0.7) && (same > (-0.7)))) return HBPlace.Furniture(t, ops, level, type, x0, y0, (-((100 + deg | 0)) | 0), 0, 0);
@@ -4393,16 +10618,16 @@ export const HBPlace = {
       vy = (-vy);
     }
     if ((type !== 24)) {
-      let room = ((Math.trunc(HBPlace.Free(t, level, 0, high, p[0], p[1], vx, vy, (slim * 0.5), (d * 0.5), 6000)) | 0) + slim | 0);
+      let room = ((Math.trunc(HBPlace.Free(t, level, 0, HBPlace.Under(t, level, type, 0, high), high, p[0], p[1], vx, vy, (slim * 0.5), (d * 0.5), 6000)) | 0) + slim | 0);
       if (((w > room) || ((((q >= 0) && ((room - w | 0) <= 200)) && (room <= HBPlace.SizeLimit(type, 0, 1)))))) w = room;
     }
     p[0] = (p[0] + ((vx * ((w - slim | 0))) * 0.5));
     p[1] = (p[1] + ((vy * ((w - slim | 0))) * 0.5));
     if (HBPlace.Blocked(t, level, 0, type, p[0], p[1], (Math.trunc(p[2]) | 0), w, d, high)) {
-      code = HBPlace.Spot(t, level, 0, type, w, d, high, p);
+      code = HBPlace.Spot(t, level, 0, type, 0, w, d, high, p);
       if ((code !== 0)) return code;
     }
-    return HBPlace.PutFurniture(t, ops, level, 0, type, p, w, d, high);
+    return HBPlace.PutFurniture(t, ops, level, 0, type, 0, p, w, d, high);
   },
   Stair(t, ops, level, x, y, dir) {
     ops[0] = 0;
@@ -4452,7 +10677,7 @@ export const HBPlace = {
         }
       }
       let foot = 550;
-      let go = HBPlace.Slide(without, level, 0, 1000, (px + ((cx * ((run - foot | 0))) * 0.5)), (py + ((cy * ((run - foot | 0))) * 0.5)), cx, cy, (((run + foot | 0)) * 0.5), (wide * 0.5), 600, false);
+      let go = HBPlace.Slide(without, level, 0, 0, 1000, (px + ((cx * ((run - foot | 0))) * 0.5)), (py + ((cy * ((run - foot | 0))) * 0.5)), cx, cy, (((run + foot | 0)) * 0.5), (wide * 0.5), 600, false);
       if (((go >= 1000000000) || (Math.abs(go) >= best))) continue;
       best = Math.abs(go);
       found = a;
@@ -4535,7 +10760,7 @@ export const HBPlace = {
           b[4] = (t[(o + 8 | 0)] * 0.5);
           b[5] = (t[(o + 7 | 0)] * 0.5);
         }
-        else HBPlace.Footprint(t, o, 0, b);
+        else HBPlace.Footprint(t, o, 0, 0, b);
         let u = ((((x - b[0])) * b[2]) + (((y - b[1])) * b[3])), v = ((((y - b[1])) * b[2]) - (((x - b[0])) * b[3]));
         let top = ((kind === 6) ? (t[(o + 9 | 0)] + 50 | 0) : 4000);
         if ((((Math.abs(u) <= (b[4] + 20)) && (Math.abs(v) <= (b[5] + 20))) && (z <= top))) r = (((rug ? 650000000 : ((kind === 5) ? 400000000 : 200000000))) + (b[4] * b[5]));
@@ -4597,7 +10822,15 @@ export const HBProps = {
   P_BOOK: 46,
   P_LEAF2: 47,
   P_PANEL: 48,
-  MATERIALS: 49,
+  P_BRICK: 49,
+  P_COPPER: 50,
+  P_FELT: 51,
+  P_LEATHER: 52,
+  P_GREY: 53,
+  P_PAINT: 54,
+  P_DENIM: 55,
+  P_MIRROR: 56,
+  MATERIALS: 57,
   S_KIND: 0,
   S_TYPE: 1,
   S_W: 2,
@@ -4706,6 +10939,22 @@ export const HBProps = {
         return 7190106;
       case 48:
         return 14538438;
+      case 49:
+        return 11098175;
+      case 50:
+        return 12745290;
+      case 51:
+        return 3112276;
+      case 52:
+        return 9132602;
+      case 53:
+        return 10725291;
+      case 54:
+        return 3960741;
+      case 55:
+        return 3493999;
+      case 56:
+        return 12834268;
       default:
         return 16711935;
     }
@@ -4714,7 +10963,7 @@ export const HBProps = {
     return ((((((((mat === 34) || (mat === 37)) || (mat === 38)) || (mat === 45)) || (mat === 10)) || (mat === 8)) || (mat === 12)) || (mat === 13));
   },
   HasServices(type) {
-    return ((((((((((type === 2) || (type === 6)) || (type === 7)) || (type === 8)) || (type === 9)) || (type === 10)) || (type === 12)) || (type === 13)) || (type === 14)) || (type === 15));
+    return (((((((((((((type === 2) || (type === 6)) || (type === 7)) || (type === 8)) || (type === 9)) || (type === 10)) || (type === 12)) || (type === 13)) || (type === 14)) || (type === 15)) || (type === 35)) || (type === 36)) || (type === 37));
   },
   Shape(t, o, s) {
     let kind = t[(o + 1 | 0)];
@@ -4726,6 +10975,7 @@ export const HBProps = {
       s[2] = t[(o + 7 | 0)];
       s[3] = t[(o + 8 | 0)];
       s[4] = t[(o + 9 | 0)];
+      s[5] = HBProps.StyleOf(t, o);
       return true;
     }
     if ((kind === 3)) {
@@ -4735,7 +10985,7 @@ export const HBProps = {
       s[2] = t[(o + 5 | 0)];
       s[3] = t[(w + 8 | 0)];
       s[4] = t[(o + 6 | 0)];
-      if ((s[1] < 3)) s[5] = HBProps.Swing(t, o, w);
+      s[5] = (HBProps.Swing(t, o, w) + Math.imul(4, HBProps.StyleOf(t, o)) | 0);
       return true;
     }
     if ((kind === 5)) {
@@ -4755,7 +11005,20 @@ export const HBProps = {
     }
     return false;
   },
+  StyleOf(t, o) {
+    let piece = (t[(o + 1 | 0)] === 6);
+    let style = t[(o + 10 | 0)], type = (piece ? t[(o + 6 | 0)] : t[(o + 8 | 0)]);
+    return ((style === 0) ? 0 : HBCatalog.Clamped(style, (piece ? HBCatalog.Styles(type) : HBCatalog.OpeningStyles(type))));
+  },
+  MountAt(t, o) {
+    if (!HBCatalog.Hangs(t[(o + 6 | 0)], t[(o + 10 | 0)])) return 0;
+    let lv = HBStore.Find(t, t[(o + 2 | 0)]);
+    return HBCatalog.MountOf(t[(o + 6 | 0)], HBProps.StyleOf(t, o), t[(o + 9 | 0)], ((lv < 0) ? 2440 : t[(lv + 4 | 0)]));
+  },
   Swing(t, o, w) {
+    let type = t[(o + 8 | 0)], look = t[(o + 10 | 0)];
+    if ((type === 4)) return 0;
+    if ((type === 3)) return ((((((look === 1) || (look === 4)) || (look === 5))) && (HBProps.Outside(t, w) < 0)) ? 2 : 0);
     let e = (t[(o + 9 | 0)] & 3);
     if (((t[(w + 9 | 0)] !== 1) || (e > 1))) return e;
     return ((HBProps.Outside(t, w) < 0) ? (e + 2 | 0) : e);
@@ -4787,6 +11050,7 @@ export const HBProps = {
     if ((kind === 6)) {
       p[3] = HBStore.Cos(t[(o + 5 | 0)]);
       p[4] = HBStore.Sin(t[(o + 5 | 0)]);
+      p[2] = (z + HBProps.MountAt(t, o) | 0);
     }
     else if ((kind === 5)) {
       p[3] = HBStore.Cos(t[(o + 5 | 0)]);
@@ -4900,10 +11164,10 @@ export const HBProps = {
   },
   Parts(s, b) {
     let kind = s[0];
-    if ((kind === 3)) return ((s[1] === 3) ? HBProps.Window(s, b) : HBProps.Door(s, b));
+    if ((kind === 3)) return HBOpenings.Parts(s, b);
     if ((kind === 5)) return HBProps.Stair(s, b);
     if ((kind === 7)) return HBProps.Device(s, b);
-    return HBFurniture.Parts(s[1], s[2], s[3], s[4], b);
+    return HBFurniture.Parts(s[1], s[5], s[2], s[3], s[4], b);
   },
   Box(b, n, shape, mat, x0, y0, z0, x1, y1, z1) {
     let p = Math.imul(n, 11);
@@ -4920,6 +11184,10 @@ export const HBProps = {
     b[(p + 9 | 0)] = (y1 - y0 | 0);
     b[(p + 10 | 0)] = mat;
     return (n + 1 | 0);
+  },
+  Twin(b, n, shape, mat, x0, y0, z0, x1, y1, z1) {
+    n = HBProps.Box(b, n, shape, mat, x0, y0, z0, x1, y1, z1);
+    return HBProps.Box(b, n, shape, mat, x0, (-y1 | 0), z0, x1, (-y0 | 0), z1);
   },
   Rod(b, n, mat, x0, y0, z0, x1, y1, z1, thick) {
     let p = Math.imul(n, 11);
@@ -4988,65 +11256,6 @@ export const HBProps = {
     n = HBProps.Box(b, n, 0, 45, (D - 4 | 0), ((-W | 0) + 95 | 0), (Math.imul(h, 83) / 100 | 0), (D + 4 | 0), (W - 95 | 0), (Math.imul(h, 91) / 100 | 0));
     n = HBProps.Box(b, n, 0, 23, (D - 4 | 0), (-12), (Math.imul(h, 84) / 100 | 0), (D + 6 | 0), 12, (Math.imul(h, 90) / 100 | 0));
     return HBProps.Rod(b, n, 23, (D + 10 | 0), (W - 55 | 0), (Math.imul(h, 44) / 100 | 0), (D + 10 | 0), (W - 55 | 0), (Math.imul(h, 56) / 100 | 0), 22);
-  },
-  Door(s, b) {
-    let CASE = 60, LAP = 14, LEAF = 42;
-    let type = s[1], W = (s[2] / 2 | 0), T = (s[3] / 2 | 0), h = s[4], n = 0;
-    n = HBProps.Box(b, n, 0, 43, ((-T | 0) - 14 | 0), ((-W | 0) - 60 | 0), 0, (T + 14 | 0), ((-W | 0) + 22 | 0), (h + 60 | 0));
-    n = HBProps.Box(b, n, 0, 43, ((-T | 0) - 14 | 0), (W - 22 | 0), 0, (T + 14 | 0), (W + 60 | 0), (h + 60 | 0));
-    n = HBProps.Box(b, n, 0, 43, (((-T | 0) - 14 | 0) + 1 | 0), (-W | 0), (h - 22 | 0), ((T + 14 | 0) - 1 | 0), W, (h + 60 | 0));
-    if ((type === 4)) return n;
-    if ((type !== 0)) n = HBProps.Box(b, n, 0, 44, ((-T | 0) - 14 | 0), ((-W | 0) + 22 | 0), 0, (T + 14 | 0), (W - 22 | 0), 12);
-    let along = ((((s[5] & 1)) === 0) ? 1 : (-1)), side = ((((s[5] & 2)) === 0) ? (-1) : 1);
-    let hx = Math.imul(side, (((T + 14 | 0) - 20 | 0))), hy = Math.imul((-along | 0), ((W - 28 | 0))), len = (s[2] - 60 | 0);
-    let dx = (side * 0.984807753012208), dy = (along * 0.17364817766693);
-    let mat = ((type === 0) ? 5 : 6), relief = ((type === 0) ? 48 : 46), top = (h - 28 | 0);
-    if ((type === 2)) {
-      n = HBProps.Slab(b, n, mat, hx, hy, 14, (hx + (dx * len)), (hy + (dy * len)), (Math.imul(h, 42) / 100 | 0), 42);
-      n = HBProps.Slab(b, n, mat, hx, hy, (top - 120 | 0), (hx + (dx * len)), (hy + (dy * len)), top, 42);
-      n = HBProps.Slab(b, n, mat, hx, hy, (Math.imul(h, 42) / 100 | 0), (hx + (dx * 110)), (hy + (dy * 110)), (top - 120 | 0), 42);
-      n = HBProps.Slab(b, n, mat, (hx + (dx * ((len - 110)))), (hy + (dy * ((len - 110)))), (Math.imul(h, 42) / 100 | 0), (hx + (dx * len)), (hy + (dy * len)), (top - 120 | 0), 42);
-      n = HBProps.Slab(b, n, 4, (hx + (dx * 105)), (hy + (dy * 105)), (Math.imul(h, 41) / 100 | 0), (hx + (dx * ((len - 105)))), (hy + (dy * ((len - 105)))), (top - 115 | 0), 12);
-      n = HBProps.Slab(b, n, relief, (hx + (dx * 120)), (hy + (dy * 120)), 150, (hx + (dx * ((len - 120)))), (hy + (dy * ((len - 120)))), (Math.imul(h, 36) / 100 | 0), 56);
-    }
-    else {
-      n = HBProps.Slab(b, n, mat, hx, hy, 14, (hx + (dx * len)), (hy + (dy * len)), top, 42);
-      n = HBProps.Slab(b, n, relief, (hx + (dx * 120)), (hy + (dy * 120)), 150, (hx + (dx * ((len - 120)))), (hy + (dy * ((len - 120)))), (Math.imul(h, 41) / 100 | 0), 56);
-      n = HBProps.Slab(b, n, relief, (hx + (dx * 120)), (hy + (dy * 120)), (Math.imul(h, 54) / 100 | 0), (hx + (dx * ((len - 120)))), (hy + (dy * ((len - 120)))), ((type === 1) ? (Math.imul(h, 72) / 100 | 0) : (top - 150 | 0)), 56);
-      if ((type === 1)) n = HBProps.Slab(b, n, 30, (hx + (dx * 120)), (hy + (dy * 120)), (Math.imul(h, 76) / 100 | 0), (hx + (dx * ((len - 120)))), (hy + (dy * ((len - 120)))), (top - 130 | 0), 52);
-    }
-    let kx = (hx + (dx * ((len - 60)))), ky = (hy + (dy * ((len - 60)))), qx = ((-dy) * 60), qy = (dx * 60);
-    let hz = ((1000 < (h - 200 | 0)) ? 1000 : (h / 2 | 0));
-    n = HBProps.Rod(b, n, 41, HBGrid.Round((kx - qx)), HBGrid.Round((ky - qy)), hz, HBGrid.Round((kx + qx)), HBGrid.Round((ky + qy)), hz, 34);
-    n = HBProps.Rod(b, n, 41, HBGrid.Round((kx - qx)), HBGrid.Round((ky - qy)), hz, HBGrid.Round(((kx - qx) - (dx * 120))), HBGrid.Round(((ky - qy) - (dy * 120))), hz, 26);
-    n = HBProps.Rod(b, n, 41, HBGrid.Round((kx + qx)), HBGrid.Round((ky + qy)), hz, HBGrid.Round(((kx + qx) - (dx * 120))), HBGrid.Round(((ky + qy) - (dy * 120))), hz, 26);
-    let ax = hx, ay = (hy + (along * len));
-    for (let i = 1; (i <= 5); i++) {
-      let ex = (hx + ((side * HBStore.Sin(Math.imul(i, 15))) * len)), ey = (hy + ((along * HBStore.Cos(Math.imul(i, 15))) * len));
-      n = HBProps.Slab(b, n, 45, ax, ay, 0, ex, ey, 6, 22);
-      ax = ex;
-      ay = ey;
-    }
-    return n;
-  },
-  Window(s, b) {
-    let CASE = 60, LAP = 14, SASH = 50;
-    let W = (s[2] / 2 | 0), T = (s[3] / 2 | 0), h = s[4], n = 0;
-    n = HBProps.Box(b, n, 0, 43, ((-T | 0) - 14 | 0), ((-W | 0) - 60 | 0), 0, (T + 14 | 0), ((-W | 0) + 18 | 0), (h + 60 | 0));
-    n = HBProps.Box(b, n, 0, 43, ((-T | 0) - 14 | 0), (W - 18 | 0), 0, (T + 14 | 0), (W + 60 | 0), (h + 60 | 0));
-    n = HBProps.Box(b, n, 0, 43, (((-T | 0) - 14 | 0) + 1 | 0), (-W | 0), (h - 18 | 0), ((T + 14 | 0) - 1 | 0), W, (h + 60 | 0));
-    n = HBProps.Box(b, n, 0, 43, (((-T | 0) - 14 | 0) - 45 | 0), (((-W | 0) - 60 | 0) - 30 | 0), (-40), ((T + 14 | 0) + 45 | 0), ((W + 60 | 0) + 30 | 0), 12);
-    n = HBProps.Box(b, n, 0, 48, (-28), ((-W | 0) + 18 | 0), 10, 28, (((-W | 0) + 18 | 0) + 50 | 0), (h - 18 | 0));
-    n = HBProps.Box(b, n, 0, 48, (-28), ((W - 18 | 0) - 50 | 0), 10, 28, (W - 18 | 0), (h - 18 | 0));
-    n = HBProps.Box(b, n, 0, 48, (-27), ((-W | 0) + 18 | 0), 10, 27, (W - 18 | 0), 60);
-    n = HBProps.Box(b, n, 0, 48, (-27), ((-W | 0) + 18 | 0), ((h - 18 | 0) - 50 | 0), 27, (W - 18 | 0), (h - 18 | 0));
-    let across = HBGrid.Round((s[2] / 600));
-    for (let i = 1; (i < across); i++) {
-      let y = ((-W | 0) + (Math.imul(s[2], i) / across | 0) | 0);
-      n = HBProps.Box(b, n, 0, 48, (-25), (y - 18 | 0), 15, 25, (y + 18 | 0), (h - 25 | 0));
-    }
-    if ((h > 850)) n = HBProps.Box(b, n, 0, 48, (-24), ((-W | 0) + 20 | 0), ((h / 2 | 0) - 16 | 0), 24, (W - 20 | 0), ((h / 2 | 0) + 16 | 0));
-    return HBProps.Box(b, n, 0, 4, (-8), ((-W | 0) + 20 | 0), 15, 8, (W - 20 | 0), (h - 20 | 0));
   },
   Stair(s, b) {
     let W = (s[2] / 2 | 0), run = s[3], rise = s[4], steps = s[5], n = 0;
@@ -6534,6 +12743,8 @@ export const HBRules = {
       return 0;
     }
     if (((t[(o + 11 | 0)] !== 0) && (((t[(o + 11 | 0)] !== 1) || (kind < 6))))) return 9;
+    if (((kind === 3) && !HBRules.In(t[(o + 10 | 0)], 0, 31))) return 9;
+    if (((kind === 6) && !HBRules.In(t[(o + 10 | 0)], 0, 31))) return 9;
     let lv = HBStore.Find(t, t[(o + 2 | 0)]);
     if (((lv < 0) || (t[(lv + 1 | 0)] !== 1))) return 2;
     if ((kind === 2)) return HBRules.CheckWall(t, o);
@@ -6551,9 +12762,9 @@ export const HBRules = {
     }
     else if ((kind === 6)) {
       if ((((t[(o + 5 | 0)] % 15 | 0) !== 0) || !HBRules.In(t[(o + 5 | 0)], 0, 345))) return 10;
-      if (((!HBRules.In(t[(o + 7 | 0)], 100, 6000) || !HBRules.In(t[(o + 8 | 0)], 100, 6000)) || !HBRules.In(t[(o + 9 | 0)], 10, 4000))) return 10;
+      if (((!HBRules.In(t[(o + 7 | 0)], 100, 6000) || !HBRules.In(t[(o + 8 | 0)], 20, 6000)) || !HBRules.In(t[(o + 9 | 0)], 10, 4000))) return 10;
     }
-    else {
+    else if ((kind !== 9)) {
       if (!HBRules.Spot(t, (o + 6 | 0))) return 3;
       if ((!HBRules.In(t[(o + 5 | 0)], (-2000), 8000) || !HBRules.In(t[(o + 8 | 0)], (-2000), 8000))) return 3;
       if (((kind === 7) && !HBRules.In(t[(o + 10 | 0)], 0, 99))) return 10;
@@ -6734,6 +12945,8 @@ export const HBSchema = {
   GRID_KIND: 3,
   GRID_SIZE: 4,
   BASELINE: 5,
+  NORTH: 6,
+  WANTS: 7,
   HEADER: 8,
   STRIDE: 12,
   ID: 0,
@@ -6749,7 +12962,8 @@ export const HBSchema = {
   K_FURNITURE: 6,
   K_ELECTRICAL: 7,
   K_PLUMBING: 8,
-  KINDS: 9,
+  K_ROOM: 9,
+  KINDS: 10,
   LV_ELEV: 3,
   LV_HEIGHT: 4,
   LV_DEPTH: 5,
@@ -6767,6 +12981,7 @@ export const HBSchema = {
   O_SILL: 7,
   O_TYPE: 8,
   O_HINGE: 9,
+  O_STYLE: 10,
   FL_TYPE: 7,
   FL_SKEW0: 8,
   FL_SKEW1: 9,
@@ -6779,6 +12994,22 @@ export const HBSchema = {
   U_W: 7,
   U_D: 8,
   U_H: 9,
+  U_STYLE: 10,
+  T_USE: 5,
+  MAX_STYLES: 32,
+  USE_ANY: 0,
+  USE_BEDROOM: 1,
+  USE_BATHROOM: 2,
+  USE_KITCHEN: 3,
+  USE_LIVING: 4,
+  USE_DINING: 5,
+  USE_STUDY: 6,
+  USE_UTILITY: 7,
+  USE_HALL: 8,
+  USE_CLOSET: 9,
+  USE_GARAGE: 10,
+  USE_NURSERY: 11,
+  USES: 12,
   R_Z0: 5,
   R_X1: 6,
   R_Y1: 7,
@@ -6822,7 +13053,32 @@ export const HBSchema = {
   FU_LAMP: 22,
   FU_PLANT: 23,
   FU_RUG: 24,
-  FURNITURE_TYPES: 25,
+  FU_BUNK_BED: 25,
+  FU_CRIB: 26,
+  FU_DRESSER: 27,
+  FU_OTTOMAN: 28,
+  FU_SECTIONAL: 29,
+  FU_STOOL: 30,
+  FU_BENCH: 31,
+  FU_ISLAND: 32,
+  FU_UPPER_CABINET: 33,
+  FU_MICROWAVE: 34,
+  FU_RANGE_HOOD: 35,
+  FU_FURNACE: 36,
+  FU_HEAT_PUMP: 37,
+  FU_RADIATOR: 38,
+  FU_FIREPLACE: 39,
+  FU_CEILING_FAN: 40,
+  FU_MIRROR: 41,
+  FU_PIANO: 42,
+  FU_OFFICE_CHAIR: 43,
+  FU_CONSOLE: 44,
+  FU_COAT_RACK: 45,
+  FU_CAR: 46,
+  FU_WORKBENCH: 47,
+  FU_TREADMILL: 48,
+  FU_POOL_TABLE: 49,
+  FURNITURE_TYPES: 50,
   EL_CABLE: 0,
   EL_OUTLET: 1,
   EL_SWITCH: 2,
@@ -6839,20 +13095,28 @@ export const HBSchema = {
       case 2:
         return 7;
       case 3:
-        return 7;
+        return 8;
       case 4:
         return 7;
       case 5:
         return 6;
       case 6:
-        return 7;
+        return 8;
       case 7:
         return 8;
       case 8:
         return 8;
+      case 9:
+        return 3;
       default:
         return 0;
     }
+  },
+  FieldCountIn(version, kind) {
+    return (((version < 3) && (((kind === 3) || (kind === 6)))) ? 7 : HBSchema.FieldCount(kind));
+  },
+  Optional(kind, field) {
+    return ((((kind === 3) && (field === 10))) || (((kind === 6) && (field === 10))));
   },
   KindName(kind) {
     switch (kind) {
@@ -6872,6 +13136,8 @@ export const HBSchema = {
         return "electrical";
       case 8:
         return "plumbing";
+      case 9:
+        return "rooms";
       default:
         return "";
     }
@@ -6883,17 +13149,19 @@ export const HBSchema = {
       case 2:
         return "x0,y0,x1,y1,height,thickness,role";
       case 3:
-        return "wall,offset,width,height,sill,type,hinge";
+        return "wall,offset,width,height,sill,type,hinge,style";
       case 4:
         return "x0,y0,x1,y1,type,skewLeft,skewRight";
       case 5:
         return "x,y,direction,width,run,steps";
       case 6:
-        return "x,y,facing,type,width,depth,height";
+        return "x,y,facing,type,width,depth,height,style";
       case 7:
         return "x0,y0,z0,x1,y1,z1,type,circuit";
       case 8:
         return "x0,y0,z0,x1,y1,z1,type,diameter";
+      case 9:
+        return "x,y,use";
       default:
         return "";
     }
@@ -6903,9 +13171,10 @@ export const HBSchema = {
     if (((kind === 3) && (field === 8))) return "door,entry,backdoor,window,passage";
     if (((kind === 3) && (field === 9))) return "start,end,startfar,endfar";
     if (((kind === 4) && (field === 7))) return "solid,void";
-    if (((kind === 6) && (field === 6))) return "bed,desk,stove,sofa,table,cabinet,fridge,sink,toilet,shower,bath,wardrobe,waterheater,washer,dryer,dishwasher,nightstand,bookshelf,armchair,chair,coffeetable,tv,lamp,plant,rug";
+    if (((kind === 6) && (field === 6))) return "bed,desk,stove,sofa,table,cabinet,fridge,sink,toilet,shower,bath,wardrobe,waterheater,washer,dryer,dishwasher,nightstand,bookshelf,armchair,chair,coffeetable,tv,lamp,plant,rug,bunkbed,crib,dresser,ottoman,sectional,stool,bench,island,uppercabinet,microwave,rangehood,furnace,heatpump,radiator,fireplace,ceilingfan,mirror,piano,officechair,console,coatrack,car,workbench,treadmill,pooltable";
     if (((kind === 7) && (field === 9))) return "cable,outlet,switch,light,panel";
     if (((kind === 8) && (field === 9))) return "cold,hot,drain,vent";
+    if (((kind === 9) && (field === 5))) return "any,bedroom,bathroom,kitchen,living,dining,study,utility,hall,closet,garage,nursery";
     return "";
   },
   EnumCount(kind, field) {
@@ -6913,9 +13182,10 @@ export const HBSchema = {
     if (((kind === 3) && (field === 8))) return 5;
     if (((kind === 3) && (field === 9))) return 4;
     if (((kind === 4) && (field === 7))) return 2;
-    if (((kind === 6) && (field === 6))) return 25;
+    if (((kind === 6) && (field === 6))) return 50;
     if (((kind === 7) && (field === 9))) return 5;
     if (((kind === 8) && (field === 9))) return 4;
+    if (((kind === 9) && (field === 5))) return 12;
     return 0;
   },
   FurnitureSize(type, which) {
@@ -6970,9 +13240,395 @@ export const HBSchema = {
         return ((which === 0) ? 500 : ((which === 1) ? 500 : 1300));
       case 24:
         return ((which === 0) ? 2000 : ((which === 1) ? 1400 : 12));
+      case 25:
+        return ((which === 0) ? 1040 : ((which === 1) ? 2000 : 1700));
+      case 26:
+        return ((which === 0) ? 760 : ((which === 1) ? 1360 : 1000));
+      case 27:
+        return ((which === 0) ? 1500 : ((which === 1) ? 500 : 850));
+      case 28:
+        return ((which === 0) ? 700 : ((which === 1) ? 500 : 430));
+      case 29:
+        return ((which === 0) ? 2600 : ((which === 1) ? 1700 : 820));
+      case 30:
+        return ((which === 0) ? 420 : ((which === 1) ? 420 : 650));
+      case 31:
+        return ((which === 0) ? 1200 : ((which === 1) ? 400 : 460));
+      case 32:
+        return ((which === 0) ? 1800 : ((which === 1) ? 950 : 914));
+      case 33:
+        return ((which === 0) ? 1800 : ((which === 1) ? 330 : 760));
+      case 34:
+        return ((which === 0) ? 600 : ((which === 1) ? 400 : 350));
+      case 35:
+        return ((which === 0) ? 762 : ((which === 1) ? 500 : 600));
+      case 36:
+        return ((which === 0) ? 560 : ((which === 1) ? 760 : 1400));
+      case 37:
+        return ((which === 0) ? 900 : ((which === 1) ? 400 : 900));
+      case 38:
+        return ((which === 0) ? 1000 : ((which === 1) ? 120 : 600));
+      case 39:
+        return ((which === 0) ? 1400 : ((which === 1) ? 450 : 1200));
+      case 40:
+        return ((which === 0) ? 1300 : ((which === 1) ? 1300 : 350));
+      case 41:
+        return ((which === 0) ? 700 : ((which === 1) ? 40 : 1700));
+      case 42:
+        return ((which === 0) ? 1500 : ((which === 1) ? 620 : 1200));
+      case 43:
+        return ((which === 0) ? 650 : ((which === 1) ? 650 : 1050));
+      case 44:
+        return ((which === 0) ? 1200 : ((which === 1) ? 350 : 800));
+      case 45:
+        return ((which === 0) ? 900 : ((which === 1) ? 300 : 1800));
+      case 46:
+        return ((which === 0) ? 1850 : ((which === 1) ? 4600 : 1500));
+      case 47:
+        return ((which === 0) ? 1800 : ((which === 1) ? 650 : 900));
+      case 48:
+        return ((which === 0) ? 850 : ((which === 1) ? 1900 : 1400));
+      case 49:
+        return ((which === 0) ? 1420 : ((which === 1) ? 2540 : 800));
       default:
         return 1000;
     }
+  },
+};
+
+export const HBSeats = {
+  BAR: 0,
+  OVAL: 2,
+  SOFT: 3,
+  BALL: 4,
+  TAPER: 5,
+  WOOD: 19,
+  WALNUT: 20,
+  WHITE: 21,
+  BLACK: 23,
+  CHROME: 24,
+  FABRIC: 25,
+  CUSHION: 26,
+  LINEN: 27,
+  BLANKET: 28,
+  CREAM: 40,
+  BRASS: 41,
+  SHADOW: 44,
+  LEATHER: 52,
+  GREY: 53,
+  DENIM: 55,
+  BOOK: 46,
+  PANEL: 48,
+  Box(b, n, shape, mat, x0, y0, z0, x1, y1, z1) {
+    return HBProps.Box(b, n, shape, mat, x0, y0, z0, x1, y1, z1);
+  },
+  Twin(b, n, shape, mat, x0, y0, z0, x1, y1, z1) {
+    return HBProps.Twin(b, n, shape, mat, x0, y0, z0, x1, y1, z1);
+  },
+  Rod(b, n, mat, x0, y0, z0, x1, y1, z1, thick) {
+    return HBProps.Rod(b, n, mat, x0, y0, z0, x1, y1, z1, thick);
+  },
+  Legs(b, n, mat, x0, y0, x1, y1, z, thick) {
+    return HBFurniture.Legs(b, n, mat, x0, y0, x1, y1, z, thick);
+  },
+  Parts(type, look, w, d, h, b) {
+    switch (type) {
+      case 3:
+        return HBSeats.Sofa(b, look, w, d, h, ((w < 1500) ? 2 : HBGrid.Round((((w - 340 | 0)) / 640))));
+      case 18:
+        return ((look === 0) ? HBSeats.Sofa(b, 0, w, d, h, 1) : HBSeats.Armchair(b, look, w, d, h));
+      case 29:
+        return HBSeats.Sectional(b, look, w, d, h);
+      case 43:
+        return HBSeats.OfficeChair(b, look, w, d, h);
+      case 30:
+        return HBSeats.Stool(b, look, w, d, h);
+      case 31:
+        return HBSeats.Bench(b, look, w, d, h);
+      case 28:
+        return HBSeats.Ottoman(b, look, w, d, h);
+      default:
+        return ((look === 0) ? HBFurniture.ChairAt(b, 0, 0, 0, 1, h) : ((look === 1) ? HBSeats.LadderBack(b, w, d, h) : HBSeats.Shell(b, 0, 0, 0, 1, h)));
+    }
+  },
+  Sofa(b, look, w, d, h, seats) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), arm = 170, seat = (Math.imul(h, 54) / 100 | 0), n = 0;
+    if ((look === 1)) {
+      arm = 200;
+      seat = (Math.imul(h, 58) / 100 | 0);
+      n = HBSeats.Twin(b, n, 0, 23, ((-D | 0) + 80 | 0), (Math.imul(W, 55) / 100 | 0), 0, (D - 80 | 0), (W - 120 | 0), 90);
+      n = HBSeats.Box(b, n, 3, 53, (-D | 0), (-W | 0), 80, D, W, (seat - 130 | 0));
+      n = HBSeats.Box(b, n, 3, 53, (-D | 0), (-W | 0), (seat - 150 | 0), ((-D | 0) + 200 | 0), W, (Math.imul(h, 88) / 100 | 0));
+      n = HBSeats.Twin(b, n, 3, 53, (-D | 0), (W - arm | 0), (seat - 150 | 0), (D - 10 | 0), W, (seat + 120 | 0));
+      for (let i = 0; (i < 2); i++) {
+        let a = ((i === 0) ? (((-W | 0) + arm | 0) + 5 | 0) : 5), e = ((i === 0) ? (-5) : ((W - arm | 0) - 5 | 0));
+        n = HBSeats.Box(b, n, 3, 53, ((-D | 0) + 190 | 0), a, (seat - 150 | 0), (D - 5 | 0), e, seat);
+        n = HBSeats.Box(b, n, 3, 27, ((-D | 0) + 170 | 0), (a + 20 | 0), (seat - 10 | 0), ((-D | 0) + 380 | 0), (e - 20 | 0), h);
+      }
+      return HBSeats.Box(b, n, 3, 26, ((-D | 0) + 380 | 0), ((W - arm | 0) - 420 | 0), seat, ((-D | 0) + 520 | 0), ((W - arm | 0) - 30 | 0), (seat + 320 | 0));
+    }
+    if ((look === 2)) {
+      let roll = 190, top = (h - roll | 0);
+      for (let k = 0; (k < 4); k++) n = HBSeats.Box(b, n, 4, 20, (((k < 2) ? ((-D | 0) + 40 | 0) : (D - 130 | 0))), ((((k % 2 | 0) === 0) ? ((-W | 0) + 50 | 0) : (W - 140 | 0))), 0, (((k < 2) ? ((-D | 0) + 130 | 0) : (D - 40 | 0))), ((((k % 2 | 0) === 0) ? ((-W | 0) + 140 | 0) : (W - 50 | 0))), 100);
+      n = HBSeats.Box(b, n, 0, 52, ((-D | 0) + 40 | 0), ((-W | 0) + 30 | 0), 80, (D - 30 | 0), (W - 30 | 0), (seat - 140 | 0));
+      n = HBSeats.Box(b, n, 0, 52, ((-D | 0) + 40 | 0), ((-W | 0) + 60 | 0), (seat - 150 | 0), ((-D | 0) + 220 | 0), (W - 60 | 0), (h - (roll / 2 | 0) | 0));
+      n = HBSeats.Twin(b, n, 0, 52, ((-D | 0) + 60 | 0), (W - 170 | 0), 80, (D - 30 | 0), (W - 50 | 0), (h - (roll / 2 | 0) | 0));
+      n = HBSeats.Rod(b, n, 52, ((-D | 0) + 115 | 0), ((-W | 0) + 90 | 0), (h - (roll / 2 | 0) | 0), ((-D | 0) + 115 | 0), (W - 90 | 0), (h - (roll / 2 | 0) | 0), roll);
+      n = HBSeats.Rod(b, n, 52, ((-D | 0) + 60 | 0), ((-W | 0) + 95 | 0), (h - (roll / 2 | 0) | 0), (D - 15 | 0), ((-W | 0) + 95 | 0), (h - (roll / 2 | 0) | 0), roll);
+      n = HBSeats.Rod(b, n, 52, ((-D | 0) + 60 | 0), (W - 95 | 0), (h - (roll / 2 | 0) | 0), (D - 15 | 0), (W - 95 | 0), (h - (roll / 2 | 0) | 0), roll);
+      for (let i = 0; (i < seats); i++) n = HBSeats.Box(b, n, 3, 52, ((-D | 0) + 215 | 0), ((((-W | 0) + arm | 0) + (Math.imul(((w - Math.imul(2, arm) | 0)), i) / seats | 0) | 0) + 5 | 0), (seat - 160 | 0), (D - 10 | 0), ((((-W | 0) + arm | 0) + (Math.imul(((w - Math.imul(2, arm) | 0)), ((i + 1 | 0))) / seats | 0) | 0) - 5 | 0), (seat - 20 | 0));
+      let cols = (w / 230 | 0);
+      for (let i = 0; (i < Math.imul(cols, 2)); i++) {
+        let y = (((-W | 0) + 200 | 0) + (Math.imul(((w - 400 | 0)), ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(cols, 4)) | 0) | 0), z = (((i % 2 | 0) === 0) ? (top - 40 | 0) : (top - 150 | 0));
+        n = HBSeats.Box(b, n, 4, 20, ((-D | 0) + 212 | 0), (y - 14 | 0), (z - 14 | 0), ((-D | 0) + 232 | 0), (y + 14 | 0), (z + 14 | 0));
+      }
+      return n;
+    }
+    if ((look === 3)) {
+      n = HBSeats.Twin(b, n, 0, 19, (-D | 0), (W - 60 | 0), 0, ((-D | 0) + 60 | 0), W, h);
+      n = HBSeats.Twin(b, n, 0, 19, (D - 70 | 0), (W - 60 | 0), 0, (D - 10 | 0), W, (Math.imul(h, 68) / 100 | 0));
+      n = HBSeats.Twin(b, n, 0, 19, (-D | 0), (W - 90 | 0), (Math.imul(h, 66) / 100 | 0), D, (W + 10 | 0), (Math.imul(h, 71) / 100 | 0));
+      for (let i = 1; (i < 4); i++) n = HBSeats.Twin(b, n, 0, 19, ((((-D | 0) + 60 | 0) + (Math.imul(((d - 130 | 0)), i) / 4 | 0) | 0) - 25 | 0), (W - 45 | 0), 200, ((((-D | 0) + 60 | 0) + (Math.imul(((d - 130 | 0)), i) / 4 | 0) | 0) + 25 | 0), (W - 20 | 0), (Math.imul(h, 67) / 100 | 0));
+      n = HBSeats.Box(b, n, 0, 19, (D - 60 | 0), ((-W | 0) + 50 | 0), 170, (D - 25 | 0), (W - 50 | 0), 260);
+      n = HBSeats.Twin(b, n, 0, 19, ((-D | 0) + 50 | 0), (W - 45 | 0), 180, (D - 60 | 0), (W - 18 | 0), 230);
+      n = HBSeats.Box(b, n, 3, 55, ((-D | 0) + 150 | 0), ((-W | 0) + 65 | 0), 240, (D + 5 | 0), (W - 65 | 0), seat);
+      n = HBSeats.Box(b, n, 3, 55, ((-D | 0) + 40 | 0), ((-W | 0) + 65 | 0), (seat - 120 | 0), ((-D | 0) + 230 | 0), (W - 65 | 0), (Math.imul(h, 112) / 100 | 0));
+      n = HBSeats.Box(b, n, 0, 44, ((-D | 0) + 222 | 0), ((-W | 0) + 80 | 0), (seat - 2 | 0), ((-D | 0) + 236 | 0), (W - 80 | 0), (seat + 12 | 0));
+      n = HBSeats.Box(b, n, 3, 21, ((-D | 0) + 230 | 0), ((-W | 0) + 90 | 0), seat, ((-D | 0) + 370 | 0), ((-W | 0) + 560 | 0), (seat + 330 | 0));
+      return HBSeats.Box(b, n, 3, 28, ((-D | 0) + 250 | 0), (W - 520 | 0), seat, (D - 60 | 0), (W - 90 | 0), (seat + 70 | 0));
+    }
+    n = HBSeats.Legs(b, n, 20, ((-D | 0) + 70 | 0), ((-W | 0) + 70 | 0), (D - 70 | 0), (W - 70 | 0), 110, 50);
+    n = HBSeats.Box(b, n, 0, 25, ((-D | 0) + 20 | 0), ((-W | 0) + 20 | 0), 100, (D - 40 | 0), (W - 20 | 0), (seat - 130 | 0));
+    n = HBSeats.Box(b, n, 3, 25, (-D | 0), ((-W | 0) + 40 | 0), 100, ((-D | 0) + 230 | 0), (W - 40 | 0), h);
+    n = HBSeats.Twin(b, n, 3, 25, ((-D | 0) + 10 | 0), (W - arm | 0), 90, (D - 20 | 0), W, (Math.imul(h, 76) / 100 | 0));
+    let span = (w - Math.imul(2, arm) | 0);
+    for (let i = 0; (i < seats); i++) {
+      let a = ((((-W | 0) + arm | 0) + (Math.imul(span, i) / seats | 0) | 0) + 5 | 0), e = ((((-W | 0) + arm | 0) + (Math.imul(span, ((i + 1 | 0))) / seats | 0) | 0) - 5 | 0);
+      n = HBSeats.Box(b, n, 3, 25, ((-D | 0) + 200 | 0), a, (seat - 150 | 0), D, e, seat);
+      n = HBSeats.Box(b, n, 3, 25, ((-D | 0) + 180 | 0), a, (seat - 10 | 0), ((-D | 0) + 350 | 0), e, (Math.imul(h, 108) / 100 | 0));
+    }
+    n = HBSeats.Box(b, n, 3, 26, ((-D | 0) + 330 | 0), (((-W | 0) + arm | 0) + 20 | 0), seat, ((-D | 0) + 450 | 0), (((-W | 0) + arm | 0) + (((seats === 1) ? (span - 20 | 0) : 400)) | 0), (seat + 330 | 0));
+    if ((seats > 1)) n = HBSeats.Box(b, n, 3, 27, ((-D | 0) + 330 | 0), ((W - arm | 0) - 400 | 0), seat, ((-D | 0) + 450 | 0), ((W - arm | 0) - 20 | 0), (seat + 330 | 0));
+    return n;
+  },
+  Sectional(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), seat = (Math.imul(h, 54) / 100 | 0), deep = ((d < 1500) ? (Math.imul(d, 62) / 100 | 0) : 950), n = 0;
+    if ((look === 2)) deep = ((950 < (Math.imul(d, 45) / 100 | 0)) ? 950 : (Math.imul(d, 45) / 100 | 0));
+    let front = ((-D | 0) + deep | 0);
+    let left = ((look === 1) || (look === 3)), right = (((look === 0) || (look === 2)) || (look === 3));
+    let wide = ((look === 2) ? deep : ((look === 3) ? (Math.imul(w, 27) / 100 | 0) : (Math.imul(w, 38) / 100 | 0)));
+    if (((look !== 2) && (wide > 1050))) wide = 1050;
+    n = HBSeats.Box(b, n, 0, 44, ((-D | 0) + 60 | 0), ((-W | 0) + 60 | 0), 0, (front - 60 | 0), (W - 60 | 0), 90);
+    n = HBSeats.Box(b, n, 3, 53, (-D | 0), (-W | 0), 80, front, W, (seat - 130 | 0));
+    n = HBSeats.Box(b, n, 3, 53, (-D | 0), (-W | 0), 100, ((-D | 0) + 220 | 0), W, h);
+    for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+      let part = ((k < 0) ? left : right);
+      let a = ((k < 0) ? (-W | 0) : (W - wide | 0)), e = ((k < 0) ? ((-W | 0) + wide | 0) : W);
+      if (!part) {
+        n = HBSeats.Box(b, n, 3, 53, ((-D | 0) + 10 | 0), ((k < 0) ? (-W | 0) : (W - 180 | 0)), 90, (front - 15 | 0), ((k < 0) ? ((-W | 0) + 180 | 0) : W), (Math.imul(h, 76) / 100 | 0));
+        continue;
+      }
+      n = HBSeats.Box(b, n, 0, 44, (front - 100 | 0), (a + 60 | 0), 0, (D - 60 | 0), (e - 60 | 0), 90);
+      n = HBSeats.Box(b, n, 3, 53, (front - 200 | 0), a, 80, D, e, (seat - 130 | 0));
+      if ((look === 2)) {
+        n = HBSeats.Box(b, n, 3, 53, ((-D | 0) + 100 | 0), (W - 220 | 0), 100, D, W, h);
+        n = HBSeats.Box(b, n, 3, 53, (D - 180 | 0), (a + 15 | 0), 90, D, e, (Math.imul(h, 76) / 100 | 0));
+        let count = (((((d - deep | 0)) / 620 | 0) < 1) ? 1 : (((d - deep | 0)) / 620 | 0)), y1 = (W - 200 | 0);
+        for (let i = 0; (i < count); i++) {
+          let x0 = ((front + (Math.imul((((D - 185 | 0) - front | 0)), i) / count | 0) | 0) + 5 | 0), x1 = ((front + (Math.imul((((D - 185 | 0) - front | 0)), ((i + 1 | 0))) / count | 0) | 0) - 5 | 0);
+          n = HBSeats.Box(b, n, 3, 53, x0, (a - 5 | 0), (seat - 150 | 0), x1, y1, seat);
+          n = HBSeats.Box(b, n, 3, 27, x0, (y1 - 160 | 0), (seat - 10 | 0), x1, (y1 + 20 | 0), (Math.imul(h, 106) / 100 | 0));
+        }
+        n = HBSeats.Box(b, n, 3, 53, ((-D | 0) + 200 | 0), (a + 5 | 0), (seat - 150 | 0), front, y1, seat);
+      }
+      else {
+        n = HBSeats.Box(b, n, 3, 53, ((-D | 0) + 200 | 0), ((k < 0) ? (a + 175 | 0) : (a + 5 | 0)), (seat - 150 | 0), (D - 5 | 0), ((k < 0) ? (e - 5 | 0) : (e - 175 | 0)), seat);
+        n = HBSeats.Box(b, n, 3, 27, ((-D | 0) + 180 | 0), ((k < 0) ? (a + 180 | 0) : (a + 10 | 0)), (seat - 10 | 0), ((-D | 0) + 370 | 0), ((k < 0) ? (e - 10 | 0) : (e - 180 | 0)), (Math.imul(h, 108) / 100 | 0));
+        n = HBSeats.Box(b, n, 3, 53, ((-D | 0) + 10 | 0), ((k < 0) ? a : (e - 180 | 0)), 90, (front - 15 | 0), ((k < 0) ? (a + 180 | 0) : e), (Math.imul(h, 76) / 100 | 0));
+      }
+    }
+    let y0 = (left ? ((-W | 0) + wide | 0) : ((-W | 0) + 180 | 0)), y2 = (right ? (W - wide | 0) : (W - 180 | 0)), seats = (((y2 - y0 | 0)) / 600 | 0);
+    if ((seats < 1)) seats = 1;
+    for (let i = 0; (i < seats); i++) {
+      let a = ((y0 + (Math.imul(((y2 - y0 | 0)), i) / seats | 0) | 0) + 5 | 0), e = ((y0 + (Math.imul(((y2 - y0 | 0)), ((i + 1 | 0))) / seats | 0) | 0) - 5 | 0);
+      n = HBSeats.Box(b, n, 3, 53, ((-D | 0) + 200 | 0), a, (seat - 150 | 0), front, e, seat);
+      n = HBSeats.Box(b, n, 3, 27, ((-D | 0) + 180 | 0), a, (seat - 10 | 0), ((-D | 0) + 370 | 0), e, (Math.imul(h, 108) / 100 | 0));
+    }
+    n = HBSeats.Box(b, n, 3, 26, ((-D | 0) + 360 | 0), (y0 + 20 | 0), seat, ((-D | 0) + 490 | 0), (y0 + 400 | 0), (seat + 330 | 0));
+    return HBSeats.Box(b, n, 3, 25, ((-D | 0) + 360 | 0), (y2 - 400 | 0), seat, ((-D | 0) + 490 | 0), (y2 - 20 | 0), (seat + 330 | 0));
+  },
+  Armchair(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, seat = (Math.imul(h, 42) / 100 | 0);
+    if ((look === 1)) {
+      n = HBSeats.Legs(b, n, 20, ((-D | 0) + 60 | 0), ((-W | 0) + 60 | 0), (D - 60 | 0), (W - 60 | 0), 160, 44);
+      n = HBSeats.Box(b, n, 3, 46, ((-D | 0) + 30 | 0), ((-W | 0) + 30 | 0), 140, (D - 20 | 0), (W - 30 | 0), (seat - 90 | 0));
+      n = HBSeats.Box(b, n, 3, 46, (-D | 0), ((-W | 0) + 50 | 0), 150, ((-D | 0) + 170 | 0), (W - 50 | 0), h);
+      n = HBSeats.Twin(b, n, 3, 46, ((-D | 0) + 60 | 0), (W - 110 | 0), (Math.imul(h, 52) / 100 | 0), ((-D | 0) + 380 | 0), (W - 20 | 0), (Math.imul(h, 96) / 100 | 0));
+      n = HBSeats.Twin(b, n, 3, 46, ((-D | 0) + 60 | 0), (W - 140 | 0), 150, (D - 40 | 0), W, (Math.imul(h, 60) / 100 | 0));
+      n = HBSeats.Box(b, n, 3, 46, ((-D | 0) + 160 | 0), ((-W | 0) + 140 | 0), (seat - 110 | 0), D, (W - 140 | 0), (seat + 30 | 0));
+      for (let i = 0; (i < 5); i++) {
+        let y = ((i < 3) ? Math.imul(((i - 1 | 0)), 130) : (((i === 3) ? (-65) : 65))), z = ((i < 3) ? (Math.imul(h, 82) / 100 | 0) : (Math.imul(h, 70) / 100 | 0));
+        n = HBSeats.Box(b, n, 4, 20, ((-D | 0) + 162 | 0), (y - 13 | 0), (z - 13 | 0), ((-D | 0) + 182 | 0), (y + 13 | 0), (z + 13 | 0));
+      }
+      return HBSeats.Box(b, n, 3, 40, ((-D | 0) + 180 | 0), (-170), (seat + 20 | 0), ((-D | 0) + 300 | 0), 170, (seat + 260 | 0));
+    }
+    if ((look === 2)) {
+      seat = (Math.imul(h, 46) / 100 | 0);
+      n = HBSeats.Box(b, n, 0, 44, ((-D | 0) + 200 | 0), ((-W | 0) + 120 | 0), 0, (D - 330 | 0), (W - 120 | 0), 90);
+      n = HBSeats.Box(b, n, 3, 52, ((-D | 0) + 170 | 0), ((-W | 0) + 60 | 0), 80, (D - 280 | 0), (W - 60 | 0), (seat - 90 | 0));
+      n = HBSeats.Twin(b, n, 3, 52, ((-D | 0) + 130 | 0), (W - 190 | 0), 90, (D - 260 | 0), W, (Math.imul(h, 62) / 100 | 0));
+      n = HBSeats.Box(b, n, 3, 52, ((-D | 0) + 260 | 0), ((-W | 0) + 190 | 0), (seat - 130 | 0), (D - 270 | 0), (W - 190 | 0), (seat + 20 | 0));
+      n = HBSeats.Box(b, n, 3, 52, ((-D | 0) + 160 | 0), ((-W | 0) + 165 | 0), (seat - 60 | 0), ((-D | 0) + 380 | 0), (W - 165 | 0), (Math.imul(h, 74) / 100 | 0));
+      n = HBSeats.Box(b, n, 3, 52, ((-D | 0) + 70 | 0), ((-W | 0) + 165 | 0), (Math.imul(h, 52) / 100 | 0), ((-D | 0) + 300 | 0), (W - 166 | 0), (Math.imul(h, 92) / 100 | 0));
+      n = HBSeats.Box(b, n, 3, 52, (-D | 0), ((-W | 0) + 175 | 0), (Math.imul(h, 74) / 100 | 0), ((-D | 0) + 235 | 0), (W - 175 | 0), h);
+      n = HBSeats.Box(b, n, 3, 52, (D - 260 | 0), ((-W | 0) + 200 | 0), (seat - 90 | 0), D, (W - 200 | 0), (seat + 30 | 0));
+      n = HBSeats.Twin(b, n, 0, 24, (D - 300 | 0), (W - 260 | 0), (seat - 140 | 0), (D - 60 | 0), (W - 230 | 0), (seat - 90 | 0));
+      return HBSeats.Rod(b, n, 20, 0, (W + 5 | 0), (Math.imul(h, 40) / 100 | 0), 90, (W + 5 | 0), (Math.imul(h, 46) / 100 | 0), 26);
+    }
+    if ((look === 3)) {
+      n = HBSeats.Twin(b, n, 0, 19, (D - 80 | 0), (W - 50 | 0), 0, (D - 30 | 0), (W - 5 | 0), (Math.imul(h, 66) / 100 | 0));
+      n = HBSeats.Twin(b, n, 0, 19, ((-D | 0) + 40 | 0), (W - 50 | 0), 0, ((-D | 0) + 90 | 0), (W - 5 | 0), (Math.imul(h, 92) / 100 | 0));
+      n = HBSeats.Twin(b, n, 3, 19, ((-D | 0) + 40 | 0), (W - 70 | 0), (Math.imul(h, 64) / 100 | 0), D, W, (Math.imul(h, 69) / 100 | 0));
+      n = HBSeats.Twin(b, n, 0, 19, ((-D | 0) + 60 | 0), (W - 40 | 0), (seat - 150 | 0), (D - 50 | 0), (W - 12 | 0), (seat - 90 | 0));
+      n = HBSeats.Box(b, n, 0, 19, (D - 75 | 0), ((-W | 0) + 45 | 0), (seat - 150 | 0), (D - 45 | 0), (W - 45 | 0), (seat - 90 | 0));
+      for (let i = 1; (i < 6); i++) n = HBSeats.Box(b, n, 0, 19, ((-D | 0) + 45 | 0), ((((-W | 0) + 45 | 0) + (Math.imul(((w - 90 | 0)), i) / 6 | 0) | 0) - 14 | 0), (seat - 100 | 0), ((-D | 0) + 65 | 0), ((((-W | 0) + 45 | 0) + (Math.imul(((w - 90 | 0)), i) / 6 | 0) | 0) + 14 | 0), (Math.imul(h, 90) / 100 | 0));
+      n = HBSeats.Box(b, n, 0, 19, ((-D | 0) + 40 | 0), ((-W | 0) + 45 | 0), (Math.imul(h, 86) / 100 | 0), ((-D | 0) + 75 | 0), (W - 45 | 0), (Math.imul(h, 93) / 100 | 0));
+      n = HBSeats.Box(b, n, 3, 27, ((-D | 0) + 90 | 0), ((-W | 0) + 55 | 0), (seat - 110 | 0), (D - 10 | 0), (W - 55 | 0), (seat + 30 | 0));
+      return HBSeats.Box(b, n, 3, 27, ((-D | 0) + 65 | 0), ((-W | 0) + 55 | 0), (seat + 10 | 0), ((-D | 0) + 210 | 0), (W - 55 | 0), h);
+    }
+    n = HBSeats.Box(b, n, 2, 41, (Math.imul((-D | 0), 60) / 100 | 0), (Math.imul((-W | 0), 60) / 100 | 0), 0, (Math.imul(D, 60) / 100 | 0), (Math.imul(W, 60) / 100 | 0), 35);
+    n = HBSeats.Box(b, n, 2, 25, (-D | 0), (-W | 0), 60, D, W, (seat - 70 | 0));
+    for (let i = 0; (i < 17); i++) {
+      let c = HBStore.Cos((Math.imul(i, 15) + 60 | 0)), s = HBStore.Sin((Math.imul(i, 15) + 60 | 0));
+      let x = HBGrid.Round((c * ((D - 85 | 0)))), y = HBGrid.Round((s * ((W - 85 | 0)))), end = ((i < 8) ? i : (16 - i | 0)), top = ((end > 4) ? (Math.imul(h, 92) / 100 | 0) : (Math.imul(h, ((68 + Math.imul(end, 6) | 0))) / 100 | 0));
+      n = HBSeats.Box(b, n, 2, 25, (x - 85 | 0), (y - 85 | 0), 80, (x + 85 | 0), (y + 85 | 0), top);
+    }
+    n = HBSeats.Box(b, n, 2, 40, ((-D | 0) + 150 | 0), ((-W | 0) + 150 | 0), (seat - 90 | 0), (D - 10 | 0), (W - 150 | 0), (seat + 35 | 0));
+    return HBSeats.Box(b, n, 3, 26, ((-D | 0) + 150 | 0), (-190), (seat + 20 | 0), ((-D | 0) + 290 | 0), 190, (seat + 330 | 0));
+  },
+  LadderBack(b, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, seat = (Math.imul(h, 50) / 100 | 0);
+    n = HBSeats.Twin(b, n, 0, 19, ((-D | 0) + 15 | 0), (W - 60 | 0), 0, ((-D | 0) + 60 | 0), (W - 15 | 0), h);
+    n = HBSeats.Twin(b, n, 0, 19, (D - 60 | 0), (W - 60 | 0), 0, (D - 15 | 0), (W - 15 | 0), (seat - 20 | 0));
+    for (let i = 0; (i < 4); i++) n = HBSeats.Box(b, n, 0, 19, ((-D | 0) + 25 | 0), ((-W | 0) + 60 | 0), ((seat + 90 | 0) + (Math.imul((((h - seat | 0) - 150 | 0)), i) / 3 | 0) | 0), ((-D | 0) + 45 | 0), (W - 60 | 0), ((seat + 145 | 0) + (Math.imul((((h - seat | 0) - 150 | 0)), i) / 3 | 0) | 0));
+    n = HBSeats.Box(b, n, 0, 40, ((-D | 0) + 20 | 0), ((-W | 0) + 10 | 0), (seat - 30 | 0), D, (W - 10 | 0), (seat + 10 | 0));
+    n = HBSeats.Twin(b, n, 0, 19, ((-D | 0) + 50 | 0), (W - 48 | 0), (Math.imul(seat, 40) / 100 | 0), (D - 50 | 0), (W - 28 | 0), ((Math.imul(seat, 40) / 100 | 0) + 30 | 0));
+    return HBSeats.Box(b, n, 0, 19, (D - 48 | 0), ((-W | 0) + 55 | 0), (Math.imul(seat, 55) / 100 | 0), (D - 28 | 0), (W - 55 | 0), ((Math.imul(seat, 55) / 100 | 0) + 30 | 0));
+  },
+  Shell(b, n, x, y, dir, h) {
+    let seat = (Math.imul(h, 53) / 100 | 0), x0 = (x - Math.imul(dir, 210) | 0);
+    for (let i = 0; (i < 4); i++) {
+      let kx = ((i < 2) ? (-1) : 1), ky = (((i % 2 | 0) === 0) ? (-1) : 1);
+      n = HBSeats.Rod(b, n, 19, (x + Math.imul(kx, 200) | 0), (y + Math.imul(ky, 190) | 0), 0, (x + Math.imul(kx, 90) | 0), (y + Math.imul(ky, 90) | 0), (seat - 30 | 0), 32);
+    }
+    n = HBSeats.Box(b, n, 3, 21, (x - 215 | 0), (y - 225 | 0), (seat - 45 | 0), (x + 225 | 0), (y + 225 | 0), (seat + 20 | 0));
+    n = HBSeats.Box(b, n, 3, 21, (x0 - 30 | 0), (y - 215 | 0), (seat - 30 | 0), (x0 + 40 | 0), (y + 215 | 0), h);
+    n = HBSeats.Box(b, n, 0, 21, (x - 170 | 0), (y - 228 | 0), (seat - 20 | 0), (x + 40 | 0), (y - 205 | 0), (seat + 90 | 0));
+    return HBSeats.Box(b, n, 0, 21, (x - 170 | 0), (y + 205 | 0), (seat - 20 | 0), (x + 40 | 0), (y + 228 | 0), (seat + 90 | 0));
+  },
+  OfficeChair(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, seat = (Math.imul(h, 45) / 100 | 0), mat = ((look === 0) ? 23 : 52);
+    for (let i = 0; (i < 5); i++) {
+      let x = HBGrid.Round((HBStore.Cos(Math.imul(i, 75)) * ((D - 40 | 0)))), y = HBGrid.Round((HBStore.Sin(Math.imul(i, 75)) * ((W - 40 | 0))));
+      n = HBSeats.Rod(b, n, ((look === 0) ? 23 : 24), 0, 0, 100, x, y, 65, 40);
+      n = HBSeats.Box(b, n, 4, 23, (x - 32 | 0), (y - 32 | 0), 0, (x + 32 | 0), (y + 32 | 0), 64);
+    }
+    n = HBSeats.Rod(b, n, 24, 0, 0, 80, 0, 0, (seat - 70 | 0), 55);
+    if ((look === 0)) {
+      n = HBSeats.Box(b, n, 3, 53, ((-W | 0) + 80 | 0), ((-W | 0) + 65 | 0), (seat - 75 | 0), (W - 40 | 0), (W - 65 | 0), (seat + 15 | 0));
+      n = HBSeats.Box(b, n, 0, 23, ((-D | 0) + 45 | 0), (-35), (seat - 60 | 0), ((-D | 0) + 85 | 0), 35, (Math.imul(h, 70) / 100 | 0));
+      n = HBSeats.Box(b, n, 3, 53, ((-D | 0) + 60 | 0), ((-W | 0) + 100 | 0), (Math.imul(h, 55) / 100 | 0), ((-D | 0) + 105 | 0), (W - 100 | 0), h);
+      n = HBSeats.Box(b, n, 3, 23, ((-D | 0) + 50 | 0), ((-W | 0) + 85 | 0), (Math.imul(h, 57) / 100 | 0), ((-D | 0) + 80 | 0), (W - 85 | 0), (Math.imul(h, 98) / 100 | 0));
+      n = HBSeats.Twin(b, n, 0, 23, (-40), (W - 60 | 0), (seat - 50 | 0), 10, (W - 25 | 0), (seat + 200 | 0));
+      return HBSeats.Twin(b, n, 3, 23, (-130), (W - 85 | 0), (seat + 195 | 0), 150, W, (seat + 235 | 0));
+    }
+    n = HBSeats.Box(b, n, 3, mat, ((-D | 0) + 110 | 0), ((-W | 0) + 75 | 0), (seat - 90 | 0), (D - 60 | 0), (W - 75 | 0), (seat + 45 | 0));
+    for (let i = 0; (i < 4); i++) n = HBSeats.Box(b, n, 3, mat, (((-D | 0) + 20 | 0) + (((i === 3) ? 10 : 0)) | 0), ((-W | 0) + 90 | 0), ((seat + 30 | 0) + (Math.imul((((h - seat | 0) - 40 | 0)), i) / 4 | 0) | 0), ((-D | 0) + 170 | 0), (W - 90 | 0), ((seat + 40 | 0) + (Math.imul((((h - seat | 0) - 40 | 0)), ((i + 1 | 0))) / 4 | 0) | 0));
+    n = HBSeats.Twin(b, n, 0, 24, (-90), (W - 60 | 0), (seat - 40 | 0), 100, (W - 30 | 0), (seat + 190 | 0));
+    return HBSeats.Twin(b, n, 3, mat, (-140), (W - 90 | 0), (seat + 180 | 0), 170, W, (seat + 245 | 0));
+  },
+  Stool(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0, seat = ((look === 1) ? (Math.imul(h, 65) / 100 | 0) : h), leg = ((look === 0) ? 23 : 20);
+    for (let i = 0; (i < 4); i++) {
+      let kx = ((i < 2) ? (-1) : 1), ky = (((i % 2 | 0) === 0) ? (-1) : 1);
+      n = HBSeats.Rod(b, n, leg, Math.imul(kx, ((D - 20 | 0))), Math.imul(ky, ((W - 20 | 0))), 0, Math.imul(kx, ((Math.imul(D, 62) / 100 | 0))), Math.imul(ky, ((Math.imul(W, 62) / 100 | 0))), (seat - 40 | 0), 32);
+    }
+    let z = (Math.imul(seat, 32) / 100 | 0), x = (Math.imul(D, 84) / 100 | 0), y = (Math.imul(W, 84) / 100 | 0);
+    n = HBSeats.Rod(b, n, leg, x, (-y | 0), z, x, y, z, 24);
+    n = HBSeats.Rod(b, n, leg, (-x | 0), (-y | 0), z, (-x | 0), y, z, 24);
+    n = HBSeats.Rod(b, n, leg, (-x | 0), y, z, x, y, z, 24);
+    n = HBSeats.Rod(b, n, leg, (-x | 0), (-y | 0), z, x, (-y | 0), z, 24);
+    if ((look === 0)) {
+      n = HBSeats.Box(b, n, 2, 23, (Math.imul((-D | 0), 88) / 100 | 0), (Math.imul((-W | 0), 88) / 100 | 0), (seat - 55 | 0), (Math.imul(D, 88) / 100 | 0), (Math.imul(W, 88) / 100 | 0), (seat - 30 | 0));
+      return HBSeats.Box(b, n, 2, 52, (Math.imul((-D | 0), 86) / 100 | 0), (Math.imul((-W | 0), 86) / 100 | 0), (seat - 32 | 0), (Math.imul(D, 86) / 100 | 0), (Math.imul(W, 86) / 100 | 0), seat);
+    }
+    if ((look === 2)) {
+      n = HBSeats.Box(b, n, 3, 19, (Math.imul((-D | 0), 72) / 100 | 0), (-W | 0), (seat - 70 | 0), (Math.imul(D, 72) / 100 | 0), W, (seat - 22 | 0));
+      return HBSeats.Twin(b, n, 3, 19, (Math.imul((-D | 0), 72) / 100 | 0), (Math.imul(W, 45) / 100 | 0), (seat - 50 | 0), (Math.imul(D, 72) / 100 | 0), W, seat);
+    }
+    n = HBSeats.Box(b, n, 3, 25, (Math.imul((-D | 0), 88) / 100 | 0), (Math.imul((-W | 0), 90) / 100 | 0), (seat - 50 | 0), (Math.imul(D, 88) / 100 | 0), (Math.imul(W, 90) / 100 | 0), (seat + 25 | 0));
+    n = HBSeats.Twin(b, n, 0, 20, (Math.imul((-D | 0), 90) / 100 | 0), (Math.imul(W, 74) / 100 | 0), (seat - 40 | 0), (Math.imul((-D | 0), 78) / 100 | 0), (Math.imul(W, 88) / 100 | 0), (h - 30 | 0));
+    return HBSeats.Box(b, n, 3, 25, (Math.imul((-D | 0), 96) / 100 | 0), (Math.imul((-W | 0), 90) / 100 | 0), (seat + 120 | 0), (Math.imul((-D | 0), 72) / 100 | 0), (Math.imul(W, 90) / 100 | 0), h);
+  },
+  Bench(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 0)) {
+      n = HBSeats.Box(b, n, 0, 19, (-D | 0), (-W | 0), (h - 40 | 0), (-8), W, h);
+      n = HBSeats.Box(b, n, 0, 19, 8, (-W | 0), (h - 40 | 0), D, W, h);
+      n = HBSeats.Twin(b, n, 0, 20, ((-D | 0) + 30 | 0), (W - 190 | 0), 0, (D - 30 | 0), (W - 140 | 0), (h - 38 | 0));
+      return HBSeats.Box(b, n, 0, 20, (-18), ((-W | 0) + 140 | 0), (Math.imul(h, 45) / 100 | 0), 18, (W - 140 | 0), ((Math.imul(h, 45) / 100 | 0) + 70 | 0));
+    }
+    if ((look === 1)) {
+      n = HBSeats.Legs(b, n, 20, ((-D | 0) + 45 | 0), ((-W | 0) + 55 | 0), (D - 45 | 0), (W - 55 | 0), (Math.imul(h, 45) / 100 | 0), 40);
+      n = HBSeats.Box(b, n, 0, 20, ((-D | 0) + 20 | 0), ((-W | 0) + 20 | 0), (Math.imul(h, 40) / 100 | 0), (D - 20 | 0), (W - 20 | 0), (Math.imul(h, 52) / 100 | 0));
+      n = HBSeats.Box(b, n, 3, 25, (-D | 0), (-W | 0), (Math.imul(h, 50) / 100 | 0), D, W, h);
+      let cols = (w / 200 | 0);
+      for (let i = 0; (i < cols); i++) n = HBSeats.Twin2(b, n, (Math.imul(D, 40) / 100 | 0), ((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(cols, 2)) | 0) | 0), h);
+      return n;
+    }
+    let holes = HBGrid.Round((w / 380));
+    if ((holes < 2)) holes = 2;
+    n = HBSeats.Box(b, n, 0, 21, (-D | 0), (-W | 0), 0, ((-D | 0) + 15 | 0), W, (h - 60 | 0));
+    n = HBSeats.Box(b, n, 0, 21, (-D | 0), (-W | 0), (h - 95 | 0), (D - 5 | 0), W, (h - 65 | 0));
+    n = HBSeats.Box(b, n, 0, 21, (-D | 0), (-W | 0), 0, (D - 5 | 0), W, 50);
+    n = HBSeats.Box(b, n, 0, 21, (-D | 0), (-W | 0), (Math.imul(h, 45) / 100 | 0), (D - 12 | 0), W, ((Math.imul(h, 45) / 100 | 0) + 18 | 0));
+    for (let i = 0; (i <= holes); i++) {
+      let y = ((-W | 0) + (Math.imul(((w - 25 | 0)), i) / holes | 0) | 0);
+      n = HBSeats.Box(b, n, 0, 21, (-D | 0), y, 0, (D - 5 | 0), (y + 25 | 0), (h - 70 | 0));
+    }
+    for (let i = 0; (i < holes); i++) {
+      let y = ((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(holes, 2)) | 0) | 0), mat = (((i % 3 | 0) === 0) ? 37 : (((i % 3 | 0) === 1) ? 23 : 52));
+      n = HBSeats.Box(b, n, 3, mat, ((-D | 0) + 60 | 0), (y - 105 | 0), 50, (D - 40 | 0), (y - 15 | 0), 125);
+      n = HBSeats.Box(b, n, 3, mat, ((-D | 0) + 60 | 0), (y + 15 | 0), 50, (D - 40 | 0), (y + 105 | 0), 125);
+    }
+    return HBSeats.Box(b, n, 3, 25, ((-D | 0) + 5 | 0), ((-W | 0) + 5 | 0), (h - 70 | 0), D, (W - 5 | 0), h);
+  },
+  Twin2(b, n, x, y, z) {
+    n = HBSeats.Box(b, n, 4, 44, (x - 13 | 0), (y - 13 | 0), (z - 12 | 0), (x + 13 | 0), (y + 13 | 0), (z + 4 | 0));
+    return HBSeats.Box(b, n, 4, 44, ((-x | 0) - 13 | 0), (y - 13 | 0), (z - 12 | 0), ((-x | 0) + 13 | 0), (y + 13 | 0), (z + 4 | 0));
+  },
+  Ottoman(b, look, w, d, h) {
+    let W = (w / 2 | 0), D = (d / 2 | 0), n = 0;
+    if ((look === 1)) {
+      n = HBSeats.Box(b, n, 4, 26, (-D | 0), (-W | 0), 0, D, W, h);
+      n = HBSeats.Box(b, n, 2, 26, (Math.imul((-D | 0), 80) / 100 | 0), (Math.imul((-W | 0), 80) / 100 | 0), (Math.imul(h, 12) / 100 | 0), (Math.imul(D, 80) / 100 | 0), (Math.imul(W, 80) / 100 | 0), (Math.imul(h, 88) / 100 | 0));
+      for (let i = 0; (i < 4); i++) {
+        let x = HBGrid.Round((HBStore.Cos(Math.imul(i, 45)) * D)), y = HBGrid.Round((HBStore.Sin(Math.imul(i, 45)) * W));
+        n = HBSeats.Rod(b, n, 40, (-x | 0), (-y | 0), (h / 2 | 0), x, y, (h / 2 | 0), 14);
+      }
+      return HBSeats.Box(b, n, 2, 40, (-45), (-45), (h - 25 | 0), 45, 45, (h + 6 | 0));
+    }
+    if ((look === 2)) {
+      n = HBSeats.Legs(b, n, 19, ((-D | 0) + 40 | 0), ((-W | 0) + 40 | 0), (D - 40 | 0), (W - 40 | 0), (h - 130 | 0), 44);
+      n = HBSeats.Box(b, n, 0, 19, ((-D | 0) + 25 | 0), ((-W | 0) + 25 | 0), (h - 170 | 0), (D - 25 | 0), (W - 25 | 0), (h - 120 | 0));
+      return HBSeats.Box(b, n, 3, 27, (-D | 0), (-W | 0), (h - 135 | 0), D, W, h);
+    }
+    n = HBSeats.Legs(b, n, 20, ((-D | 0) + 50 | 0), ((-W | 0) + 50 | 0), (D - 50 | 0), (W - 50 | 0), 90, 50);
+    n = HBSeats.Box(b, n, 3, 25, (-D | 0), (-W | 0), 70, D, W, (Math.imul(h, 72) / 100 | 0));
+    n = HBSeats.Box(b, n, 3, 25, (-D | 0), (-W | 0), (Math.imul(h, 62) / 100 | 0), D, W, h);
+    let cols = (w / 180 | 0);
+    for (let i = 0; (i < cols); i++) n = HBSeats.Twin2(b, n, (Math.imul(D, 42) / 100 | 0), ((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(cols, 2)) | 0) | 0), h);
+    return n;
   },
 };
 
@@ -6994,8 +13650,10 @@ export const HBServices = {
   Z_SWITCH: 1150,
   Z_PANEL: 1500,
   Z_RANGE: 200,
-  APART: 3350,
-  REACH: 1675,
+  Z_OUTSIDE: 500,
+  TWO_WAY: 40,
+  LOOK: 2,
+  APART: 3600,
   WALL_COUNTS: 610,
   PER_CIRCUIT: 10,
   LANE_COLD: -40,
@@ -7004,6 +13662,7 @@ export const HBServices = {
   MAIN: 22,
   BRANCH: 16,
   SLOPE: 20,
+  HOT_WEIGHT: 25,
   MAXL: 8,
   MAXN: 400,
   MAXE: 500,
@@ -7012,12 +13671,18 @@ export const HBServices = {
   MAXV: 24,
   MAXR: 130,
   MAXU: 260,
-  MAXD: 300,
+  MAXD: 360,
   MAXT: 900,
   MAXB: 48,
-  MAXC: 48,
+  MAXC: 60,
   MAXS: 24,
   MAXA: 1000,
+  MAXG: 24,
+  MAXTAG: 130,
+  MAXDT: 60000,
+  MAXRW: 90000,
+  MAXI: 120,
+  MAXGC: 240,
   WHAT: 0,
   CLEAR: 1,
   PH: 2,
@@ -7086,9 +13751,21 @@ export const HBServices = {
   STATE: 69,
   TIGHT: 70,
   KEPT: 71,
-  META: 80,
-  LV: 80,
-  LS: 10,
+  NG: 72,
+  NDR: 73,
+  NTAG: 74,
+  NROW: 75,
+  NI: 76,
+  KK: 77,
+  ROUND: 78,
+  FX: 79,
+  FAROFF: 80,
+  HOP: 81,
+  MODE: 82,
+  SX: 83,
+  META: 90,
+  LV: 90,
+  LS: 11,
   L_REC: 0,
   L_ID: 1,
   L_Z: 2,
@@ -7099,7 +13776,8 @@ export const HBServices = {
   L_E0: 7,
   L_E1: 8,
   L_DEPTH: 9,
-  WA: 160,
+  L_DT: 10,
+  WA: 178,
   WS: 6,
   W_REC: 0,
   W_LV: 1,
@@ -7107,7 +13785,7 @@ export const HBServices = {
   W_O1: 3,
   W_A: 4,
   W_B: 5,
-  OP: 1720,
+  OP: 1738,
   OS: 6,
   O_REC: 0,
   O_S0: 1,
@@ -7115,17 +13793,19 @@ export const HBServices = {
   O_Z0: 3,
   O_Z1: 4,
   O_TYPE: 5,
-  VO: 3640,
+  VO: 3658,
   VS: 5,
-  NO_: 3760,
-  NSZ: 6,
+  NO_: 3778,
+  NSZ: 8,
   N_X: 0,
   N_Y: 1,
   N_DIST: 2,
   N_PREV: 3,
   N_DONE: 4,
   N_HOP: 5,
-  ED: 6160,
+  N_A0: 6,
+  N_A1: 7,
+  ED: 6978,
   ES: 14,
   E_A: 0,
   E_B: 1,
@@ -7140,13 +13820,13 @@ export const HBServices = {
   E_DB: 10,
   E_HALF: 11,
   E_TOP: 12,
-  HA: 13160,
+  HA: 13978,
   HSZ: 3,
   H_NEXT: 0,
   H_ROOM: 1,
   H_U: 2,
-  RO: 16160,
-  RSZ: 8,
+  RO: 16978,
+  RSZ: 12,
   R_START: 0,
   R_LEN: 1,
   R_LV: 2,
@@ -7154,8 +13834,11 @@ export const HBServices = {
   R_HAS: 4,
   R_DOORS: 5,
   R_KIND: 6,
-  R_SW: 7,
-  FU: 17200,
+  R_HAS2: 7,
+  R_USE: 8,
+  R_SRC: 9,
+  R_SEEN: 10,
+  FU: 18538,
   FS: 16,
   F_REC: 0,
   F_LV: 1,
@@ -7173,8 +13856,11 @@ export const HBServices = {
   F_VENT: 13,
   F_CL: 14,
   F_ROT: 15,
-  DE: 21360,
-  DS: 14,
+  F_FOOT: 12,
+  F_HEAD: 13,
+  F_JOINED: 14,
+  DE: 22698,
+  DS: 20,
   D_TYPE: 0,
   D_LV: 1,
   D_H: 2,
@@ -7188,16 +13874,23 @@ export const HBServices = {
   D_ROOM: 10,
   D_C: 11,
   D_UP: 12,
-  OU: 25560,
+  D_SET: 13,
+  D_ITEM: 14,
+  D_ROW: 15,
+  D_RV: 16,
+  D_MARK: 17,
+  D_ORD: 18,
+  D_HOPS: 19,
+  OU: 29898,
   OSZ: 12,
-  BR: 36360,
-  CI: 36456,
+  BR: 40698,
+  CI: 40794,
   CSZ: 4,
   C_NO: 0,
   C_LV: 1,
   C_ROOT: 2,
   C_GROUP: 3,
-  ST: 36648,
+  ST: 41034,
   SSZ: 6,
   S_LV: 0,
   S_E: 1,
@@ -7205,19 +13898,33 @@ export const HBServices = {
   S_Z: 3,
   S_DONE: 4,
   S_TO: 5,
-  CO: 36792,
-  OL: 36824,
+  CO: 41178,
+  OL: 41210,
   OLZ: 3,
-  SIZE: 39824,
+  BG: 44210,
+  BGS: 4,
+  AJ: 44306,
+  AJS: 2,
+  DR: 46402,
+  DRS: 4,
+  TG: 47682,
+  TGS: 4,
+  DT: 48202,
+  RW: 108202,
+  IT: 198202,
+  ITS: 4,
+  IM: 198682,
+  SIZE: 213082,
   CEIL: 1,
   DECK: 2,
   FAR: 1000000000,
-  STAIR: 30,
+  STAIR: 61,
   K_ROOM: 0,
   K_KITCHEN: 1,
   K_BATH: 2,
   K_HALL: 3,
   K_CLOSET: 4,
+  K_GARAGE: 5,
   G_KITCHEN: 0,
   G_RANGE: 1,
   G_HEATER: 2,
@@ -7225,8 +13932,25 @@ export const HBServices = {
   G_BATH: 4,
   G_LIGHT: 5,
   G_ROOM: 6,
-  GROUPS: 7,
-  G_PANEL: 8,
+  G_DISH: 7,
+  G_LAUNDRY: 8,
+  G_MICRO: 9,
+  G_FURNACE: 10,
+  G_PUMP: 11,
+  G_GARAGE: 12,
+  G_TREAD: 13,
+  G_HEAT: 14,
+  GROUPS: 15,
+  G_PANEL: 20,
+  G_GONE: -2,
+  SET_OUT: 1000,
+  M_NONE: 0,
+  M_LOW: 1,
+  M_LOWBACK: 2,
+  M_OVER: 3,
+  M_STRAIGHT: 4,
+  ENOUGH: 1000000,
+  BREAKER: 4000,
   COL_STACK: 0,
   COL_WATER: 1,
   COL_CABLE: 2,
@@ -7245,17 +13969,23 @@ export const HBServices = {
   P_FURN: 8,
   P_KIND: 9,
   P_DEVICES: 10,
-  P_OUTLETS: 11,
-  P_SPECIAL: 12,
-  P_SWITCH: 13,
-  P_ROOMSWITCH: 14,
-  P_LIGHT: 15,
-  P_PANEL: 16,
-  P_CIRCUITS: 17,
-  P_WIRECOLS: 18,
-  P_WIRETREE: 19,
-  P_CABLE: 20,
-  P_WIREUP: 21,
+  P_DOORS: 11,
+  P_SWITCH: 12,
+  P_OUTSIDE: 13,
+  P_LIGHT: 14,
+  P_SPECIAL: 15,
+  P_OUTLETS: 16,
+  P_BRIDGE: 17,
+  P_NEAR: 18,
+  P_ROWS: 19,
+  P_ITEMS: 20,
+  P_MATRIX: 21,
+  P_TOUR: 22,
+  P_SPLIT: 23,
+  P_PANEL: 24,
+  P_WIRECOLS: 25,
+  P_CABLE: 26,
+  P_FOOT: 27,
   P_HEATER: 30,
   P_FIXTURE: 31,
   P_CLUSTER: 32,
@@ -7267,11 +13997,12 @@ export const HBServices = {
   P_ENTRY: 38,
   P_NET: 39,
   P_NETDRAW: 40,
+  P_GROW: 41,
   P_TREE: 50,
   P_COLUMN: 51,
   P_MATCH: 60,
   New() {
-    return new Int32Array(39824);
+    return new Int32Array(213082);
   },
   Text(code) {
     switch (code) {
@@ -7297,7 +14028,7 @@ export const HBServices = {
   },
   Summary(w) {
     let wires = (w[0] === 1);
-    if ((w[1] !== 0)) {
+    if ((w[1] === 1)) {
       if ((w[17] === 0)) return "There was nothing drawn to take out.";
       return (((wires ? "Drawn wiring" : "Drawn pipes")) + " taken out. What was placed by hand stays.");
     }
@@ -7319,7 +14050,7 @@ export const HBServices = {
   },
   Outs(w, type) {
     let n = 0;
-    for (let i = 0; (i < w[16]); i++) if (((w[(25560 + Math.imul(i, 12) | 0)] === 7) && (w[(((25560 + Math.imul(i, 12) | 0) + 9 | 0) - 1 | 0)] === type))) n++;
+    for (let i = 0; (i < w[16]); i++) if (((w[(29898 + Math.imul(i, 12) | 0)] === 7) && (w[(((29898 + Math.imul(i, 12) | 0) + 9 | 0) - 1 | 0)] === type))) n++;
     return n;
   },
   Many(n, word) {
@@ -7335,7 +14066,7 @@ export const HBServices = {
     return s;
   },
   Begin(t, w, what, clear) {
-    for (let i = 0; (i < 80); i++) w[i] = 0;
+    for (let i = 0; (i < 90); i++) w[i] = 0;
     w[0] = what;
     w[1] = clear;
     w[5] = t[2];
@@ -7367,10 +14098,10 @@ export const HBServices = {
       let i = w[53];
       w[53] = (i + 1 | 0);
       if ((i < w[17])) {
-        if ((w[((36824 + Math.imul(i, 3) | 0) + 2 | 0)] === 0)) HBEdit.Add(ops, 2, w[(36824 + Math.imul(i, 3) | 0)], 0, 0);
+        if ((w[((41210 + Math.imul(i, 3) | 0) + 2 | 0)] === 0)) HBEdit.Add(ops, 2, w[(41210 + Math.imul(i, 3) | 0)], 0, 0);
         continue;
       }
-      let o = (25560 + Math.imul(((i - w[17] | 0)), 12) | 0);
+      let o = (29898 + Math.imul(((i - w[17] | 0)), 12) | 0);
       if ((w[(o + 11 | 0)] < 0)) continue;
       let r = HBEdit.Add(ops, 1, w[(o + 11 | 0)], w[o], w[(o + 1 | 0)]);
       for (let f = 0; (f < 9); f++) ops[((r + 3 | 0) + f | 0)] = w[((o + 2 | 0) + f | 0)];
@@ -7388,17 +14119,17 @@ export const HBServices = {
   },
   Match(t, w) {
     let i = w[3];
-    if ((((w[4] === 0) && (i === 0)) && (w[1] !== 0))) w[16] = 0;
+    if ((((w[4] === 0) && (i === 0)) && (w[1] === 1))) w[16] = 0;
     if ((i >= w[16])) {
       w[3] = 0;
       w[4] = (w[4] + 1 | 0);
       if ((w[4] < 2)) return 1;
       w[52] = 0;
       w[51] = 0;
-      for (let k = 0; (k < w[17]); k++) if ((w[((36824 + Math.imul(k, 3) | 0) + 2 | 0)] === 0)) w[52] = (w[52] + 1 | 0);
+      for (let k = 0; (k < w[17]); k++) if ((w[((41210 + Math.imul(k, 3) | 0) + 2 | 0)] === 0)) w[52] = (w[52] + 1 | 0);
       let fresh = 0;
       for (let k = 0; (k < w[16]); k++) {
-        let s = w[((25560 + Math.imul(k, 12) | 0) + 11 | 0)];
+        let s = w[((29898 + Math.imul(k, 12) | 0) + 11 | 0)];
         if ((s >= 0)) w[51] = (w[51] + 1 | 0);
         if ((s === 0)) fresh++;
       }
@@ -7407,10 +14138,10 @@ export const HBServices = {
       return (w[16] + w[17] | 0);
     }
     w[3] = (i + 1 | 0);
-    let q = (25560 + Math.imul(i, 12) | 0);
+    let q = (29898 + Math.imul(i, 12) | 0);
     if ((w[(q + 11 | 0)] < 0)) return 1;
     for (let k = 0; (k < w[17]); k++) {
-      let a = (36824 + Math.imul(k, 3) | 0), o = w[(a + 1 | 0)];
+      let a = (41210 + Math.imul(k, 3) | 0), o = w[(a + 1 | 0)];
       if (((w[(a + 2 | 0)] !== 0) || (t[(o + 1 | 0)] !== w[q]))) continue;
       if ((w[4] === 0)) {
         let same = (t[(o + 2 | 0)] === w[(q + 1 | 0)]);
@@ -7432,11 +14163,11 @@ export const HBServices = {
         if ((t[(o + 1 | 0)] !== 1)) continue;
         if ((w[7] >= 8)) return HBServices.Stop(w, (-7));
         let k = w[7];
-        while (((k > 0) && (w[((80 + Math.imul(((k - 1 | 0)), 10) | 0) + 2 | 0)] > t[(o + 3 | 0)]))) {
-          for (let c = 0; (c < 10); c++) w[((80 + Math.imul(k, 10) | 0) + c | 0)] = w[((80 + Math.imul(((k - 1 | 0)), 10) | 0) + c | 0)];
+        while (((k > 0) && (w[((90 + Math.imul(((k - 1 | 0)), 11) | 0) + 2 | 0)] > t[(o + 3 | 0)]))) {
+          for (let c = 0; (c < 11); c++) w[((90 + Math.imul(k, 11) | 0) + c | 0)] = w[((90 + Math.imul(((k - 1 | 0)), 11) | 0) + c | 0)];
           k--;
         }
-        let l = (80 + Math.imul(k, 10) | 0);
+        let l = (90 + Math.imul(k, 11) | 0);
         w[(l + 0 | 0)] = o;
         w[(l + 1 | 0)] = t[o];
         w[(l + 2 | 0)] = t[(o + 3 | 0)];
@@ -7444,13 +14175,13 @@ export const HBServices = {
         w[(l + 9 | 0)] = t[(o + 5 | 0)];
         w[7] = (w[7] + 1 | 0);
       }
-      for (let k = 0; (k < w[7]); k++) w[((80 + Math.imul(k, 10) | 0) + 4 | 0)] = (((k + 1 | 0) < w[7]) ? ((w[((80 + Math.imul(((k + 1 | 0)), 10) | 0) + 2 | 0)] - w[((80 + Math.imul(k, 10) | 0) + 2 | 0)] | 0) - w[((80 + Math.imul(k, 10) | 0) + 3 | 0)] | 0) : 300);
+      for (let k = 0; (k < w[7]); k++) w[((90 + Math.imul(k, 11) | 0) + 4 | 0)] = (((k + 1 | 0) < w[7]) ? ((w[((90 + Math.imul(((k + 1 | 0)), 11) | 0) + 2 | 0)] - w[((90 + Math.imul(k, 11) | 0) + 2 | 0)] | 0) - w[((90 + Math.imul(k, 11) | 0) + 3 | 0)] | 0) : 300);
       HBServices.Go(w, 1);
       return 100;
     }
     if ((ph === 1)) {
       if ((i >= t[0])) {
-        if ((w[1] !== 0)) {
+        if ((w[1] === 1)) {
           HBServices.Go(w, 60);
           return 1;
         }
@@ -7464,17 +14195,17 @@ export const HBServices = {
     if ((ph === 2)) {
       if ((i >= w[10])) {
         HBServices.Go(w, 3);
-        w[85] = 0;
-        w[87] = 0;
+        w[95] = 0;
+        w[97] = 0;
         return 1;
       }
       w[3] = (i + 1 | 0);
-      let wall = (160 + Math.imul(i, 6) | 0), id = t[w[(wall + 0 | 0)]];
+      let wall = (178 + Math.imul(i, 6) | 0), id = t[w[(wall + 0 | 0)]];
       w[(wall + 2 | 0)] = w[11];
       for (let k = 0; (k < w[54]); k++) {
-        let o = w[(25560 + k | 0)];
+        let o = w[(29898 + k | 0)];
         if ((t[(o + 3 | 0)] !== id)) continue;
-        let q = (1720 + Math.imul(w[11], 6) | 0);
+        let q = (1738 + Math.imul(w[11], 6) | 0);
         w[(q + 0 | 0)] = o;
         w[(q + 1 | 0)] = t[(o + 4 | 0)];
         w[(q + 2 | 0)] = (t[(o + 4 | 0)] + t[(o + 5 | 0)] | 0);
@@ -7494,26 +14225,26 @@ export const HBServices = {
           w[2] = 4;
           return 1;
         }
-        w[((80 + Math.imul(i, 10) | 0) + 6 | 0)] = w[8];
-        w[((80 + Math.imul(i, 10) | 0) + 8 | 0)] = w[9];
+        w[((90 + Math.imul(i, 11) | 0) + 6 | 0)] = w[8];
+        w[((90 + Math.imul(i, 11) | 0) + 8 | 0)] = w[9];
         if (((i + 1 | 0) >= w[7])) {
           HBServices.Go(w, 5);
           return 1;
         }
-        w[((80 + Math.imul(((i + 1 | 0)), 10) | 0) + 5 | 0)] = w[8];
-        w[((80 + Math.imul(((i + 1 | 0)), 10) | 0) + 7 | 0)] = w[9];
+        w[((90 + Math.imul(((i + 1 | 0)), 11) | 0) + 5 | 0)] = w[8];
+        w[((90 + Math.imul(((i + 1 | 0)), 11) | 0) + 7 | 0)] = w[9];
         w[3] = (i + 1 | 0);
         w[2] = 3;
         return 1;
       }
       w[4] = (j + 1 | 0);
-      let wr = (160 + Math.imul(j, 6) | 0);
+      let wr = (178 + Math.imul(j, 6) | 0);
       if ((w[(wr + 1 | 0)] !== i)) return 1;
       if ((ph === 4)) return HBServices.Split(t, w, j);
       let o = w[(wr + 0 | 0)];
       w[(wr + 4 | 0)] = HBServices.Node(w, i, t[(o + 3 | 0)], t[(o + 4 | 0)]);
       w[(wr + 5 | 0)] = HBServices.Node(w, i, t[(o + 5 | 0)], t[(o + 6 | 0)]);
-      return (Math.imul(2, ((w[8] - w[((80 + Math.imul(i, 10) | 0) + 5 | 0)] | 0))) + 5 | 0);
+      return (Math.imul(2, ((w[8] - w[((90 + Math.imul(i, 11) | 0) + 5 | 0)] | 0))) + 5 | 0);
     }
     if ((ph === 5)) {
       if ((i >= w[9])) {
@@ -7521,8 +14252,8 @@ export const HBServices = {
         return 1;
       }
       w[3] = (i + 1 | 0);
-      let e = (6160 + Math.imul(i, 14) | 0), a = (3760 + Math.imul(w[(e + 0 | 0)], 6) | 0), b = (3760 + Math.imul(w[(e + 1 | 0)], 6) | 0), lv = w[(e + 3 | 0)], ok = 0;
-      if (((w[(e + 12 | 0)] >= (w[((80 + Math.imul(lv, 10) | 0) + 3 | 0)] - 150 | 0)) && !HBServices.InHole(w, (lv + 1 | 0), w[a], w[(a + 1 | 0)], w[b], w[(b + 1 | 0)]))) ok = (ok + 1 | 0);
+      let e = (6978 + Math.imul(i, 14) | 0), a = (3778 + Math.imul(w[(e + 0 | 0)], 8) | 0), b = (3778 + Math.imul(w[(e + 1 | 0)], 8) | 0), lv = w[(e + 3 | 0)], ok = 0;
+      if (((w[(e + 12 | 0)] >= (w[((90 + Math.imul(lv, 11) | 0) + 3 | 0)] - 150 | 0)) && !HBServices.InHole(w, (lv + 1 | 0), w[a], w[(a + 1 | 0)], w[b], w[(b + 1 | 0)]))) ok = (ok + 1 | 0);
       if (!HBServices.InHole(w, lv, w[a], w[(a + 1 | 0)], w[b], w[(b + 1 | 0)])) ok = (ok + 2 | 0);
       w[(e + 6 | 0)] = ok;
       return (10 + Math.imul(w[12], 4) | 0);
@@ -7541,7 +14272,7 @@ export const HBServices = {
         return 1;
       }
       w[3] = (i + 1 | 0);
-      return ((w[((13160 + Math.imul(i, 3) | 0) + 1 | 0)] === (-2)) ? HBServices.Trace(w, i) : 1);
+      return ((w[((13978 + Math.imul(i, 3) | 0) + 1 | 0)] === (-2)) ? HBServices.Trace(w, i) : 1);
     }
     if ((ph === 8)) {
       if ((i >= w[14])) {
@@ -7553,25 +14284,25 @@ export const HBServices = {
     }
     if ((i >= w[13])) {
       if ((w[13] === 0)) return HBServices.Stop(w, (-2));
-      HBServices.Go(w, ((w[0] === 1) ? 10 : 31));
       w[36] = 1000000000;
       w[32] = (-1);
       w[45] = (-1);
+      HBServices.Go(w, ((w[0] === 1) ? 10 : 31));
       return 1;
     }
     w[3] = (i + 1 | 0);
     return HBServices.Kind(w, i);
   },
   LevelIndex(w, id) {
-    for (let k = 0; (k < w[7]); k++) if ((w[((80 + Math.imul(k, 10) | 0) + 1 | 0)] === id)) return k;
+    for (let k = 0; (k < w[7]); k++) if ((w[((90 + Math.imul(k, 11) | 0) + 1 | 0)] === id)) return k;
     return (-1);
   },
   Read(t, w, o) {
     let kind = t[(o + 1 | 0)];
     let auto = ((t[(o + 11 | 0)] === 1) && ((((kind === 7) || (kind === 8)) || (kind === 6))));
-    if ((auto && (((w[0] === 1)) === ((kind === 7))))) {
+    if (((auto && (w[1] !== 2)) && (((w[0] === 1)) === ((kind === 7))))) {
       if ((w[17] >= 1000)) return HBServices.Stop(w, (-7));
-      let a = (36824 + Math.imul(w[17], 3) | 0);
+      let a = (41210 + Math.imul(w[17], 3) | 0);
       w[a] = t[o];
       w[(a + 1 | 0)] = o;
       w[(a + 2 | 0)] = 0;
@@ -7579,23 +14310,23 @@ export const HBServices = {
       return 4;
     }
     if ((kind === (((w[0] === 1) ? 7 : 8)))) w[71] = (w[71] + 1 | 0);
-    if (((w[1] !== 0) || (kind === 1))) return 2;
+    if (((w[1] === 1) || (kind === 1))) return 2;
     let lv = HBServices.LevelIndex(w, t[(o + 2 | 0)]);
     if ((lv < 0)) return 2;
     if ((kind === 2)) {
       if ((w[10] >= 260)) return HBServices.Stop(w, (-7));
-      w[((160 + Math.imul(w[10], 6) | 0) + 0 | 0)] = o;
-      w[((160 + Math.imul(w[10], 6) | 0) + 1 | 0)] = lv;
+      w[((178 + Math.imul(w[10], 6) | 0) + 0 | 0)] = o;
+      w[((178 + Math.imul(w[10], 6) | 0) + 1 | 0)] = lv;
       w[10] = (w[10] + 1 | 0);
     }
     else if ((kind === 3)) {
       if ((w[54] >= 320)) return HBServices.Stop(w, (-7));
-      w[(25560 + w[54] | 0)] = o;
+      w[(29898 + w[54] | 0)] = o;
       w[54] = (w[54] + 1 | 0);
     }
     else if (((kind === 4) && (t[(o + 7 | 0)] === 1))) {
       if ((w[12] >= 24)) return HBServices.Stop(w, (-7));
-      let v = (3640 + Math.imul(w[12], 5) | 0);
+      let v = (3658 + Math.imul(w[12], 5) | 0);
       w[v] = lv;
       w[(v + 1 | 0)] = t[(o + 3 | 0)];
       w[(v + 2 | 0)] = t[(o + 4 | 0)];
@@ -7603,15 +14334,25 @@ export const HBServices = {
       w[(v + 4 | 0)] = t[(o + 6 | 0)];
       w[12] = (w[12] + 1 | 0);
     }
+    else if ((kind === 9)) {
+      if ((w[74] >= 130)) return 2;
+      let g = (47682 + Math.imul(w[74], 4) | 0);
+      w[g] = lv;
+      w[(g + 1 | 0)] = t[(o + 3 | 0)];
+      w[(g + 2 | 0)] = t[(o + 4 | 0)];
+      w[(g + 3 | 0)] = t[(o + 5 | 0)];
+      w[74] = (w[74] + 1 | 0);
+    }
     else if (((kind === 6) || (kind === 5))) {
       if ((w[14] >= 260)) return HBServices.Stop(w, (-7));
-      let f = (17200 + Math.imul(w[14], 16) | 0);
+      let f = (18538 + Math.imul(w[14], 16) | 0);
       for (let c = 0; (c < 16); c++) w[(f + c | 0)] = 0;
       w[(f + 0 | 0)] = o;
       w[(f + 1 | 0)] = lv;
       w[(f + 10 | 0)] = t[(o + 3 | 0)];
       w[(f + 11 | 0)] = t[(o + 4 | 0)];
-      w[(f + 8 | 0)] = ((kind === 5) ? 30 : t[(o + 6 | 0)]);
+      w[(f + 8 | 0)] = ((kind === 5) ? 61 : t[(o + 6 | 0)]);
+      if (((((kind === 6) && (w[0] === 2)) && (w[(f + 8 | 0)] === 32)) && (((HBCatalog.Needs(32, t[(o + 10 | 0)]) & 4)) !== 0))) w[(f + 8 | 0)] = 7;
       w[(f + 15 | 0)] = t[(o + (((kind === 5) ? 5 : 5)) | 0)];
       if ((kind === 5)) {
         let run = (t[(o + 7 | 0)] * 0.5);
@@ -7621,8 +14362,8 @@ export const HBServices = {
       w[14] = (w[14] + 1 | 0);
     }
     else if (((kind === 7) && (t[(o + 9 | 0)] !== 0))) {
-      if ((w[15] >= 300)) return HBServices.Stop(w, (-7));
-      let d = (21360 + Math.imul(w[15], 14) | 0);
+      if ((w[15] >= 360)) return HBServices.Stop(w, (-7));
+      let d = (22698 + Math.imul(w[15], 20) | 0);
       w[(d + 0 | 0)] = t[(o + 9 | 0)];
       w[(d + 1 | 0)] = lv;
       w[(d + 9 | 0)] = o;
@@ -7636,20 +14377,25 @@ export const HBServices = {
       w[(d + 11 | 0)] = (-1);
       w[(d + 12 | 0)] = (-1);
       w[(d + 8 | 0)] = (-1);
+      w[(d + 13 | 0)] = (-1);
+      w[(d + 14 | 0)] = (-1);
+      w[(d + 16 | 0)] = 0;
+      w[(d + 18 | 0)] = 0;
+      w[(d + 19 | 0)] = 0;
       w[15] = (w[15] + 1 | 0);
     }
     return 6;
   },
   Node(w, lv, x, y) {
-    for (let n = w[((80 + Math.imul(lv, 10) | 0) + 5 | 0)]; (n < w[8]); n++) {
-      let dx = (w[(3760 + Math.imul(n, 6) | 0)] - x), dy = (w[((3760 + Math.imul(n, 6) | 0) + 1 | 0)] - y);
+    for (let n = w[((90 + Math.imul(lv, 11) | 0) + 5 | 0)]; (n < w[8]); n++) {
+      let dx = (w[(3778 + Math.imul(n, 8) | 0)] - x), dy = (w[((3778 + Math.imul(n, 8) | 0) + 1 | 0)] - y);
       if ((((dx * dx) + (dy * dy)) <= 5625)) return n;
     }
     if ((w[8] >= 400)) {
       w[69] = (-7);
       return 0;
     }
-    let q = (3760 + Math.imul(w[8], 6) | 0);
+    let q = (3778 + Math.imul(w[8], 8) | 0);
     w[q] = HBGrid.Round(x);
     w[(q + 1 | 0)] = HBGrid.Round(y);
     w[8] = (w[8] + 1 | 0);
@@ -7657,22 +14403,22 @@ export const HBServices = {
   },
   Joint(w, s, node) {
     let n = w[31];
-    for (let k = 0; (k < n); k++) if ((w[((36360 + Math.imul(k, 2) | 0) + 1 | 0)] === node)) return;
+    for (let k = 0; (k < n); k++) if ((w[((40698 + Math.imul(k, 2) | 0) + 1 | 0)] === node)) return;
     if ((n >= 48)) {
       w[69] = (-7);
       return;
     }
-    while (((n > 0) && (w[((36360 + Math.imul(n, 2) | 0) - 2 | 0)] > s))) {
-      w[(36360 + Math.imul(n, 2) | 0)] = w[((36360 + Math.imul(n, 2) | 0) - 2 | 0)];
-      w[((36360 + Math.imul(n, 2) | 0) + 1 | 0)] = w[((36360 + Math.imul(n, 2) | 0) - 1 | 0)];
+    while (((n > 0) && (w[((40698 + Math.imul(n, 2) | 0) - 2 | 0)] > s))) {
+      w[(40698 + Math.imul(n, 2) | 0)] = w[((40698 + Math.imul(n, 2) | 0) - 2 | 0)];
+      w[((40698 + Math.imul(n, 2) | 0) + 1 | 0)] = w[((40698 + Math.imul(n, 2) | 0) - 1 | 0)];
       n--;
     }
-    w[(36360 + Math.imul(n, 2) | 0)] = s;
-    w[((36360 + Math.imul(n, 2) | 0) + 1 | 0)] = node;
+    w[(40698 + Math.imul(n, 2) | 0)] = s;
+    w[((40698 + Math.imul(n, 2) | 0) + 1 | 0)] = node;
     w[31] = (w[31] + 1 | 0);
   },
   Split(t, w, j) {
-    let wr = (160 + Math.imul(j, 6) | 0), o = w[(wr + 0 | 0)], lv = w[(wr + 1 | 0)], a = w[(wr + 4 | 0)], b = w[(wr + 5 | 0)];
+    let wr = (178 + Math.imul(j, 6) | 0), o = w[(wr + 0 | 0)], lv = w[(wr + 1 | 0)], a = w[(wr + 4 | 0)], b = w[(wr + 5 | 0)];
     if ((a === b)) return 3;
     let len = HBStore.WallLength(t, o), x = t[(o + 3 | 0)], y = t[(o + 4 | 0)], ux = (((t[(o + 5 | 0)] - x)) / len), uy = (((t[(o + 6 | 0)] - y)) / len);
     let whole = HBGrid.Round(len);
@@ -7681,7 +14427,7 @@ export const HBServices = {
     HBServices.Joint(w, 0, a);
     HBServices.Joint(w, whole, b);
     for (let k = 0; (k < w[10]); k++) {
-      let q = (160 + Math.imul(k, 6) | 0);
+      let q = (178 + Math.imul(k, 6) | 0);
       if (((k === j) || (w[(q + 1 | 0)] !== lv))) continue;
       let met = false;
       for (let side = 0; (side < 2); side++) {
@@ -7690,13 +14436,13 @@ export const HBServices = {
           met = true;
           continue;
         }
-        let px = (w[(3760 + Math.imul(n, 6) | 0)] - x), py = (w[((3760 + Math.imul(n, 6) | 0) + 1 | 0)] - y), s = ((px * ux) + (py * uy)), off = ((ux * py) - (uy * px));
+        let px = (w[(3778 + Math.imul(n, 8) | 0)] - x), py = (w[((3778 + Math.imul(n, 8) | 0) + 1 | 0)] - y), s = ((px * ux) + (py * uy)), off = ((ux * py) - (uy * px));
         if (((((off > reach) || (off < (-reach))) || (s < (-reach))) || (s > (len + reach)))) continue;
         met = true;
         let at = HBGrid.Round(((s < 1) ? 1 : ((s > (len - 1)) ? (len - 1) : s)));
         if (((s > 60) && (s < (len - 60)))) {
-          w[(3760 + Math.imul(n, 6) | 0)] = HBGrid.Round((x + (s * ux)));
-          w[((3760 + Math.imul(n, 6) | 0) + 1 | 0)] = HBGrid.Round((y + (s * uy)));
+          w[(3778 + Math.imul(n, 8) | 0)] = HBGrid.Round((x + (s * ux)));
+          w[((3778 + Math.imul(n, 8) | 0) + 1 | 0)] = HBGrid.Round((y + (s * uy)));
         }
         HBServices.Joint(w, at, n);
       }
@@ -7710,24 +14456,24 @@ export const HBServices = {
     }
     for (let k = 1; (k < w[31]); k++) {
       if ((w[9] >= 500)) return HBServices.Stop(w, (-7));
-      let e = w[9], g = (6160 + Math.imul(e, 14) | 0);
-      w[(g + 0 | 0)] = w[((36360 + Math.imul(k, 2) | 0) - 1 | 0)];
-      w[(g + 1 | 0)] = w[((36360 + Math.imul(k, 2) | 0) + 1 | 0)];
+      let e = w[9], g = (6978 + Math.imul(e, 14) | 0);
+      w[(g + 0 | 0)] = w[((40698 + Math.imul(k, 2) | 0) - 1 | 0)];
+      w[(g + 1 | 0)] = w[((40698 + Math.imul(k, 2) | 0) + 1 | 0)];
       w[(g + 2 | 0)] = j;
       w[(g + 3 | 0)] = lv;
-      w[(g + 4 | 0)] = w[((36360 + Math.imul(k, 2) | 0) - 2 | 0)];
-      w[(g + 5 | 0)] = Math.max(w[(36360 + Math.imul(k, 2) | 0)], (w[((36360 + Math.imul(k, 2) | 0) - 2 | 0)] + 1 | 0));
+      w[(g + 4 | 0)] = w[((40698 + Math.imul(k, 2) | 0) - 2 | 0)];
+      w[(g + 5 | 0)] = Math.max(w[(40698 + Math.imul(k, 2) | 0)], (w[((40698 + Math.imul(k, 2) | 0) - 2 | 0)] + 1 | 0));
       w[(g + 11 | 0)] = (t[(o + 8 | 0)] / 2 | 0);
       w[(g + 12 | 0)] = t[(o + 7 | 0)];
-      w[((13160 + Math.imul(Math.imul(2, e), 3) | 0) + 1 | 0)] = (-2);
-      w[((13160 + Math.imul(((Math.imul(2, e) + 1 | 0)), 3) | 0) + 1 | 0)] = (-2);
+      w[((13978 + Math.imul(Math.imul(2, e), 3) | 0) + 1 | 0)] = (-2);
+      w[((13978 + Math.imul(((Math.imul(2, e) + 1 | 0)), 3) | 0) + 1 | 0)] = (-2);
       w[9] = (e + 1 | 0);
     }
     return (10 + Math.imul(6, w[10]) | 0);
   },
   InHole(w, lv, x0, y0, x1, y1) {
     for (let k = 0; (k < w[12]); k++) {
-      let v = (3640 + Math.imul(k, 5) | 0);
+      let v = (3658 + Math.imul(k, 5) | 0);
       if ((w[v] !== lv)) continue;
       let a = 0, b = 1;
       let miss = false;
@@ -7746,26 +14492,26 @@ export const HBServices = {
     return false;
   },
   From(w, h) {
-    return w[((6160 + Math.imul((h / 2 | 0), 14) | 0) + ((((h % 2 | 0) === 0) ? 0 : 1)) | 0)];
+    return w[((6978 + Math.imul((h / 2 | 0), 14) | 0) + ((((h % 2 | 0) === 0) ? 0 : 1)) | 0)];
   },
   To(w, h) {
-    return w[((6160 + Math.imul((h / 2 | 0), 14) | 0) + ((((h % 2 | 0) === 0) ? 1 : 0)) | 0)];
+    return w[((6978 + Math.imul((h / 2 | 0), 14) | 0) + ((((h % 2 | 0) === 0) ? 1 : 0)) | 0)];
   },
   Angle(dx, dy) {
     let p = (dy / ((Math.abs(dx) + Math.abs(dy))));
     return ((dx < 0) ? (2 - p) : ((dy < 0) ? (4 + p) : p));
   },
   Turn(w, h) {
-    let v = HBServices.To(w, h), u = HBServices.From(w, h), lv = w[((6160 + Math.imul((h / 2 | 0), 14) | 0) + 3 | 0)], best = (-1);
-    let x = w[(3760 + Math.imul(v, 6) | 0)], y = w[((3760 + Math.imul(v, 6) | 0) + 1 | 0)], back = HBServices.Angle((w[(3760 + Math.imul(u, 6) | 0)] - x), (w[((3760 + Math.imul(u, 6) | 0) + 1 | 0)] - y)), least = 9;
-    let e0 = w[((80 + Math.imul(lv, 10) | 0) + 7 | 0)], e1 = w[((80 + Math.imul(lv, 10) | 0) + 8 | 0)];
+    let v = HBServices.To(w, h), u = HBServices.From(w, h), lv = w[((6978 + Math.imul((h / 2 | 0), 14) | 0) + 3 | 0)], best = (-1);
+    let x = w[(3778 + Math.imul(v, 8) | 0)], y = w[((3778 + Math.imul(v, 8) | 0) + 1 | 0)], back = HBServices.Angle((w[(3778 + Math.imul(u, 8) | 0)] - x), (w[((3778 + Math.imul(u, 8) | 0) + 1 | 0)] - y)), least = 9;
+    let e0 = w[((90 + Math.imul(lv, 11) | 0) + 7 | 0)], e1 = w[((90 + Math.imul(lv, 11) | 0) + 8 | 0)];
     for (let e = e0; (e < e1); e++) for (let side = 0; (side < 2); side++) {
       let g = (Math.imul(2, e) + side | 0);
       if ((HBServices.From(w, g) !== v)) continue;
       let d = 4;
       if ((e !== (h / 2 | 0))) {
         let n = HBServices.To(w, g);
-        d = (back - HBServices.Angle((w[(3760 + Math.imul(n, 6) | 0)] - x), (w[((3760 + Math.imul(n, 6) | 0) + 1 | 0)] - y)));
+        d = (back - HBServices.Angle((w[(3778 + Math.imul(n, 8) | 0)] - x), (w[((3778 + Math.imul(n, 8) | 0) + 1 | 0)] - y)));
         if ((d <= 0)) d = (d + 4);
       }
       if ((d < least)) {
@@ -7773,86 +14519,91 @@ export const HBServices = {
         best = g;
       }
     }
-    w[((13160 + Math.imul(h, 3) | 0) + 0 | 0)] = best;
+    w[((13978 + Math.imul(h, 3) | 0) + 0 | 0)] = best;
     return (5 + Math.imul(((e1 - e0 | 0)), 3) | 0);
   },
   Trace(w, start) {
     let area = 0;
     let h = start, n = 0, u = 0;
     while (((n === 0) || (((h !== start) && (n < 1000))))) {
-      let a = (3760 + Math.imul(HBServices.From(w, h), 6) | 0), b = (3760 + Math.imul(HBServices.To(w, h), 6) | 0), e = (6160 + Math.imul((h / 2 | 0), 14) | 0);
+      let a = (3778 + Math.imul(HBServices.From(w, h), 8) | 0), b = (3778 + Math.imul(HBServices.To(w, h), 8) | 0), e = (6978 + Math.imul((h / 2 | 0), 14) | 0);
       area = (area + ((((w[a] * w[(b + 1 | 0)]) - (w[b] * w[(a + 1 | 0)]))) * 0.5));
-      w[((13160 + Math.imul(h, 3) | 0) + 2 | 0)] = u;
-      w[((13160 + Math.imul(h, 3) | 0) + 1 | 0)] = (-1);
+      w[((13978 + Math.imul(h, 3) | 0) + 2 | 0)] = u;
+      w[((13978 + Math.imul(h, 3) | 0) + 1 | 0)] = (-1);
       u = (u + (w[(e + 5 | 0)] - w[(e + 4 | 0)] | 0) | 0);
-      h = w[((13160 + Math.imul(h, 3) | 0) + 0 | 0)];
+      h = w[((13978 + Math.imul(h, 3) | 0) + 0 | 0)];
       n++;
     }
     if ((area < 400000)) return Math.imul(n, 6);
     if ((w[13] >= 130)) return HBServices.Stop(w, (-7));
-    let r = w[13], q = (16160 + Math.imul(r, 8) | 0);
+    let r = w[13], q = (16978 + Math.imul(r, 12) | 0);
     w[(q + 0 | 0)] = start;
     w[(q + 1 | 0)] = u;
-    w[(q + 2 | 0)] = w[((6160 + Math.imul((start / 2 | 0), 14) | 0) + 3 | 0)];
+    w[(q + 2 | 0)] = w[((6978 + Math.imul((start / 2 | 0), 14) | 0) + 3 | 0)];
     w[(q + 3 | 0)] = HBGrid.Round((area / 100));
     w[(q + 4 | 0)] = 0;
+    w[(q + 7 | 0)] = 0;
     w[(q + 5 | 0)] = 0;
     w[(q + 6 | 0)] = 0;
-    w[(q + 7 | 0)] = 0;
+    w[(q + 8 | 0)] = 0;
+    w[(q + 9 | 0)] = 0;
     for (let k = 0; (k < n); k++) {
-      w[((13160 + Math.imul(h, 3) | 0) + 1 | 0)] = r;
-      h = w[((13160 + Math.imul(h, 3) | 0) + 0 | 0)];
+      w[((13978 + Math.imul(h, 3) | 0) + 1 | 0)] = r;
+      h = w[((13978 + Math.imul(h, 3) | 0) + 0 | 0)];
     }
     w[13] = (r + 1 | 0);
     return Math.imul(n, 8);
   },
   InRoom(w, r, x, y) {
-    let start = w[((16160 + Math.imul(r, 8) | 0) + 0 | 0)], h = start;
+    let start = w[((16978 + Math.imul(r, 12) | 0) + 0 | 0)], h = start;
     let on = false, first = true;
     while ((first || (h !== start))) {
       first = false;
-      let a = (3760 + Math.imul(HBServices.From(w, h), 6) | 0), b = (3760 + Math.imul(HBServices.To(w, h), 6) | 0);
+      let a = (3778 + Math.imul(HBServices.From(w, h), 8) | 0), b = (3778 + Math.imul(HBServices.To(w, h), 8) | 0);
       if (((((w[(a + 1 | 0)] > y)) !== ((w[(b + 1 | 0)] > y))) && (x < (w[a] + ((((y - w[(a + 1 | 0)])) * ((w[b] - w[a] | 0))) / ((w[(b + 1 | 0)] - w[(a + 1 | 0)] | 0))))))) on = !on;
-      h = w[((13160 + Math.imul(h, 3) | 0) + 0 | 0)];
+      h = w[((13978 + Math.imul(h, 3) | 0) + 0 | 0)];
     }
     return on;
   },
   RoomAt(w, lv, x, y) {
-    for (let r = 0; (r < w[13]); r++) if (((w[((16160 + Math.imul(r, 8) | 0) + 2 | 0)] === lv) && HBServices.InRoom(w, r, x, y))) return r;
+    for (let r = 0; (r < w[13]); r++) if (((w[((16978 + Math.imul(r, 12) | 0) + 2 | 0)] === lv) && HBServices.InRoom(w, r, x, y))) return r;
     return (-1);
   },
   Half(t, w, f, which) {
-    let o = w[((17200 + Math.imul(f, 16) | 0) + 0 | 0)];
-    if ((o < 0)) return (HBSchema.FurnitureSize(w[((17200 + Math.imul(f, 16) | 0) + 8 | 0)], (1 - which | 0)) * 0.5);
-    if ((w[((17200 + Math.imul(f, 16) | 0) + 8 | 0)] === 30)) return (t[(o + (((which === 0) ? 7 : 6)) | 0)] * 0.5);
+    let o = w[((18538 + Math.imul(f, 16) | 0) + 0 | 0)];
+    if ((o < 0)) return (HBSchema.FurnitureSize(w[((18538 + Math.imul(f, 16) | 0) + 8 | 0)], (1 - which | 0)) * 0.5);
+    if ((w[((18538 + Math.imul(f, 16) | 0) + 8 | 0)] === 61)) return (t[(o + (((which === 0) ? 7 : 6)) | 0)] * 0.5);
     return (t[(o + (((which === 0) ? 8 : 7)) | 0)] * 0.5);
   },
   UsesWater(type) {
     return (((((((type === 7) || (type === 8)) || (type === 9)) || (type === 10)) || (type === 13)) || (type === 15)) || (type === 12));
   },
   FaceX(w, h) {
-    let a = (3760 + Math.imul(HBServices.From(w, h), 6) | 0), b = (3760 + Math.imul(HBServices.To(w, h), 6) | 0);
+    let a = (3778 + Math.imul(HBServices.From(w, h), 8) | 0), b = (3778 + Math.imul(HBServices.To(w, h), 8) | 0);
     let dx = (w[b] - w[a] | 0), dy = (w[(b + 1 | 0)] - w[(a + 1 | 0)] | 0);
     return ((-dy) / Math.sqrt(((dx * dx) + (dy * dy))));
   },
   FaceY(w, h) {
-    let a = (3760 + Math.imul(HBServices.From(w, h), 6) | 0), b = (3760 + Math.imul(HBServices.To(w, h), 6) | 0);
+    let a = (3778 + Math.imul(HBServices.From(w, h), 8) | 0), b = (3778 + Math.imul(HBServices.To(w, h), 8) | 0);
     let dx = (w[b] - w[a] | 0), dy = (w[(b + 1 | 0)] - w[(a + 1 | 0)] | 0);
     return (dx / Math.sqrt(((dx * dx) + (dy * dy))));
   },
   Attach(t, w, f) {
-    let q = (17200 + Math.imul(f, 16) | 0), lv = w[(q + 1 | 0)], type = w[(q + 8 | 0)], cost = (20 + Math.imul(w[13], 6) | 0);
+    let q = (18538 + Math.imul(f, 16) | 0), lv = w[(q + 1 | 0)], type = w[(q + 8 | 0)], cost = (20 + Math.imul(w[13], 6) | 0);
     let room = HBServices.RoomAt(w, lv, w[(q + 10 | 0)], w[(q + 11 | 0)]);
     w[(q + 2 | 0)] = room;
-    if ((room >= 0)) w[((16160 + Math.imul(room, 8) | 0) + 4 | 0)] = (w[((16160 + Math.imul(room, 8) | 0) + 4 | 0)] | ((1 << type)));
+    if ((room >= 0)) {
+      let has = ((16978 + Math.imul(room, 12) | 0) + (((type < 31) ? 4 : 7)) | 0);
+      w[has] = (w[has] | ((1 << (((type < 31) ? type : (type - 31 | 0))))));
+    }
     let c = HBStore.Cos(w[(q + 15 | 0)]), s = HBStore.Sin(w[(q + 15 | 0)]), hd = HBServices.Half(t, w, f, 0), hw = HBServices.Half(t, w, f, 1), best = 1000000000;
     w[(q + 3 | 0)] = (-1);
-    for (let h = Math.imul(2, w[((80 + Math.imul(lv, 10) | 0) + 7 | 0)]); (h < Math.imul(2, w[((80 + Math.imul(lv, 10) | 0) + 8 | 0)])); h++) {
-      if (((room >= 0) && (w[((13160 + Math.imul(h, 3) | 0) + 1 | 0)] !== room))) continue;
-      let e = (6160 + Math.imul((h / 2 | 0), 14) | 0);
+    for (let h = Math.imul(2, w[((90 + Math.imul(lv, 11) | 0) + 7 | 0)]); (h < Math.imul(2, w[((90 + Math.imul(lv, 11) | 0) + 8 | 0)])); h++) {
+      if (((room >= 0) && (w[((13978 + Math.imul(h, 3) | 0) + 1 | 0)] !== room))) continue;
+      let e = (6978 + Math.imul((h / 2 | 0), 14) | 0);
       if ((((w[(e + 6 | 0)] & 2)) === 0)) continue;
       cost = (cost + 20 | 0);
-      let a = (3760 + Math.imul(HBServices.From(w, h), 6) | 0);
+      let a = (3778 + Math.imul(HBServices.From(w, h), 8) | 0);
       let nx = HBServices.FaceX(w, h), ny = HBServices.FaceY(w, h), ux = ny, uy = (-nx), len = (w[(e + 5 | 0)] - w[(e + 4 | 0)] | 0);
       let px = (w[(q + 10 | 0)] - w[a] | 0), py = (w[(q + 11 | 0)] - w[(a + 1 | 0)] | 0), along = ((px * ux) + (py * uy)), off = ((px * nx) + (py * ny));
       if ((off < 0)) continue;
@@ -7872,48 +14623,61 @@ export const HBServices = {
     return cost;
   },
   Has(w, r, type) {
-    return (((w[((16160 + Math.imul(r, 8) | 0) + 4 | 0)] & ((1 << type)))) !== 0);
+    return (((w[((16978 + Math.imul(r, 12) | 0) + (((type < 31) ? 4 : 7)) | 0)] & ((1 << (((type < 31) ? type : (type - 31 | 0))))))) !== 0);
   },
   Kind(w, r) {
-    let q = (16160 + Math.imul(r, 8) | 0), start = w[(q + 0 | 0)], h = start, doors = 0, cost = 5;
+    let q = (16978 + Math.imul(r, 12) | 0), start = w[(q + 0 | 0)], h = start, doors = 0, cost = 5;
     let first = true;
     while ((first || (h !== start))) {
       first = false;
-      let e = (6160 + Math.imul((h / 2 | 0), 14) | 0), wr = (160 + Math.imul(w[(e + 2 | 0)], 6) | 0);
+      let e = (6978 + Math.imul((h / 2 | 0), 14) | 0), wr = (178 + Math.imul(w[(e + 2 | 0)], 6) | 0);
       for (let k = w[(wr + 2 | 0)]; (k < w[(wr + 3 | 0)]); k++) {
-        let p = (1720 + Math.imul(k, 6) | 0), mid = (((w[(p + 1 | 0)] + w[(p + 2 | 0)] | 0)) / 2 | 0);
+        let p = (1738 + Math.imul(k, 6) | 0), mid = (((w[(p + 1 | 0)] + w[(p + 2 | 0)] | 0)) / 2 | 0);
         if ((((w[(p + 5 | 0)] !== 3) && (mid >= w[(e + 4 | 0)])) && (mid < w[(e + 5 | 0)]))) doors++;
       }
       cost = (cost + (5 + Math.imul(4, ((w[(wr + 3 | 0)] - w[(wr + 2 | 0)] | 0))) | 0) | 0);
-      h = w[((13160 + Math.imul(h, 3) | 0) + 0 | 0)];
+      h = w[((13978 + Math.imul(h, 3) | 0) + 0 | 0)];
     }
     w[(q + 5 | 0)] = doors;
     let wet = ((HBServices.Has(w, r, 8) || HBServices.Has(w, r, 9)) || HBServices.Has(w, r, 10));
-    let lived = (((((HBServices.Has(w, r, 0) || HBServices.Has(w, r, 3)) || HBServices.Has(w, r, 1)) || HBServices.Has(w, r, 4)) || HBServices.Has(w, r, 13)) || HBServices.Has(w, r, 21));
-    let kind = 0;
-    if (((HBServices.Has(w, r, 2) || HBServices.Has(w, r, 6)) || (((HBServices.Has(w, r, 7) && !wet) && HBServices.Has(w, r, 5))))) kind = 1;
-    else if (wet) kind = 2;
-    else if (lived) kind = 0;
-    else if ((HBServices.Has(w, r, 30) || (doors >= 3))) kind = 3;
-    else if ((w[(q + 3 | 0)] < 25000)) kind = 4;
+    let sleeps = (HBServices.Has(w, r, 0) || HBServices.Has(w, r, 25)), lounge = ((HBServices.Has(w, r, 3) || HBServices.Has(w, r, 29)) || HBServices.Has(w, r, 21)), works = (((HBServices.Has(w, r, 13) || HBServices.Has(w, r, 14)) || HBServices.Has(w, r, 36)) || HBServices.Has(w, r, 12));
+    let use = 0, tag = 0;
+    for (let k = 0; ((k < w[74]) && (tag === 0)); k++) {
+      let g = (47682 + Math.imul(k, 4) | 0);
+      if (((w[g] === w[(q + 2 | 0)]) && HBServices.InRoom(w, r, w[(g + 1 | 0)], w[(g + 2 | 0)]))) tag = w[(g + 3 | 0)];
+    }
+    if (HBServices.Has(w, r, 46)) use = 10;
+    else if (((HBServices.Has(w, r, 2) || HBServices.Has(w, r, 6)) || (((HBServices.Has(w, r, 7) && !wet) && HBServices.Has(w, r, 5))))) use = 3;
+    else if (wet) use = 2;
+    else if (HBServices.Has(w, r, 26)) use = 11;
+    else if (sleeps) use = 1;
+    else if (lounge) use = 4;
+    else if (HBServices.Has(w, r, 1)) use = 6;
+    else if (HBServices.Has(w, r, 4)) use = 5;
+    else if (works) use = 7;
+    else if ((HBServices.Has(w, r, 61) || (doors >= 3))) use = 8;
+    else if ((w[(q + 3 | 0)] < 25000)) use = 9;
+    if ((tag !== 0)) use = tag;
+    w[(q + 8 | 0)] = use;
+    let kind = ((use === 3) ? 1 : ((use === 2) ? 2 : ((use === 8) ? 3 : ((use === 9) ? 4 : ((use === 10) ? 5 : 0)))));
     w[(q + 6 | 0)] = kind;
     return cost;
   },
   At(w, e, s) {
-    let g = (6160 + Math.imul(e, 14) | 0), a = (3760 + Math.imul(w[(g + 0 | 0)], 6) | 0), b = (3760 + Math.imul(w[(g + 1 | 0)], 6) | 0);
+    let g = (6978 + Math.imul(e, 14) | 0), a = (3778 + Math.imul(w[(g + 0 | 0)], 8) | 0), b = (3778 + Math.imul(w[(g + 1 | 0)], 8) | 0);
     let k = (((s - w[(g + 4 | 0)] | 0)) / ((w[(g + 5 | 0)] - w[(g + 4 | 0)] | 0)));
     w[20] = HBGrid.Round((w[a] + (((w[b] - w[a] | 0)) * k)));
     w[21] = HBGrid.Round((w[(a + 1 | 0)] + (((w[(b + 1 | 0)] - w[(a + 1 | 0)] | 0)) * k)));
   },
   Along(w, e, x, y) {
-    let g = (6160 + Math.imul(e, 14) | 0), a = (3760 + Math.imul(w[(g + 0 | 0)], 6) | 0), b = (3760 + Math.imul(w[(g + 1 | 0)], 6) | 0);
+    let g = (6978 + Math.imul(e, 14) | 0), a = (3778 + Math.imul(w[(g + 0 | 0)], 8) | 0), b = (3778 + Math.imul(w[(g + 1 | 0)], 8) | 0);
     let dx = (w[b] - w[a] | 0), dy = (w[(b + 1 | 0)] - w[(a + 1 | 0)] | 0), k = ((((((x - w[a])) * dx) + (((y - w[(a + 1 | 0)])) * dy))) / (((dx * dx) + (dy * dy))));
     if ((k < 0)) k = 0;
     if ((k > 1)) k = 1;
     return HBGrid.Round((w[(g + 4 | 0)] + (k * ((w[(g + 5 | 0)] - w[(g + 4 | 0)] | 0)))));
   },
   Keep(w, e, s, margin) {
-    let g = (6160 + Math.imul(e, 14) | 0), lo = (w[(g + 4 | 0)] + margin | 0), hi = (w[(g + 5 | 0)] - margin | 0);
+    let g = (6978 + Math.imul(e, 14) | 0), lo = (w[(g + 4 | 0)] + margin | 0), hi = (w[(g + 5 | 0)] - margin | 0);
     return ((lo > hi) ? (((w[(g + 4 | 0)] + w[(g + 5 | 0)] | 0)) / 2 | 0) : ((s < lo) ? lo : ((s > hi) ? hi : s)));
   },
   Off(w, x, y) {
@@ -7921,15 +14685,15 @@ export const HBServices = {
     return Math.sqrt(((dx * dx) + (dy * dy)));
   },
   Free(w, e, lo, hi, z0, z1) {
-    let wr = (160 + Math.imul(w[((6160 + Math.imul(e, 14) | 0) + 2 | 0)], 6) | 0);
+    let wr = (178 + Math.imul(w[((6978 + Math.imul(e, 14) | 0) + 2 | 0)], 6) | 0);
     for (let k = w[(wr + 2 | 0)]; (k < w[(wr + 3 | 0)]); k++) {
-      let p = (1720 + Math.imul(k, 6) | 0);
+      let p = (1738 + Math.imul(k, 6) | 0);
       if (((((w[(p + 1 | 0)] < hi) && (w[(p + 2 | 0)] > lo)) && (w[(p + 3 | 0)] < z1)) && (w[(p + 4 | 0)] > z0))) return false;
     }
     return true;
   },
   WayUp(w, e, s, z) {
-    let g = (6160 + Math.imul(e, 14) | 0), lo = (w[(g + 4 | 0)] + 90 | 0), hi = (w[(g + 5 | 0)] - 90 | 0), top = w[(g + 12 | 0)];
+    let g = (6978 + Math.imul(e, 14) | 0), lo = (w[(g + 4 | 0)] + 90 | 0), hi = (w[(g + 5 | 0)] - 90 | 0), top = w[(g + 12 | 0)];
     let left = true, right = true;
     for (let d = 0; ((d <= 2400) && ((left || right))); d = (d + 60 | 0)) {
       if (right) {
@@ -7943,69 +14707,59 @@ export const HBServices = {
     }
     return (-1);
   },
-  Spot(t, w, h, half, deep, panel) {
-    let r = w[((13160 + Math.imul(h, 3) | 0) + 1 | 0)], e = (h / 2 | 0), g = (6160 + Math.imul(e, 14) | 0), pass = w[48], cost = 10;
-    if (((r < 0) || (((w[(g + 6 | 0)] & 3)) !== 3))) return 1;
-    let kind = w[((16160 + Math.imul(r, 8) | 0) + 6 | 0)], score = 0;
-    let laundry = ((HBServices.Has(w, r, 13) || HBServices.Has(w, r, 14)) || HBServices.Has(w, r, 12));
-    if ((panel !== 0)) {
-      if (((kind === 2) || (((kind === 4) && (pass === 0))))) return 1;
-      score = (laundry ? 0 : ((kind === 3) ? 800 : ((kind === 1) ? 1200 : 2000)));
-      if ((w[((13160 + Math.imul(((((h % 2 | 0) === 0) ? (h + 1 | 0) : (h - 1 | 0))), 3) | 0) + 1 | 0)] >= 0)) score = (score + 1500 | 0);
-    }
-    else {
-      score = (laundry ? 0 : ((kind === 4) ? 200 : ((kind === 1) ? 800 : ((kind === 2) ? 900 : ((kind === 3) ? 1500 : 3000)))));
-      if ((w[((13160 + Math.imul(((((h % 2 | 0) === 0) ? (h + 1 | 0) : (h - 1 | 0))), 3) | 0) + 1 | 0)] >= 0)) score = (score + 300 | 0);
-    }
+  Clearance(t, w, h, s, half, deep, furniture, doors) {
+    let e = (h / 2 | 0), g = (6978 + Math.imul(e, 14) | 0);
     let nx = HBServices.FaceX(w, h), ny = HBServices.FaceY(w, h), ux = ny, uy = (-nx);
+    HBServices.At(w, e, s);
+    let x = w[20], y = w[21], mx = (x + (nx * ((w[(g + 11 | 0)] + (deep * 0.5))))), my = (y + (ny * ((w[(g + 11 | 0)] + (deep * 0.5)))));
+    for (let f = 0; ((f < w[14]) && (furniture < 2)); f++) {
+      let q = (18538 + Math.imul(f, 16) | 0), k = w[(q + 8 | 0)];
+      if ((((w[(q + 1 | 0)] !== 0) || (k === 24)) || ((((k !== 61) && (w[(q + 0 | 0)] >= 0)) && (HBProps.MountAt(t, w[(q + 0 | 0)]) > 1900))))) continue;
+      let cs = HBStore.Cos(w[(q + 15 | 0)]), sn = HBStore.Sin(w[(q + 15 | 0)]), hd = HBServices.Half(t, w, f, 0), hw = HBServices.Half(t, w, f, 1), dx = (w[(q + 10 | 0)] - mx), dy = (w[(q + 11 | 0)] - my);
+      let along = (((Math.abs(((dx * ux) + (dy * uy))) - (hd * Math.abs(((cs * ux) + (sn * uy))))) - (hw * Math.abs(((cs * uy) - (sn * ux))))) - half);
+      let away = (((Math.abs(((dx * nx) + (dy * ny))) - (hd * Math.abs(((cs * nx) + (sn * ny))))) - (hw * Math.abs(((cs * ny) - (sn * nx))))) - (deep * 0.5));
+      if (((along < 0) && (away < 0))) return false;
+    }
+    for (let k = 0; ((k < w[11]) && doors); k++) {
+      let p = (1738 + Math.imul(k, 6) | 0), o = w[(p + 0 | 0)];
+      if (((w[(p + 5 | 0)] === 3) || (t[(o + 2 | 0)] !== w[91]))) continue;
+      let wall = HBStore.Find(t, t[(o + 3 | 0)]);
+      let len = HBStore.WallLength(t, wall), m = ((((w[(p + 1 | 0)] + w[(p + 2 | 0)] | 0)) * 0.5) / len);
+      let dx = ((t[(wall + 3 | 0)] + (m * ((t[(wall + 5 | 0)] - t[(wall + 3 | 0)] | 0)))) - mx), dy = ((t[(wall + 4 | 0)] + (m * ((t[(wall + 6 | 0)] - t[(wall + 4 | 0)] | 0)))) - my);
+      if ((((dx * dx) + (dy * dy)) < 810000)) return false;
+    }
+    return true;
+  },
+  Spot(t, w, h, half, deep) {
+    let r = w[((13978 + Math.imul(h, 3) | 0) + 1 | 0)], e = (h / 2 | 0), g = (6978 + Math.imul(e, 14) | 0), pass = w[48], cost = 10;
+    if (((r < 0) || (((w[(g + 6 | 0)] & 3)) !== 3))) return 1;
+    let kind = w[((16978 + Math.imul(r, 12) | 0) + 6 | 0)];
+    let laundry = ((((w[((16978 + Math.imul(r, 12) | 0) + 8 | 0)] === 7) || (kind === 5)) || HBServices.Has(w, r, 13)) || HBServices.Has(w, r, 14));
+    let score = (laundry ? 0 : ((kind === 4) ? 200 : ((kind === 1) ? 800 : ((kind === 2) ? 900 : ((kind === 3) ? 1500 : 3000)))));
+    if ((w[((13978 + Math.imul(((((h % 2 | 0) === 0) ? (h + 1 | 0) : (h - 1 | 0))), 3) | 0) + 1 | 0)] >= 0)) score = (score + 300 | 0);
     let lo = ((w[(g + 4 | 0)] + half | 0) + 90 | 0), hi = ((w[(g + 5 | 0)] - half | 0) - 90 | 0);
     for (let s = lo; (s <= hi); s = (s + 100 | 0)) {
       let c = (score + (Math.min((s - lo | 0), (hi - s | 0)) / 10 | 0) | 0);
-      if ((c >= w[36])) continue;
-      cost = (cost + (12 + Math.imul(w[14], 3) | 0) | 0);
-      if (!HBServices.Free(w, e, ((s - half | 0) - 40 | 0), ((s + half | 0) + 40 | 0), 0, w[(g + 12 | 0)])) continue;
       HBServices.At(w, e, s);
-      let x = w[20], y = w[21], mx = (x + (nx * ((w[(g + 11 | 0)] + (deep * 0.5))))), my = (y + (ny * ((w[(g + 11 | 0)] + (deep * 0.5)))));
+      let x = w[20], y = w[21], far = 0;
+      for (let f = 0; (f < w[14]); f++) if (HBServices.Needs(w, f, 1)) far = (far + (Math.abs((w[((18538 + Math.imul(f, 16) | 0) + 10 | 0)] - x)) + Math.abs((w[((18538 + Math.imul(f, 16) | 0) + 11 | 0)] - y))));
+      c = (c + HBGrid.Round(((far * 25) / 100)) | 0);
+      cost = (cost + (12 + Math.imul(w[14], 3) | 0) | 0);
+      if ((((c >= w[36]) || !HBServices.Free(w, e, ((s - half | 0) - 40 | 0), ((s + half | 0) + 40 | 0), 0, w[(g + 12 | 0)])) || !HBServices.Clearance(t, w, h, s, half, deep, ((pass === 2) ? 2 : 0), (pass === 0)))) continue;
       let ok = true;
-      for (let f = 0; (((f < w[14]) && ok) && (pass < 2)); f++) {
-        let q = (17200 + Math.imul(f, 16) | 0);
-        if ((((w[(q + 1 | 0)] !== 0) || (w[(q + 8 | 0)] === 24)) || (((panel !== 0) && (pass > 0))))) continue;
-        let cs = HBStore.Cos(w[(q + 15 | 0)]), sn = HBStore.Sin(w[(q + 15 | 0)]), hd = HBServices.Half(t, w, f, 0), hw = HBServices.Half(t, w, f, 1), dx = (w[(q + 10 | 0)] - mx), dy = (w[(q + 11 | 0)] - my);
-        let along = (((Math.abs(((dx * ux) + (dy * uy))) - (hd * Math.abs(((cs * ux) + (sn * uy))))) - (hw * Math.abs(((cs * uy) - (sn * ux))))) - half);
-        let away = (((Math.abs(((dx * nx) + (dy * ny))) - (hd * Math.abs(((cs * nx) + (sn * ny))))) - (hw * Math.abs(((cs * ny) - (sn * nx))))) - (deep * 0.5));
-        if (((along < 0) && (away < 0))) ok = false;
-      }
-      for (let k = 0; (((k < w[11]) && ok) && (pass === 0)); k++) {
-        let p = (1720 + Math.imul(k, 6) | 0), o = w[(p + 0 | 0)];
-        if (((w[(p + 5 | 0)] === 3) || (t[(o + 2 | 0)] !== w[81]))) continue;
-        let wall = HBStore.Find(t, t[(o + 3 | 0)]);
-        let len = HBStore.WallLength(t, wall), m = ((((w[(p + 1 | 0)] + w[(p + 2 | 0)] | 0)) * 0.5) / len);
-        let dx = ((t[(wall + 3 | 0)] + (m * ((t[(wall + 5 | 0)] - t[(wall + 3 | 0)] | 0)))) - mx), dy = ((t[(wall + 4 | 0)] + (m * ((t[(wall + 6 | 0)] - t[(wall + 4 | 0)] | 0)))) - my);
-        if ((((dx * dx) + (dy * dy)) < 810000)) ok = false;
-      }
-      for (let d = 0; (((d < w[15]) && ok) && (panel === 0)); d++) {
-        let q = (21360 + Math.imul(d, 14) | 0);
+      for (let d = 0; ((d < w[15]) && ok); d++) {
+        let q = (22698 + Math.imul(d, 20) | 0);
         if (((w[(q + 0 | 0)] === 4) && (w[(q + 1 | 0)] === 0))) {
           let dx = (w[(q + 4 | 0)] - x), dy = (w[(q + 5 | 0)] - y);
           if ((((dx * dx) + (dy * dy)) < 810000)) ok = false;
         }
       }
-      if (!ok) continue;
-      if (((panel !== 0) && (w[7] > 1))) {
-        let u = HBServices.Nearest(w, 1, x, y, 1);
-        let above = false;
-        if ((u >= 0)) {
-          let us = HBServices.Along(w, u, x, y);
-          HBServices.At(w, u, us);
-          above = ((HBServices.Off(w, x, y) <= 60) && HBServices.Free(w, u, (us - 200 | 0), (us + 200 | 0), 0, w[((6160 + Math.imul(u, 14) | 0) + 12 | 0)]));
-        }
-        if (!above) c = (c + 1000 | 0);
-        if ((c >= w[36])) continue;
+      if (ok) {
+        w[36] = c;
+        w[32] = e;
+        w[33] = s;
+        w[67] = h;
       }
-      w[36] = c;
-      w[32] = e;
-      w[33] = s;
-      w[67] = h;
     }
     return cost;
   },
@@ -8016,35 +14770,35 @@ export const HBServices = {
     w[27] = bit;
     w[23] = ret;
     w[2] = 50;
-    for (let n = w[((80 + Math.imul(lv, 10) | 0) + 5 | 0)]; (n < w[((80 + Math.imul(lv, 10) | 0) + 6 | 0)]); n++) {
-      let q = (3760 + Math.imul(n, 6) | 0);
+    for (let n = w[((90 + Math.imul(lv, 11) | 0) + 5 | 0)]; (n < w[((90 + Math.imul(lv, 11) | 0) + 6 | 0)]); n++) {
+      let q = (3778 + Math.imul(n, 8) | 0);
       w[(q + 2 | 0)] = 1000000000;
       w[(q + 3 | 0)] = (-1);
       w[(q + 4 | 0)] = 0;
       w[(q + 5 | 0)] = 0;
     }
-    let g = (6160 + Math.imul(e, 14) | 0), a = (3760 + Math.imul(w[(g + 0 | 0)], 6) | 0), b = (3760 + Math.imul(w[(g + 1 | 0)], 6) | 0);
+    let g = (6978 + Math.imul(e, 14) | 0), a = (3778 + Math.imul(w[(g + 0 | 0)], 8) | 0), b = (3778 + Math.imul(w[(g + 1 | 0)], 8) | 0);
     w[(a + 2 | 0)] = (s - w[(g + 4 | 0)] | 0);
     w[(a + 3 | 0)] = e;
     w[(b + 2 | 0)] = (w[(g + 5 | 0)] - s | 0);
     w[(b + 3 | 0)] = e;
   },
   TreeStep(w) {
-    let lv = w[24], n0 = w[((80 + Math.imul(lv, 10) | 0) + 5 | 0)], n1 = w[((80 + Math.imul(lv, 10) | 0) + 6 | 0)], best = (-1), least = 1000000000;
+    let lv = w[24], n0 = w[((90 + Math.imul(lv, 11) | 0) + 5 | 0)], n1 = w[((90 + Math.imul(lv, 11) | 0) + 6 | 0)], best = (-1), least = 1000000000;
     for (let n = n0; (n < n1); n++) {
-      let q = (3760 + Math.imul(n, 6) | 0);
+      let q = (3778 + Math.imul(n, 8) | 0);
       if (((w[(q + 4 | 0)] === 0) && (w[(q + 2 | 0)] < least))) {
         least = w[(q + 2 | 0)];
         best = n;
       }
     }
     if ((best < 0)) return HBServices.Bridge(w, n0, n1);
-    w[((3760 + Math.imul(best, 6) | 0) + 4 | 0)] = 1;
-    let e0 = w[((80 + Math.imul(lv, 10) | 0) + 7 | 0)], e1 = w[((80 + Math.imul(lv, 10) | 0) + 8 | 0)], bit = w[27];
+    w[((3778 + Math.imul(best, 8) | 0) + 4 | 0)] = 1;
+    let e0 = w[((90 + Math.imul(lv, 11) | 0) + 7 | 0)], e1 = w[((90 + Math.imul(lv, 11) | 0) + 8 | 0)], bit = w[27];
     for (let e = e0; (e < e1); e++) {
-      let g = (6160 + Math.imul(e, 14) | 0), a = w[(g + 0 | 0)], b = w[(g + 1 | 0)];
+      let g = (6978 + Math.imul(e, 14) | 0), a = w[(g + 0 | 0)], b = w[(g + 1 | 0)];
       if (((((a !== best) && (b !== best))) || (((w[(g + 6 | 0)] & bit)) === 0))) continue;
-      let o = (3760 + Math.imul((((a === best) ? b : a)), 6) | 0), d = ((least + w[(g + 5 | 0)] | 0) - w[(g + 4 | 0)] | 0);
+      let o = (3778 + Math.imul((((a === best) ? b : a)), 8) | 0), d = ((least + w[(g + 5 | 0)] | 0) - w[(g + 4 | 0)] | 0);
       if ((d < w[(o + 2 | 0)])) {
         w[(o + 2 | 0)] = d;
         w[(o + 3 | 0)] = e;
@@ -8056,10 +14810,10 @@ export const HBServices = {
     let from = (-1), to = (-1), lv = w[24], hole = ((w[27] === 1) ? (lv + 1 | 0) : lv), cost = 20;
     let least = 1E+18;
     for (let n = n0; (n < n1); n++) {
-      let q = (3760 + Math.imul(n, 6) | 0);
+      let q = (3778 + Math.imul(n, 8) | 0);
       if ((w[(q + 4 | 0)] !== 0)) continue;
       for (let m = n0; (m < n1); m++) {
-        let p = (3760 + Math.imul(m, 6) | 0);
+        let p = (3778 + Math.imul(m, 8) | 0);
         if ((w[(p + 4 | 0)] === 0)) continue;
         let dx = (w[p] - w[q] | 0), dy = (w[(p + 1 | 0)] - w[(q + 1 | 0)] | 0), d = ((dx * dx) + (dy * dy));
         cost = (cost + 3 | 0);
@@ -8075,29 +14829,29 @@ export const HBServices = {
       w[2] = w[23];
       return cost;
     }
-    w[((3760 + Math.imul(to, 6) | 0) + 2 | 0)] = (w[((3760 + Math.imul(from, 6) | 0) + 2 | 0)] + HBGrid.Round(Math.sqrt(least)) | 0);
-    w[((3760 + Math.imul(to, 6) | 0) + 3 | 0)] = ((-2) - from | 0);
+    w[((3778 + Math.imul(to, 8) | 0) + 2 | 0)] = (w[((3778 + Math.imul(from, 8) | 0) + 2 | 0)] + HBGrid.Round(Math.sqrt(least)) | 0);
+    w[((3778 + Math.imul(to, 8) | 0) + 3 | 0)] = ((-2) - from | 0);
     return cost;
   },
   Dist(w, e, s) {
-    let g = (6160 + Math.imul(e, 14) | 0);
+    let g = (6978 + Math.imul(e, 14) | 0);
     if ((w[(g + 3 | 0)] !== w[24])) return 1000000000;
     if ((e === w[25])) return ((s > w[26]) ? (s - w[26] | 0) : (w[26] - s | 0));
     if ((((w[(g + 6 | 0)] & w[27])) === 0)) return 1000000000;
-    let a = w[((3760 + Math.imul(w[(g + 0 | 0)], 6) | 0) + 2 | 0)], b = w[((3760 + Math.imul(w[(g + 1 | 0)], 6) | 0) + 2 | 0)];
+    let a = w[((3778 + Math.imul(w[(g + 0 | 0)], 8) | 0) + 2 | 0)], b = w[((3778 + Math.imul(w[(g + 1 | 0)], 8) | 0) + 2 | 0)];
     if (((a >= 1000000000) && (b >= 1000000000))) return 1000000000;
     return Math.min(((a + s | 0) - w[(g + 4 | 0)] | 0), ((b + w[(g + 5 | 0)] | 0) - s | 0));
   },
   Uncover(w, at) {
     let lv = w[24];
-    for (let e = w[((80 + Math.imul(lv, 10) | 0) + 7 | 0)]; (e < w[((80 + Math.imul(lv, 10) | 0) + 8 | 0)]); e++) {
-      let g = (6160 + Math.imul(e, 14) | 0);
+    for (let e = w[((90 + Math.imul(lv, 11) | 0) + 7 | 0)]; (e < w[((90 + Math.imul(lv, 11) | 0) + 8 | 0)]); e++) {
+      let g = (6978 + Math.imul(e, 14) | 0);
       w[(g + 7 | 0)] = w[(g + 4 | 0)];
       w[(g + 8 | 0)] = w[(g + 5 | 0)];
       w[(g + 9 | 0)] = 0;
       w[(g + 10 | 0)] = 0;
     }
-    for (let n = w[((80 + Math.imul(lv, 10) | 0) + 5 | 0)]; (n < w[((80 + Math.imul(lv, 10) | 0) + 6 | 0)]); n++) w[((3760 + Math.imul(n, 6) | 0) + 5 | 0)] = 0;
+    for (let n = w[((90 + Math.imul(lv, 11) | 0) + 5 | 0)]; (n < w[((90 + Math.imul(lv, 11) | 0) + 6 | 0)]); n++) w[((3778 + Math.imul(n, 8) | 0) + 5 | 0)] = 0;
     w[28] = at;
     w[29] = at;
     w[30] = 0;
@@ -8109,13 +14863,13 @@ export const HBServices = {
     if ((size > w[30])) w[30] = size;
   },
   Tap(w, e, s, size) {
-    let g = (6160 + Math.imul(e, 14) | 0);
+    let g = (6978 + Math.imul(e, 14) | 0);
     if ((e === w[25])) {
       HBServices.RootTo(w, s, size);
       return;
     }
     let a = w[(g + 0 | 0)], b = w[(g + 1 | 0)], n;
-    if ((((w[((3760 + Math.imul(a, 6) | 0) + 2 | 0)] + s | 0) - w[(g + 4 | 0)] | 0) <= ((w[((3760 + Math.imul(b, 6) | 0) + 2 | 0)] + w[(g + 5 | 0)] | 0) - s | 0))) {
+    if ((((w[((3778 + Math.imul(a, 8) | 0) + 2 | 0)] + s | 0) - w[(g + 4 | 0)] | 0) <= ((w[((3778 + Math.imul(b, 8) | 0) + 2 | 0)] + w[(g + 5 | 0)] | 0) - s | 0))) {
       n = a;
       if ((s > w[(g + 7 | 0)])) w[(g + 7 | 0)] = s;
       if ((size > w[(g + 9 | 0)])) w[(g + 9 | 0)] = size;
@@ -8126,13 +14880,13 @@ export const HBServices = {
       if ((size > w[(g + 10 | 0)])) w[(g + 10 | 0)] = size;
     }
     for (let guard = 0; (guard < 400); guard++) {
-      let q = (3760 + Math.imul(n, 6) | 0), pe = w[(q + 3 | 0)];
+      let q = (3778 + Math.imul(n, 8) | 0), pe = w[(q + 3 | 0)];
       if ((pe <= (-2))) {
         if ((size > w[(q + 5 | 0)])) w[(q + 5 | 0)] = size;
         n = ((-2) - pe | 0);
         continue;
       }
-      let p = (6160 + Math.imul(pe, 14) | 0);
+      let p = (6978 + Math.imul(pe, 14) | 0);
       if ((pe === w[25])) {
         HBServices.RootTo(w, ((w[(p + 0 | 0)] === n) ? w[(p + 4 | 0)] : w[(p + 5 | 0)]), size);
         return;
@@ -8158,16 +14912,16 @@ export const HBServices = {
     let lv = w[24];
     if (((w[28] < w[26]) && (w[28] < w[29]))) HBServices.Piece(w, lv, w[25], w[28], Math.min(w[26], w[29]), kind, type, ((size === 0) ? w[30] : size));
     if (((w[29] > w[26]) && (w[28] < w[29]))) HBServices.Piece(w, lv, w[25], w[29], Math.max(w[26], w[28]), kind, type, ((size === 0) ? w[30] : size));
-    for (let e = w[((80 + Math.imul(lv, 10) | 0) + 7 | 0)]; (e < w[((80 + Math.imul(lv, 10) | 0) + 8 | 0)]); e++) {
+    for (let e = w[((90 + Math.imul(lv, 11) | 0) + 7 | 0)]; (e < w[((90 + Math.imul(lv, 11) | 0) + 8 | 0)]); e++) {
       if ((e === w[25])) continue;
-      let g = (6160 + Math.imul(e, 14) | 0);
+      let g = (6978 + Math.imul(e, 14) | 0);
       if ((w[(g + 7 | 0)] > w[(g + 4 | 0)])) HBServices.Piece(w, lv, e, w[(g + 7 | 0)], w[(g + 4 | 0)], kind, type, ((size === 0) ? w[(g + 9 | 0)] : size));
       if ((w[(g + 8 | 0)] < w[(g + 5 | 0)])) HBServices.Piece(w, lv, e, w[(g + 8 | 0)], w[(g + 5 | 0)], kind, type, ((size === 0) ? w[(g + 10 | 0)] : size));
     }
-    for (let n = w[((80 + Math.imul(lv, 10) | 0) + 5 | 0)]; (n < w[((80 + Math.imul(lv, 10) | 0) + 6 | 0)]); n++) {
-      let q = (3760 + Math.imul(n, 6) | 0);
+    for (let n = w[((90 + Math.imul(lv, 11) | 0) + 5 | 0)]; (n < w[((90 + Math.imul(lv, 11) | 0) + 6 | 0)]); n++) {
+      let q = (3778 + Math.imul(n, 8) | 0);
       if ((w[(q + 5 | 0)] === 0)) continue;
-      let p = (3760 + Math.imul((((-2) - w[(q + 3 | 0)] | 0)), 6) | 0);
+      let p = (3778 + Math.imul((((-2) - w[(q + 3 | 0)] | 0)), 8) | 0);
       HBServices.Seg(w, kind, lv, type, ((size === 0) ? w[(q + 5 | 0)] : size), w[q], w[(q + 1 | 0)], HBServices.Height(w, w[(q + 2 | 0)]), w[p], w[(p + 1 | 0)], HBServices.Height(w, w[(p + 2 | 0)]));
     }
   },
@@ -8179,9 +14933,35 @@ export const HBServices = {
   },
   Seg(w, kind, lv, type, size, x0, y0, z0, x1, y1, z1) {
     if ((((x0 === x1) && (y0 === y1)) && (z0 === z1))) return;
-    let id = w[((80 + Math.imul(lv, 10) | 0) + 1 | 0)];
-    for (let i = w[22]; (i < w[16]); i++) {
-      let q = (25560 + Math.imul(i, 12) | 0);
+    let id = w[((90 + Math.imul(lv, 11) | 0) + 1 | 0)];
+    for (let i = w[22]; ((kind === 7) && (i < w[16])); i++) {
+      let q = (29898 + Math.imul(i, 12) | 0);
+      if (((((w[q] !== kind) || (w[(q + 1 | 0)] !== id)) || (w[(q + 8 | 0)] !== type)) || (w[(q + 9 | 0)] !== size))) continue;
+      let ax = w[(q + 2 | 0)], ay = w[(q + 3 | 0)], az = w[(q + 4 | 0)], ux = (w[(q + 5 | 0)] - ax), uy = (w[(q + 6 | 0)] - ay), uz = (w[(q + 7 | 0)] - az), vx = (x1 - x0 | 0), vy = (y1 - y0 | 0), vz = (z1 - z0 | 0);
+      let lu = (((ux * ux) + (uy * uy)) + (uz * uz)), lv2 = (((vx * vx) + (vy * vy)) + (vz * vz));
+      let old = (lu >= lv2);
+      let ox = (old ? ax : x0), oy = (old ? ay : y0), oz = (old ? az : z0), l = Math.sqrt((old ? lu : lv2)), dx = (((old ? ux : vx)) / l), dy = (((old ? uy : vy)) / l), dz = (((old ? uz : vz)) / l);
+      let px = (((old ? x0 : ax)) - ox), py = (((old ? y0 : ay)) - oy), pz = (((old ? z0 : az)) - oz), qx = (((old ? x1 : w[(q + 5 | 0)])) - ox), qy = (((old ? y1 : w[(q + 6 | 0)])) - oy), qz = (((old ? z1 : w[(q + 7 | 0)])) - oz);
+      let kp = (((px * dx) + (py * dy)) + (pz * dz)), kq = (((qx * dx) + (qy * dy)) + (qz * dz));
+      if (((Math.max(kp, kq) < (-1)) || (Math.min(kp, kq) > (l + 1)))) continue;
+      let ep = ((((px * px) + (py * py)) + (pz * pz)) - (kp * kp)), eq = ((((qx * qx) + (qy * qy)) + (qz * qz)) - (kq * kq));
+      if (((ep > 5) || (eq > 5))) continue;
+      let lo = Math.min(0, Math.min(kp, kq)), hi = Math.max(l, Math.max(kp, kq));
+      let nx0 = HBGrid.Round(((lo === 0) ? ox : (ox + (((kp < kq) ? px : qx))))), ny0 = HBGrid.Round(((lo === 0) ? oy : (oy + (((kp < kq) ? py : qy))))), nz0 = HBGrid.Round(((lo === 0) ? oz : (oz + (((kp < kq) ? pz : qz)))));
+      let nx1 = HBGrid.Round(((hi === l) ? (ox + ((old ? ux : vx))) : (ox + (((kp > kq) ? px : qx))))), ny1 = HBGrid.Round(((hi === l) ? (oy + ((old ? uy : vy))) : (oy + (((kp > kq) ? py : qy))))), nz1 = HBGrid.Round(((hi === l) ? (oz + ((old ? uz : vz))) : (oz + (((kp > kq) ? pz : qz)))));
+      w[16] = (w[16] - 1 | 0);
+      let last0 = (29898 + Math.imul(w[16], 12) | 0);
+      for (let c = 0; (c < 12); c++) w[(q + c | 0)] = w[(last0 + c | 0)];
+      x0 = nx0;
+      y0 = ny0;
+      z0 = nz0;
+      x1 = nx1;
+      y1 = ny1;
+      z1 = nz1;
+      i = (w[22] - 1 | 0);
+    }
+    for (let i = ((kind === 7) ? w[16] : w[22]); (i < w[16]); i++) {
+      let q = (29898 + Math.imul(i, 12) | 0);
       if (((((w[q] !== kind) || (w[(q + 1 | 0)] !== id)) || (w[(q + 8 | 0)] !== type)) || (w[(q + 9 | 0)] !== size))) continue;
       let after = (((w[(q + 5 | 0)] === x0) && (w[(q + 6 | 0)] === y0)) && (w[(q + 7 | 0)] === z0)), before = (((w[(q + 2 | 0)] === x1) && (w[(q + 3 | 0)] === y1)) && (w[(q + 4 | 0)] === z1));
       let head = (((w[(q + 2 | 0)] === x0) && (w[(q + 3 | 0)] === y0)) && (w[(q + 4 | 0)] === z0)), tail = (((w[(q + 5 | 0)] === x1) && (w[(q + 6 | 0)] === y1)) && (w[(q + 7 | 0)] === z1));
@@ -8198,7 +14978,7 @@ export const HBServices = {
       let ex = ((ax + (k * dx)) - sx), ey = ((ay + (k * dy)) - sy), ez = ((az + (k * dz)) - sz);
       if (((((ex * ex) + (ey * ey)) + (ez * ez)) > 5)) continue;
       w[16] = (w[16] - 1 | 0);
-      let end = (25560 + Math.imul(w[16], 12) | 0);
+      let end = (29898 + Math.imul(w[16], 12) | 0);
       for (let c = 0; (c < 12); c++) w[(q + c | 0)] = w[(end + c | 0)];
       x0 = (last ? ax : bx);
       y0 = (last ? ay : by);
@@ -8215,7 +14995,7 @@ export const HBServices = {
       w[69] = (-6);
       return;
     }
-    let q = (25560 + Math.imul(w[16], 12) | 0);
+    let q = (29898 + Math.imul(w[16], 12) | 0);
     w[q] = kind;
     w[(q + 1 | 0)] = level;
     w[(q + 2 | 0)] = a;
@@ -8237,17 +15017,17 @@ export const HBServices = {
     w[63] = ret;
     w[36] = 1000000000;
     w[32] = (-1);
-    w[68] = w[((80 + Math.imul(k, 10) | 0) + 7 | 0)];
+    w[68] = w[((90 + Math.imul(k, 11) | 0) + 7 | 0)];
     w[2] = 51;
   },
   ColumnStep(t, w) {
     let e = w[68], k = w[39], half = w[40], mode = w[41], cost = 5;
-    if ((e >= w[((80 + Math.imul(k, 10) | 0) + 8 | 0)])) {
+    if ((e >= w[((90 + Math.imul(k, 11) | 0) + 8 | 0)])) {
       w[2] = w[63];
       return 1;
     }
     w[68] = (e + 1 | 0);
-    let g = (6160 + Math.imul(e, 14) | 0), need = ((mode === 2) ? 1 : 3), lo = (w[(g + 4 | 0)] + half | 0), hi = (w[(g + 5 | 0)] - half | 0);
+    let g = (6978 + Math.imul(e, 14) | 0), need = ((mode === 2) ? 1 : 3), lo = (w[(g + 4 | 0)] + half | 0), hi = (w[(g + 5 | 0)] - half | 0);
     if (((((w[(g + 6 | 0)] & need)) !== need) || (lo > hi))) return 1;
     let bit = ((mode === 2) ? 1 : 2), first = HBServices.Along(w, e, w[37], w[38]);
     HBServices.At(w, e, first);
@@ -8262,14 +15042,14 @@ export const HBServices = {
       if ((!HBServices.Free(w, e, (s - half | 0), (s + half | 0), 0, w[(g + 12 | 0)]) || (HBServices.Upright(w, k, x, y, 0) === 2))) continue;
       if (((mode === 1) && (HBServices.Off(w, w[42], w[43]) < 260))) continue;
       let ue = HBServices.Nearest(w, (k + 1 | 0), x, y, bit);
-      cost = (cost + Math.imul(2, ((w[((80 + Math.imul(((k + 1 | 0)), 10) | 0) + 8 | 0)] - w[((80 + Math.imul(((k + 1 | 0)), 10) | 0) + 7 | 0)] | 0))) | 0);
+      cost = (cost + Math.imul(2, ((w[((90 + Math.imul(((k + 1 | 0)), 11) | 0) + 8 | 0)] - w[((90 + Math.imul(((k + 1 | 0)), 11) | 0) + 7 | 0)] | 0))) | 0);
       if ((ue < 0)) continue;
       let us = HBServices.Along(w, ue, x, y);
       HBServices.At(w, ue, us);
       let link = HBServices.Off(w, x, y);
       if (((link > 60) && HBServices.InHole(w, (k + 1 | 0), x, y, w[20], w[21]))) continue;
       if ((mode === 2)) {
-        let top = w[((6160 + Math.imul(ue, 14) | 0) + 12 | 0)], u0 = (w[((6160 + Math.imul(ue, 14) | 0) + 4 | 0)] + half | 0), u1 = (w[((6160 + Math.imul(ue, 14) | 0) + 5 | 0)] - half | 0), to = (-1);
+        let top = w[((6978 + Math.imul(ue, 14) | 0) + 12 | 0)], u0 = (w[((6978 + Math.imul(ue, 14) | 0) + 4 | 0)] + half | 0), u1 = (w[((6978 + Math.imul(ue, 14) | 0) + 5 | 0)] - half | 0), to = (-1);
         for (let d = 0; ((d <= 1800) && (to < 0)); d = (d + 100 | 0)) {
           if (((((us + d | 0) >= u0) && ((us + d | 0) <= u1)) && HBServices.Free(w, ue, ((us + d | 0) - half | 0), ((us + d | 0) + half | 0), 0, top))) to = (us + d | 0);
           else if (((((us - d | 0) >= u0) && ((us - d | 0) <= u1)) && HBServices.Free(w, ue, ((us - d | 0) - half | 0), ((us - d | 0) + half | 0), 0, top))) to = (us - d | 0);
@@ -8295,10 +15075,10 @@ export const HBServices = {
   Nearest(w, lv, x, y, bit) {
     let best = (-1);
     let least = 1E+18;
-    for (let e = w[((80 + Math.imul(lv, 10) | 0) + 7 | 0)]; (e < w[((80 + Math.imul(lv, 10) | 0) + 8 | 0)]); e++) {
-      let g = (6160 + Math.imul(e, 14) | 0);
+    for (let e = w[((90 + Math.imul(lv, 11) | 0) + 7 | 0)]; (e < w[((90 + Math.imul(lv, 11) | 0) + 8 | 0)]); e++) {
+      let g = (6978 + Math.imul(e, 14) | 0);
       if ((((w[(g + 6 | 0)] & bit)) !== bit)) continue;
-      let a = (3760 + Math.imul(w[(g + 0 | 0)], 6) | 0), b = (3760 + Math.imul(w[(g + 1 | 0)], 6) | 0);
+      let a = (3778 + Math.imul(w[(g + 0 | 0)], 8) | 0), b = (3778 + Math.imul(w[(g + 1 | 0)], 8) | 0);
       let dx = (w[b] - w[a] | 0), dy = (w[(b + 1 | 0)] - w[(a + 1 | 0)] | 0), px = (x - w[a]), py = (y - w[(a + 1 | 0)]), k = ((((px * dx) + (py * dy))) / (((dx * dx) + (dy * dy))));
       if ((k < 0)) k = 0;
       if ((k > 1)) k = 1;
@@ -8314,8 +15094,8 @@ export const HBServices = {
   },
   Upright(w, lv, x, y, z) {
     let on = 0;
-    for (let e = w[((80 + Math.imul(lv, 10) | 0) + 7 | 0)]; (e < w[((80 + Math.imul(lv, 10) | 0) + 8 | 0)]); e++) {
-      let g = (6160 + Math.imul(e, 14) | 0), a = (3760 + Math.imul(w[(g + 0 | 0)], 6) | 0), b = (3760 + Math.imul(w[(g + 1 | 0)], 6) | 0);
+    for (let e = w[((90 + Math.imul(lv, 11) | 0) + 7 | 0)]; (e < w[((90 + Math.imul(lv, 11) | 0) + 8 | 0)]); e++) {
+      let g = (6978 + Math.imul(e, 14) | 0), a = (3778 + Math.imul(w[(g + 0 | 0)], 8) | 0), b = (3778 + Math.imul(w[(g + 1 | 0)], 8) | 0);
       if (((((x < (Math.min(w[a], w[b]) - 60 | 0)) || (x > (Math.max(w[a], w[b]) + 60 | 0))) || (y < (Math.min(w[(a + 1 | 0)], w[(b + 1 | 0)]) - 60 | 0))) || (y > (Math.max(w[(a + 1 | 0)], w[(b + 1 | 0)]) + 60 | 0)))) continue;
       let s = HBServices.Along(w, e, x, y);
       HBServices.At(w, e, s);
@@ -8326,14 +15106,14 @@ export const HBServices = {
     return on;
   },
   Clear(t, w, lv, e, s, z) {
-    let g = (6160 + Math.imul(e, 14) | 0);
+    let g = (6978 + Math.imul(e, 14) | 0);
     if (((((s < w[(g + 4 | 0)]) || (s > w[(g + 5 | 0)])) || !HBServices.Free(w, e, (s - 40 | 0), (s + 40 | 0), z, w[(g + 12 | 0)])) || (((w[(g + 6 | 0)] & 1)) === 0))) return false;
     HBServices.At(w, e, s);
     let x = w[20], y = w[21];
     if ((HBServices.Upright(w, lv, x, y, z) === 2)) return false;
     for (let k = (lv + 1 | 0); (k < w[7]); k++) {
       let up = HBServices.Upright(w, k, x, y, 0);
-      if (((up === 2) || (((up === 0) && (((HBServices.RoomAt(w, k, x, y) >= 0) || HBGeom.OnFloor(t, w[((80 + Math.imul(k, 10) | 0) + 1 | 0)], x, y))))))) return false;
+      if (((up === 2) || (((up === 0) && (((HBServices.RoomAt(w, k, x, y) >= 0) || HBGeom.OnFloor(t, w[((90 + Math.imul(k, 11) | 0) + 1 | 0)], x, y))))))) return false;
     }
     return true;
   },
@@ -8349,28 +15129,29 @@ export const HBServices = {
       return HBServices.Placed(t, w, i);
     }
     if ((ph === 11)) {
-      if ((i >= w[13])) {
-        HBServices.Go(w, 12);
-        return 1;
+      if ((i < w[9])) {
+        w[3] = (i + 1 | 0);
+        return HBServices.Doors(w, i);
       }
-      w[3] = (i + 1 | 0);
-      return HBServices.Outlets(t, w, i);
+      HBServices.Go(w, 12);
+      if ((w[1] === 2)) w[69] = 1;
+      return HBServices.StairEnds(t, w);
     }
     if ((ph === 12)) {
-      if ((i >= w[14])) {
+      if ((i >= w[13])) {
         HBServices.Go(w, 13);
         return 1;
       }
       w[3] = (i + 1 | 0);
-      return HBServices.Special(t, w, i);
+      return HBServices.Switches(t, w, i);
     }
     if ((ph === 13)) {
-      if ((i >= w[9])) {
+      if ((i >= w[73])) {
         HBServices.Go(w, 14);
         return 1;
       }
       w[3] = (i + 1 | 0);
-      return HBServices.Switches(t, w, i);
+      return HBServices.Entry(t, w, i);
     }
     if ((ph === 14)) {
       if ((i >= w[13])) {
@@ -8378,50 +15159,48 @@ export const HBServices = {
         return 1;
       }
       w[3] = (i + 1 | 0);
-      return HBServices.RoomSwitch(t, w, i);
+      return HBServices.Lights(t, w, i);
     }
     if ((ph === 15)) {
-      if ((i >= w[13])) {
+      if ((i >= w[14])) {
         HBServices.Go(w, 16);
-        w[46] = (-1);
-        w[36] = 1000000000;
-        w[32] = (-1);
-        w[48] = 0;
-        for (let d = 0; (d < w[15]); d++) if ((((w[46] < 0) && (w[((21360 + Math.imul(d, 14) | 0) + 0 | 0)] === 4)) && (w[((21360 + Math.imul(d, 14) | 0) + 2 | 0)] >= 0))) w[46] = d;
         return 1;
       }
       w[3] = (i + 1 | 0);
-      return HBServices.Lights(w, i);
+      return HBServices.Special(t, w, i);
     }
     if ((ph === 16)) {
-      if ((w[46] >= 0)) {
-        HBServices.Go(w, 17);
+      if ((i < w[13])) {
+        w[3] = (i + 1 | 0);
+        return HBServices.Outlets(t, w, i);
+      }
+      HBServices.Pairs(w);
+      HBServices.Go(w, 17);
+      w[46] = (-1);
+      for (let d = 0; (d < w[15]); d++) if ((((w[46] < 0) && (w[((22698 + Math.imul(d, 20) | 0) + 0 | 0)] === 4)) && (w[((22698 + Math.imul(d, 20) | 0) + 2 | 0)] >= 0))) w[46] = d;
+      return Math.imul(w[15], 4);
+    }
+    if ((ph === 17)) {
+      if ((i >= w[7])) return HBServices.Neighbours(w);
+      return HBServices.Bridges(w, i);
+    }
+    if ((ph === 18)) return HBServices.NearStep(w);
+    if ((ph === 19)) {
+      if ((i >= w[15])) {
+        HBServices.Go(w, 20);
+        w[58] = 0;
+        w[68] = 0;
+        w[78] = 0;
+        w[18] = 0;
         return 1;
       }
-      if ((i < Math.imul(2, w[88]))) {
-        w[3] = (i + 1 | 0);
-        return HBServices.Spot(t, w, i, 230, 914, 1);
-      }
-      if ((w[32] < 0)) {
-        w[48] = (w[48] + 1 | 0);
-        w[3] = 0;
-        return ((w[48] > 1) ? HBServices.Stop(w, (-4)) : 1);
-      }
-      let n = w[54];
-      for (let d = w[54]; (d < w[15]); d++) {
-        let q = (21360 + Math.imul(d, 14) | 0);
-        if (((((w[(q + 2 | 0)] === w[67]) && ((w[(q + 3 | 0)] - w[33] | 0) < 320)) && ((w[33] - w[(q + 3 | 0)] | 0) < 320)) && (w[(q + 6 | 0)] > 900))) continue;
-        if ((n !== d)) for (let c = 0; (c < 14); c++) w[((21360 + Math.imul(n, 14) | 0) + c | 0)] = w[(q + c | 0)];
-        n++;
-      }
-      w[15] = n;
-      if (HBServices.AddDevice(w, 4, w[67], w[33], 1500, 8)) w[46] = (w[15] - 1 | 0);
-      else return HBServices.Stop(w, (-4));
-      return 5;
+      w[3] = (i + 1 | 0);
+      return HBServices.Rows(w, i);
     }
-    if ((ph === 17)) return HBServices.Circuits(w);
-    if ((ph === 18)) {
-      let kp = w[((21360 + Math.imul(w[46], 14) | 0) + 1 | 0)];
+    if (((((ph === 20) || (ph === 21)) || (ph === 22)) || (ph === 23))) return HBServices.Share(w, ph);
+    if ((ph === 24)) return HBServices.PanelStep(t, w);
+    if ((ph === 25)) {
+      let kp = w[((22698 + Math.imul(w[46], 20) | 0) + 1 | 0)];
       if ((w[4] === 1)) {
         if (((w[36] >= 60000) && (w[70] === 0))) {
           w[70] = 1;
@@ -8435,84 +15214,62 @@ export const HBServices = {
       }
       if (((i + 1 | 0) >= w[7])) {
         w[58] = kp;
-        w[3] = kp;
-        w[59] = 1;
-        w[2] = 19;
+        HBServices.Go(w, 26);
         return 1;
       }
       if (((kp <= i) ? !HBServices.Needed(w, i, 1) : !HBServices.Needed(w, (i + 1 | 0), (-1)))) {
-        w[(36792 + Math.imul(i, 4) | 0)] = (-1);
+        w[(41178 + Math.imul(i, 4) | 0)] = (-1);
         w[3] = (i + 1 | 0);
         return 1;
       }
-      w[37] = w[((21360 + Math.imul(w[46], 14) | 0) + 4 | 0)];
-      w[38] = w[((21360 + Math.imul(w[46], 14) | 0) + 5 | 0)];
+      w[37] = w[((22698 + Math.imul(w[46], 20) | 0) + 4 | 0)];
+      w[38] = w[((22698 + Math.imul(w[46], 20) | 0) + 5 | 0)];
       w[4] = 1;
-      HBServices.Column(w, i, (40 + (Math.imul(w[18], HBServices.Pitch(w)) / 2 | 0) | 0), 2, 18);
+      HBServices.Column(w, i, (40 + (Math.imul(w[18], HBServices.Pitch(w)) / 2 | 0) | 0), 2, 25);
       return 2;
     }
-    if ((ph === 19)) {
-      let e, s;
-      if ((i === w[58])) {
-        e = (w[((21360 + Math.imul(w[46], 14) | 0) + 2 | 0)] / 2 | 0);
-        s = HBServices.PanelS(w);
-      }
-      else {
-        let c = ((36792 + Math.imul((((w[59] > 0) ? (i - 1 | 0) : i)), 4) | 0) + (((w[59] > 0) ? 2 : 0)) | 0);
-        e = w[c];
-        s = w[(c + 1 | 0)];
-      }
-      w[4] = 0;
-      HBServices.Tree(w, i, e, s, 1, 20);
-      return w[8];
-    }
-    if ((ph === 20)) {
-      if ((w[4] >= w[18])) {
-        w[2] = 21;
+    if ((ph === 26)) {
+      if ((i >= w[18])) {
+        HBServices.Go(w, 27);
         return 1;
       }
-      w[4] = (w[4] + 1 | 0);
-      return HBServices.Cable(t, w, i, (w[4] - 1 | 0));
-    }
-    if ((w[59] > 0)) {
-      if (((((i + 1 | 0) < w[7]) && HBServices.Needed(w, i, 1)) && (w[(36792 + Math.imul(i, 4) | 0)] >= 0))) {
-        HBServices.RiseUp(w, i);
+      if ((w[4] === 0)) {
+        w[4] = 1;
+        w[22] = w[16];
+        HBServices.Heights(w, i);
+        if (HBServices.HomeRun(w, i)) return 150;
+        for (let d = 0; (d < w[15]); d++) if ((w[((22698 + Math.imul(d, 20) | 0) + 11 | 0)] === i)) {
+          w[47] = (w[47] + 1 | 0);
+          w[((22698 + Math.imul(d, 20) | 0) + 11 | 0)] = (-1);
+        }
+        w[4] = 0;
         w[3] = (i + 1 | 0);
-        w[2] = 19;
-        return 60;
+        return 100;
       }
-      for (let k = (i + 1 | 0); (k < w[7]); k++) HBServices.MissLevel(w, k);
-      w[59] = (-1);
-      i = w[58];
+      return HBServices.Join(w, i);
     }
-    if ((((i > 0) && HBServices.Needed(w, i, (-1))) && (w[(36792 + Math.imul(((i - 1 | 0)), 4) | 0)] >= 0))) {
-      HBServices.RiseDown(w, i);
-      w[3] = (i - 1 | 0);
-      w[2] = 19;
-      return 60;
+    if ((i < w[15])) {
+      w[3] = (i + 1 | 0);
+      return HBServices.Foot(w, i);
     }
-    for (let k = (i - 1 | 0); (k >= 0); k--) HBServices.MissLevel(w, k);
     HBServices.Devices(w);
     HBServices.Go(w, 60);
     return Math.imul(w[15], 4);
   },
   KeepColumn(w, k) {
-    let c = (36792 + Math.imul(k, 4) | 0);
+    let c = (41178 + Math.imul(k, 4) | 0);
     w[c] = w[32];
     w[(c + 1 | 0)] = w[33];
     w[(c + 2 | 0)] = w[34];
     w[(c + 3 | 0)] = w[35];
   },
   PanelS(w) {
-    let p = (21360 + Math.imul(w[46], 14) | 0);
+    let p = (22698 + Math.imul(w[46], 20) | 0);
     return ((w[(p + 12 | 0)] >= 0) ? w[(p + 12 | 0)] : w[(p + 3 | 0)]);
   },
   Needed(w, lv, way) {
-    for (let c = 0; (c < w[18]); c++) if ((Math.imul(((w[((36456 + Math.imul(c, 4) | 0) + 1 | 0)] - lv | 0)), way) > 0)) return true;
+    for (let c = 0; (c < w[18]); c++) if ((Math.imul(((w[((40794 + Math.imul(c, 4) | 0) + 1 | 0)] - lv | 0)), way) > 0)) return true;
     return false;
-  },
-  MissLevel(w, k) {
-    for (let d = 0; (d < w[15]); d++) if (((w[((21360 + Math.imul(d, 14) | 0) + 1 | 0)] === k) && (w[((21360 + Math.imul(d, 14) | 0) + 11 | 0)] >= 0))) w[47] = (w[47] + 1 | 0);
   },
   Pitch(w) {
     return Math.min(30, ((((w[70] === 0) ? 380 : 130)) / Math.max(1, w[18]) | 0));
@@ -8521,38 +15278,50 @@ export const HBServices = {
     return (Math.imul((((Math.imul(2, c) - w[18] | 0) + 1 | 0)), HBServices.Pitch(w)) / 2 | 0);
   },
   Lane(w, k, c) {
-    let gap = w[((80 + Math.imul(k, 10) | 0) + 4 | 0)], h = w[((80 + Math.imul(k, 10) | 0) + 3 | 0)];
+    let gap = w[((90 + Math.imul(k, 11) | 0) + 4 | 0)], h = w[((90 + Math.imul(k, 11) | 0) + 3 | 0)];
     if ((gap < 100)) return ((h - 160 | 0) + (Math.imul(c, 100) / Math.max(1, w[18]) | 0) | 0);
     return ((h + 24 | 0) + Math.imul(c, Math.min(16, (((gap - 60 | 0)) / Math.max(1, w[18]) | 0))) | 0);
   },
-  GroupOf(w, room) {
-    let kind = ((room < 0) ? 0 : w[((16160 + Math.imul(room, 8) | 0) + 6 | 0)]);
-    return ((kind === 1) ? 0 : ((kind === 2) ? 4 : 6));
+  GroupOf(w, room, x, y) {
+    if ((room < 0)) return 6;
+    let q = (16978 + Math.imul(room, 12) | 0), kind = w[(q + 6 | 0)];
+    if ((kind === 2)) return 4;
+    if ((kind === 5)) return 12;
+    if ((kind !== 1)) return 6;
+    if ((w[(q + 3 | 0)] < 250000)) return 0;
+    for (let f = 0; (f < w[14]); f++) {
+      let p = (18538 + Math.imul(f, 16) | 0), k = w[(p + 8 | 0)];
+      if (((w[(p + 2 | 0)] !== room) || ((((((k !== 2) && (k !== 6)) && (k !== 7)) && (k !== 5)) && (k !== 32))))) continue;
+      let dx = (w[(p + 10 | 0)] - x | 0), dy = (w[(p + 11 | 0)] - y | 0);
+      if ((((dx * dx) + (dy * dy)) < 6250000)) return 0;
+    }
+    return 6;
   },
   Placed(t, w, i) {
-    let d = (21360 + Math.imul(i, 14) | 0), o = w[(d + 9 | 0)], lv = w[(d + 1 | 0)], type = w[(d + 0 | 0)], cost = 20;
+    let d = (22698 + Math.imul(i, 20) | 0), o = w[(d + 9 | 0)], lv = w[(d + 1 | 0)], type = w[(d + 0 | 0)], cost = 20;
     let x = t[(o + 3 | 0)], y = t[(o + 4 | 0)], best = 1000000000;
     if ((type === 3)) w[(d + 10 | 0)] = HBServices.RoomAt(w, lv, x, y);
-    for (let h = Math.imul(2, w[((80 + Math.imul(lv, 10) | 0) + 7 | 0)]); (h < Math.imul(2, w[((80 + Math.imul(lv, 10) | 0) + 8 | 0)])); h++) {
-      let e = (h / 2 | 0), a = (3760 + Math.imul(HBServices.From(w, h), 6) | 0);
+    for (let h = Math.imul(2, w[((90 + Math.imul(lv, 11) | 0) + 7 | 0)]); (h < Math.imul(2, w[((90 + Math.imul(lv, 11) | 0) + 8 | 0)])); h++) {
+      let e = (h / 2 | 0), a = (3778 + Math.imul(HBServices.From(w, h), 8) | 0);
       let off = ((((x - w[a])) * HBServices.FaceX(w, h)) + (((y - w[(a + 1 | 0)])) * HBServices.FaceY(w, h)));
       cost = (cost + 6 | 0);
-      if (((off < (-1)) || (off > (w[((6160 + Math.imul(e, 14) | 0) + 11 | 0)] + 60 | 0)))) continue;
+      if (((off < (-1)) || (off > (w[((6978 + Math.imul(e, 14) | 0) + 11 | 0)] + 60 | 0)))) continue;
       let s = HBServices.Along(w, e, x, y);
       HBServices.At(w, e, s);
       let miss = HBServices.Off(w, x, y);
-      if (((miss > (w[((6160 + Math.imul(e, 14) | 0) + 11 | 0)] + 60 | 0)) || (miss >= best))) continue;
+      if (((miss > (w[((6978 + Math.imul(e, 14) | 0) + 11 | 0)] + 60 | 0)) || (miss >= best))) continue;
       best = miss;
       w[(d + 2 | 0)] = h;
       w[(d + 3 | 0)] = s;
-      if ((type !== 3)) w[(d + 10 | 0)] = w[((13160 + Math.imul(h, 3) | 0) + 1 | 0)];
+      if ((type !== 3)) w[(d + 10 | 0)] = w[((13978 + Math.imul(h, 3) | 0) + 1 | 0)];
     }
-    if ((type === 3)) {
-      w[(d + 2 | 0)] = (-1);
-      w[(d + 12 | 0)] = 0;
-    }
-    else if ((w[(d + 2 | 0)] >= 0)) w[(d + 12 | 0)] = HBServices.WayUp(w, (w[(d + 2 | 0)] / 2 | 0), w[(d + 3 | 0)], w[(d + 7 | 0)]);
-    w[(d + 8 | 0)] = ((type === 4) ? 8 : ((type === 1) ? HBServices.GroupOf(w, w[(d + 10 | 0)]) : 5));
+    if (((type === 3) && (w[(d + 6 | 0)] >= (w[((90 + Math.imul(lv, 11) | 0) + 3 | 0)] - 60 | 0)))) w[(d + 2 | 0)] = (-1);
+    if ((w[(d + 2 | 0)] >= 0)) w[(d + 12 | 0)] = HBServices.WayUp(w, (w[(d + 2 | 0)] / 2 | 0), w[(d + 3 | 0)], w[(d + 7 | 0)]);
+    else if ((type === 3)) w[(d + 12 | 0)] = 0;
+    w[(d + 13 | 0)] = w[(d + 10 | 0)];
+    w[(d + 14 | 0)] = w[(d + 10 | 0)];
+    w[(d + 8 | 0)] = ((type === 4) ? 20 : ((type === 1) ? HBServices.GroupOf(w, w[(d + 10 | 0)], w[(d + 4 | 0)], w[(d + 5 | 0)]) : 5));
+    if ((w[1] === 2)) return cost;
     let end = HBStore.At(t[0]);
     for (let c = 8; (c < end); c = (c + 12 | 0)) {
       if (((((t[(c + 1 | 0)] !== 7) || (t[(c + 9 | 0)] !== 0)) || (t[(c + 11 | 0)] === 1)) || (t[(c + 2 | 0)] !== t[(o + 2 | 0)]))) continue;
@@ -8564,67 +15333,88 @@ export const HBServices = {
     return (cost + Math.imul(t[0], 2) | 0);
   },
   UOf(w, h, s) {
-    let g = (6160 + Math.imul((h / 2 | 0), 14) | 0);
-    return (w[((13160 + Math.imul(h, 3) | 0) + 2 | 0)] + ((((h % 2 | 0) === 0) ? (s - w[(g + 4 | 0)] | 0) : (w[(g + 5 | 0)] - s | 0))) | 0);
+    let g = (6978 + Math.imul((h / 2 | 0), 14) | 0);
+    return (w[((13978 + Math.imul(h, 3) | 0) + 2 | 0)] + ((((h % 2 | 0) === 0) ? (s - w[(g + 4 | 0)] | 0) : (w[(g + 5 | 0)] - s | 0))) | 0);
   },
   Find(w, r, u) {
-    let len = w[((16160 + Math.imul(r, 8) | 0) + 1 | 0)], start = w[((16160 + Math.imul(r, 8) | 0) + 0 | 0)], h = start;
+    let len = w[((16978 + Math.imul(r, 12) | 0) + 1 | 0)], start = w[((16978 + Math.imul(r, 12) | 0) + 0 | 0)], h = start;
     u = (u % len | 0);
     if ((u < 0)) u = (u + len | 0);
     let first = true;
     while ((first || (h !== start))) {
       first = false;
-      let g = (6160 + Math.imul((h / 2 | 0), 14) | 0), d = (u - w[((13160 + Math.imul(h, 3) | 0) + 2 | 0)] | 0);
+      let g = (6978 + Math.imul((h / 2 | 0), 14) | 0), d = (u - w[((13978 + Math.imul(h, 3) | 0) + 2 | 0)] | 0);
       if (((d >= 0) && (d < (w[(g + 5 | 0)] - w[(g + 4 | 0)] | 0)))) {
         w[67] = h;
         w[66] = (((h % 2 | 0) === 0) ? (w[(g + 4 | 0)] + d | 0) : (w[(g + 5 | 0)] - d | 0));
         return;
       }
-      h = w[((13160 + Math.imul(h, 3) | 0) + 0 | 0)];
+      h = w[((13978 + Math.imul(h, 3) | 0) + 0 | 0)];
     }
     w[67] = start;
-    w[66] = w[((6160 + Math.imul((start / 2 | 0), 14) | 0) + ((((start % 2 | 0) === 0) ? 4 : 5)) | 0)];
+    w[66] = w[((6978 + Math.imul((start / 2 | 0), 14) | 0) + ((((start % 2 | 0) === 0) ? 4 : 5)) | 0)];
+  },
+  UNear(w, r, x, y) {
+    let start = w[((16978 + Math.imul(r, 12) | 0) + 0 | 0)], h = start, u = 0;
+    let best = 1E+18;
+    let first = true;
+    while ((first || (h !== start))) {
+      first = false;
+      let s = HBServices.Along(w, (h / 2 | 0), x, y);
+      HBServices.At(w, (h / 2 | 0), s);
+      let d = HBServices.Off(w, x, y);
+      if ((d < best)) {
+        best = d;
+        u = HBServices.UOf(w, h, s);
+      }
+      h = w[((13978 + Math.imul(h, 3) | 0) + 0 | 0)];
+    }
+    return u;
   },
   AddDevice(w, type, h, s, z, group) {
-    if ((w[15] >= 300)) {
+    if ((w[15] >= 360)) {
       w[69] = (-7);
       return false;
     }
-    let d = (21360 + Math.imul(w[15], 14) | 0), e = (h / 2 | 0), room = w[((13160 + Math.imul(h, 3) | 0) + 1 | 0)];
-    let zin = ((((type === 1) && (z === 400)) && (room >= 0)) ? ((z - 40 | 0) + Math.imul(20, ((room % 5 | 0))) | 0) : z);
-    let up = HBServices.WayUp(w, e, s, zin);
+    let d = (22698 + Math.imul(w[15], 20) | 0), e = (h / 2 | 0), room = w[((13978 + Math.imul(h, 3) | 0) + 1 | 0)], up = HBServices.WayUp(w, e, s, z);
     if ((up < 0)) return false;
     HBServices.At(w, e, s);
     w[(d + 0 | 0)] = type;
-    w[(d + 1 | 0)] = w[((6160 + Math.imul(e, 14) | 0) + 3 | 0)];
+    w[(d + 1 | 0)] = w[((6978 + Math.imul(e, 14) | 0) + 3 | 0)];
     w[(d + 2 | 0)] = h;
     w[(d + 3 | 0)] = s;
     w[(d + 4 | 0)] = w[20];
     w[(d + 5 | 0)] = w[21];
     w[(d + 6 | 0)] = z;
-    w[(d + 7 | 0)] = zin;
+    w[(d + 7 | 0)] = z;
     w[(d + 8 | 0)] = group;
     w[(d + 9 | 0)] = (-1);
     w[(d + 10 | 0)] = room;
     w[(d + 11 | 0)] = (-1);
     w[(d + 12 | 0)] = up;
+    w[(d + 13 | 0)] = room;
+    w[(d + 14 | 0)] = room;
     w[15] = (w[15] + 1 | 0);
     return true;
   },
   Try(t, w, r, u, type, z, group) {
     HBServices.Find(w, r, u);
-    let h = w[67], s = w[66], e = (h / 2 | 0), g = (6160 + Math.imul(e, 14) | 0);
+    return HBServices.TryOn(t, w, w[67], w[66], type, z, group);
+  },
+  TryOn(t, w, h, s, type, z, group) {
+    let e = (h / 2 | 0), g = (6978 + Math.imul(e, 14) | 0);
     if (((((((w[(g + 6 | 0)] & 1)) === 0) || (s < (w[(g + 4 | 0)] + 130 | 0))) || (s > (w[(g + 5 | 0)] - 130 | 0))) || !HBServices.Free(w, e, (s - 60 | 0), (s + 60 | 0), (z - 90 | 0), (z + 90 | 0)))) return false;
     for (let d = 0; (d < w[15]); d++) {
-      let q = (21360 + Math.imul(d, 14) | 0);
+      let q = (22698 + Math.imul(d, 20) | 0);
       if (((w[(q + 2 | 0)] !== h) || (w[(q + 0 | 0)] === 3))) continue;
       let near = ((w[(q + 0 | 0)] === 4) ? 330 : 150);
       if ((((((w[(q + 3 | 0)] - s | 0) < near) && ((s - w[(q + 3 | 0)] | 0) < near)) && ((w[(q + 6 | 0)] - z | 0) < (near + 50 | 0))) && ((z - w[(q + 6 | 0)] | 0) < (near + 50 | 0)))) return false;
     }
     if (((z > 1000) && (w[48] === 0))) for (let f = 0; (f < w[14]); f++) {
-      let q = (17200 + Math.imul(f, 16) | 0), k = w[(q + 8 | 0)];
-      if (((((((w[(q + 3 | 0)] !== h) || (w[(q + 7 | 0)] > 250)) || (s < (w[(q + 5 | 0)] - 40 | 0))) || (s > (w[(q + 6 | 0)] + 40 | 0))) || (k === 30)) || (w[(q + 0 | 0)] < 0))) continue;
-      if ((((t[(w[(q + 0 | 0)] + 9 | 0)] > (z - 60 | 0)) || (k === 10)) || (k === 9))) return false;
+      let q = (18538 + Math.imul(f, 16) | 0), k = w[(q + 8 | 0)];
+      if (((((((w[(q + 3 | 0)] !== h) || (w[(q + 7 | 0)] > 250)) || (s < (w[(q + 5 | 0)] - 40 | 0))) || (s > (w[(q + 6 | 0)] + 40 | 0))) || (k === 61)) || (w[(q + 0 | 0)] < 0))) continue;
+      let mount = HBProps.MountAt(t, w[(q + 0 | 0)]);
+      if ((((((mount < (z + 60 | 0)) && ((mount + t[(w[(q + 0 | 0)] + 9 | 0)] | 0) > (z - 60 | 0)))) || (k === 10)) || (k === 9))) return false;
     }
     return HBServices.AddDevice(w, type, h, s, z, group);
   },
@@ -8635,496 +15425,1607 @@ export const HBServices = {
     }
     return false;
   },
+  Doors(w, e) {
+    let g = (6978 + Math.imul(e, 14) | 0), wr = (178 + Math.imul(w[(g + 2 | 0)], 6) | 0), a = w[((13978 + Math.imul(Math.imul(2, e), 3) | 0) + 1 | 0)], b = w[((13978 + Math.imul(((Math.imul(2, e) + 1 | 0)), 3) | 0) + 1 | 0)];
+    if (((a < 0) && (b < 0))) return 1;
+    for (let k = w[(wr + 2 | 0)]; (k < w[(wr + 3 | 0)]); k++) {
+      let p = (1738 + Math.imul(k, 6) | 0), mid = (((w[(p + 1 | 0)] + w[(p + 2 | 0)] | 0)) / 2 | 0), q = (46402 + Math.imul(w[73], 4) | 0);
+      if (((((w[(p + 5 | 0)] === 3) || (mid < w[(g + 4 | 0)])) || (mid >= w[(g + 5 | 0)])) || (w[73] >= 320))) continue;
+      w[q] = a;
+      w[(q + 1 | 0)] = b;
+      w[(q + 2 | 0)] = k;
+      w[(q + 3 | 0)] = e;
+      if ((a < 0)) w[((16978 + Math.imul(b, 12) | 0) + 9 | 0)] = 1;
+      if ((b < 0)) w[((16978 + Math.imul(a, 12) | 0) + 9 | 0)] = 1;
+      w[73] = (w[73] + 1 | 0);
+    }
+    return (4 + Math.imul(2, ((w[(wr + 3 | 0)] - w[(wr + 2 | 0)] | 0))) | 0);
+  },
+  StairAt(t, w, f, end, far) {
+    let o = w[((18538 + Math.imul(f, 16) | 0) + 0 | 0)], rot = w[((18538 + Math.imul(f, 16) | 0) + 15 | 0)], d = ((end === 0) ? (-far | 0) : (t[(o + 7 | 0)] + far | 0));
+    w[20] = HBGrid.Round((t[(o + 3 | 0)] + (d * HBStore.Cos(rot))));
+    w[21] = HBGrid.Round((t[(o + 4 | 0)] + (d * HBStore.Sin(rot))));
+  },
+  StairEnds(t, w) {
+    let cost = 5;
+    for (let f = 0; (f < w[14]); f++) {
+      let q = (18538 + Math.imul(f, 16) | 0);
+      if ((w[(q + 8 | 0)] !== 61)) continue;
+      for (let end = 0; (end < 2); end++) {
+        let r = (-1), lv = (w[(q + 1 | 0)] + end | 0);
+        for (let far = 350; (((far >= 50) && (r < 0)) && (lv < w[7])); far = (far - 300 | 0)) {
+          HBServices.StairAt(t, w, f, end, far);
+          r = HBServices.RoomAt(w, lv, w[20], w[21]);
+          cost = (cost + Math.imul(w[13], 6) | 0);
+        }
+        w[(q + (((end === 0) ? 12 : 13)) | 0)] = r;
+        if ((r >= 0)) w[((16978 + Math.imul(r, 12) | 0) + 9 | 0)] = 1;
+      }
+    }
+    return cost;
+  },
+  Switches(t, w, r) {
+    let cost = 10, most = ((w[((16978 + Math.imul(r, 12) | 0) + 6 | 0)] === 4) ? 1 : 3), n = 0;
+    w[48] = 0;
+    for (let d = 0; (d < w[54]); d++) if (((w[((22698 + Math.imul(d, 20) | 0) + 0 | 0)] === 2) && (w[((22698 + Math.imul(d, 20) | 0) + 13 | 0)] === r))) n++;
+    for (let q = 0; (q < w[13]); q++) w[((16978 + Math.imul(q, 12) | 0) + 10 | 0)] = (((q !== r) && (w[((16978 + Math.imul(q, 12) | 0) + 9 | 0)] !== 0)) ? 1 : 0);
+    let more = true;
+    while (more) {
+      more = false;
+      cost = (cost + Math.imul(w[73], 2) | 0);
+      for (let d = 0; (d < w[73]); d++) {
+        let a = w[(46402 + Math.imul(d, 4) | 0)], b = w[((46402 + Math.imul(d, 4) | 0) + 1 | 0)];
+        if (((((a < 0) || (b < 0)) || (a === r)) || (b === r))) continue;
+        let sa = ((16978 + Math.imul(a, 12) | 0) + 10 | 0), sb = ((16978 + Math.imul(b, 12) | 0) + 10 | 0);
+        if ((w[sa] !== w[sb])) {
+          w[sa] = 1;
+          w[sb] = 1;
+          more = true;
+        }
+      }
+    }
+    for (let pass = 0; (pass < 3); pass++) {
+      for (let d = 0; ((d < w[73]) && (n < most)); d++) {
+        let q = (46402 + Math.imul(d, 4) | 0), a = w[q], b = w[(q + 1 | 0)], side = ((a === r) ? 0 : 1), other = ((a === r) ? b : a);
+        if (((((a !== r) && (b !== r))) || (a === b))) continue;
+        if (((pass === 0) ? (other >= 0) : ((pass === 1) ? ((other < 0) || (w[((16978 + Math.imul(other, 12) | 0) + 10 | 0)] === 0)) : (n > 0)))) continue;
+        cost = (cost + 60 | 0);
+        if (HBServices.SwitchAt(t, w, (Math.imul(2, w[(q + 3 | 0)]) + side | 0), (1738 + Math.imul(w[(q + 2 | 0)], 6) | 0), r, r)) n++;
+      }
+      for (let f = 0; (((f < w[14]) && (pass === 0)) && (n < most)); f++) {
+        let q = (18538 + Math.imul(f, 16) | 0);
+        if ((w[(q + 8 | 0)] !== 61)) continue;
+        if ((w[(q + 12 | 0)] === r)) {
+          HBServices.StairAt(t, w, f, 0, 300);
+          if (HBServices.SwitchBy(t, w, r, r)) n++;
+          cost = (cost + 60 | 0);
+        }
+        if ((w[(q + 13 | 0)] !== r)) continue;
+        HBServices.StairAt(t, w, f, 1, 300);
+        cost = (cost + 120 | 0);
+        if (!HBServices.SwitchBy(t, w, r, r)) continue;
+        n++;
+        if (((w[(q + 12 | 0)] >= 0) && (w[((90 + Math.imul(w[(q + 1 | 0)], 11) | 0) + 4 | 0)] >= 100))) {
+          HBServices.StairAt(t, w, f, 0, 300);
+          HBServices.SwitchBy(t, w, w[(q + 12 | 0)], r);
+        }
+      }
+    }
+    for (let d = 0; ((d < w[73]) && (n === 0)); d++) {
+      let q = (46402 + Math.imul(d, 4) | 0), a = w[q], b = w[(q + 1 | 0)];
+      if (((((((a !== r) && (b !== r))) || (a === b)) || (a < 0)) || (b < 0))) continue;
+      cost = (cost + 60 | 0);
+      if (HBServices.SwitchAt(t, w, (Math.imul(2, w[(q + 3 | 0)]) + (((a === r) ? 1 : 0)) | 0), (1738 + Math.imul(w[(q + 2 | 0)], 6) | 0), r, r)) n++;
+    }
+    return cost;
+  },
+  SwitchBy(t, w, r, set) {
+    let x = w[20], y = w[21];
+    for (let d = 0; (d < w[15]); d++) {
+      let q = (22698 + Math.imul(d, 20) | 0);
+      if ((((w[(q + 0 | 0)] !== 2) || (w[(q + 10 | 0)] !== r)) || (w[(q + 13 | 0)] !== set))) continue;
+      let dx = (w[(q + 4 | 0)] - x | 0), dy = (w[(q + 5 | 0)] - y | 0);
+      if ((((dx * dx) + (dy * dy)) < 2250000)) return false;
+    }
+    let u = HBServices.UNear(w, r, x, y);
+    if (!HBServices.Near(t, w, r, u, (u - 2400 | 0), (u + 2400 | 0), 2400, 2, 1150, 5)) return false;
+    let n = (22698 + Math.imul(((w[15] - 1 | 0)), 20) | 0);
+    w[(n + 13 | 0)] = set;
+    w[(n + 14 | 0)] = set;
+    return true;
+  },
+  SwitchAt(t, w, h, p, set, item) {
+    let r = w[((13978 + Math.imul(h, 3) | 0) + 1 | 0)], a = HBServices.UOf(w, h, w[(p + 1 | 0)]), b = HBServices.UOf(w, h, w[(p + 2 | 0)]);
+    let len = w[((16978 + Math.imul(r, 12) | 0) + 1 | 0)], lo = (Math.min(a, b) - 700 | 0), hi = (Math.max(a, b) + 700 | 0);
+    for (let d = 0; (d < w[15]); d++) {
+      let q = (22698 + Math.imul(d, 20) | 0);
+      if (((((w[(q + 0 | 0)] !== 2) || (w[(q + 10 | 0)] !== r)) || (w[(q + 13 | 0)] !== set)) || (w[(q + 2 | 0)] < 0))) continue;
+      let u = HBServices.UOf(w, w[(q + 2 | 0)], w[(q + 3 | 0)]);
+      if ((((((u > lo) && (u < hi))) || ((((u + len | 0) > lo) && ((u + len | 0) < hi)))) || ((((u - len | 0) > lo) && ((u - len | 0) < hi))))) return false;
+    }
+    let ends = (((t[(w[(p + 0 | 0)] + 9 | 0)] & 1)) === 0);
+    let latch = (ends ? b : a), other = (ends ? a : b), way = ((latch > other) ? 1 : (-1));
+    for (let side = 0; (side < 2); side++) for (let d = 130; (d <= 1000); d = (d + 50 | 0)) if (HBServices.Try(t, w, r, ((side === 0) ? (latch + Math.imul(way, d) | 0) : (other - Math.imul(way, d) | 0)), 2, 1150, 5)) {
+      let n = (22698 + Math.imul(((w[15] - 1 | 0)), 20) | 0);
+      w[(n + 13 | 0)] = set;
+      w[(n + 14 | 0)] = item;
+      return true;
+    }
+    return false;
+  },
+  Entry(t, w, i) {
+    let q = (46402 + Math.imul(i, 4) | 0), e = w[(q + 3 | 0)], g = (6978 + Math.imul(e, 14) | 0), p = (1738 + Math.imul(w[(q + 2 | 0)], 6) | 0), side = ((w[q] < 0) ? 0 : 1), out0 = (Math.imul(2, e) + side | 0), r = w[((q + 1 | 0) - side | 0)];
+    if (((w[(g + 3 | 0)] !== 0) || (((w[q] >= 0) && (w[(q + 1 | 0)] >= 0))))) return 1;
+    let mid = (((w[(p + 1 | 0)] + w[(p + 2 | 0)] | 0)) / 2 | 0), z = (w[(p + 4 | 0)] + 120 | 0), cost = 80;
+    let light = true, plug = true;
+    HBServices.At(w, e, mid);
+    let x = w[20], y = w[21];
+    for (let d = 0; (d < w[15]); d++) {
+      let a = (22698 + Math.imul(d, 20) | 0);
+      let dx = (w[(a + 4 | 0)] - x | 0), dy = (w[(a + 5 | 0)] - y | 0);
+      if ((((w[(a + 1 | 0)] !== 0) || (w[(a + 10 | 0)] >= 0)) || (((dx * dx) + (dy * dy)) > 9000000))) continue;
+      if ((w[(a + 0 | 0)] === 3)) light = false;
+      if ((w[(a + 0 | 0)] === 1)) plug = false;
+    }
+    w[48] = 0;
+    if (((((light && (((w[(g + 6 | 0)] & 1)) !== 0)) && ((z + 60 | 0) < w[(g + 12 | 0)])) && HBServices.Free(w, e, (mid - 60 | 0), (mid + 60 | 0), (z - 60 | 0), w[(g + 12 | 0)])) && HBServices.AddDevice(w, 3, out0, mid, z, 5))) {
+      let d = (w[15] - 1 | 0), a = (22698 + Math.imul(d, 20) | 0);
+      w[(a + 13 | 0)] = (1000 + d | 0);
+      w[(a + 14 | 0)] = r;
+      if (!HBServices.SwitchAt(t, w, ((Math.imul(2, e) + 1 | 0) - side | 0), p, (1000 + d | 0), r)) w[15] = d;
+    }
+    for (let d = 300; ((d <= 2400) && plug); d = (d + 100 | 0)) {
+      cost = (cost + 10 | 0);
+      if ((HBServices.TryOn(t, w, out0, (w[(p + 2 | 0)] + d | 0), 1, 500, 6) || HBServices.TryOn(t, w, out0, (w[(p + 1 | 0)] - d | 0), 1, 500, 6))) plug = false;
+    }
+    return cost;
+  },
+  Pairs(w) {
+    for (let d = 0; (d < w[15]); d++) {
+      let q = (22698 + Math.imul(d, 20) | 0), n = 0;
+      if ((((w[(q + 0 | 0)] !== 2) || (w[(q + 9 | 0)] >= 0)) || (w[(q + 13 | 0)] < 0))) continue;
+      for (let o = 0; (o < w[15]); o++) if ((((w[((22698 + Math.imul(o, 20) | 0) + 0 | 0)] === 2) && (w[((22698 + Math.imul(o, 20) | 0) + 13 | 0)] === w[(q + 13 | 0)])) && (w[((22698 + Math.imul(o, 20) | 0) + 8 | 0)] >= 0))) n++;
+      if ((n > 1)) w[(q + 7 | 0)] = (w[(q + 6 | 0)] + 40 | 0);
+    }
+  },
+  AddLight(w, r, x, y) {
+    if ((w[15] >= 360)) {
+      w[69] = (-7);
+      return false;
+    }
+    let p = (22698 + Math.imul(w[15], 20) | 0), lv = w[((16978 + Math.imul(r, 12) | 0) + 2 | 0)];
+    w[(p + 0 | 0)] = 3;
+    w[(p + 1 | 0)] = lv;
+    w[(p + 2 | 0)] = (-1);
+    w[(p + 3 | 0)] = 0;
+    w[(p + 4 | 0)] = HBGrid.Round(x);
+    w[(p + 5 | 0)] = HBGrid.Round(y);
+    w[(p + 6 | 0)] = w[((90 + Math.imul(lv, 11) | 0) + 3 | 0)];
+    w[(p + 7 | 0)] = w[(p + 6 | 0)];
+    w[(p + 8 | 0)] = 5;
+    w[(p + 9 | 0)] = (-1);
+    w[(p + 10 | 0)] = r;
+    w[(p + 11 | 0)] = (-1);
+    w[(p + 12 | 0)] = 0;
+    w[(p + 13 | 0)] = r;
+    w[(p + 14 | 0)] = r;
+    w[15] = (w[15] + 1 | 0);
+    return true;
+  },
+  Lit(w, r, x, y, within) {
+    for (let d = 0; (d < w[15]); d++) {
+      let q = (22698 + Math.imul(d, 20) | 0);
+      if (((w[(q + 0 | 0)] !== 3) || (w[(q + 10 | 0)] !== r))) continue;
+      let dx = (w[(q + 4 | 0)] - x), dy = (w[(q + 5 | 0)] - y);
+      if ((((dx * dx) + (dy * dy)) < (within * within))) return true;
+    }
+    return false;
+  },
+  Inside(w, r, x, y) {
+    let lv = w[((16978 + Math.imul(r, 12) | 0) + 2 | 0)], start = w[((16978 + Math.imul(r, 12) | 0) + 0 | 0)], h = start;
+    if (((!HBServices.InRoom(w, r, x, y) || HBServices.InHole(w, (lv + 1 | 0), (x - 160), (y - 160), (x + 160), (y + 160))) || HBServices.InHole(w, (lv + 1 | 0), (x + 160), (y - 160), (x - 160), (y + 160)))) return (-1);
+    let least = 1000000000;
+    let first = true;
+    while ((first || (h !== start))) {
+      first = false;
+      HBServices.At(w, (h / 2 | 0), HBServices.Along(w, (h / 2 | 0), x, y));
+      least = Math.min(least, HBServices.Off(w, x, y));
+      h = w[((13978 + Math.imul(h, 3) | 0) + 0 | 0)];
+    }
+    return least;
+  },
+  Cover(w, r) {
+    let use = w[((16978 + Math.imul(r, 12) | 0) + 8 | 0)];
+    if ((w[((16978 + Math.imul(r, 12) | 0) + 6 | 0)] === 4)) return 9000;
+    return ((use === 3) ? 3300 : (((use === 2) || (use === 6)) ? 3800 : ((use === 7) ? 4200 : (((use === 10) || (use === 8)) ? 4600 : 5200))));
+  },
+  Lights(t, w, r) {
+    let q = (16978 + Math.imul(r, 12) | 0), start = w[(q + 0 | 0)], h = start, lv = w[(q + 2 | 0)], n = 0, cost = (20 + w[15] | 0);
+    for (let d = 0; (d < w[54]); d++) if (((w[((22698 + Math.imul(d, 20) | 0) + 0 | 0)] === 3) && (w[((22698 + Math.imul(d, 20) | 0) + 10 | 0)] === r))) return cost;
+    let ux = 1, uy = 0, longest = 0;
+    while (((n === 0) || (h !== start))) {
+      let a = (3778 + Math.imul(HBServices.From(w, h), 8) | 0), b = (3778 + Math.imul(HBServices.To(w, h), 8) | 0);
+      let dx = (w[b] - w[a] | 0), dy = (w[(b + 1 | 0)] - w[(a + 1 | 0)] | 0), l = Math.sqrt(((dx * dx) + (dy * dy)));
+      if ((l > (longest + 1))) {
+        longest = l;
+        ux = (dx / l);
+        uy = (dy / l);
+      }
+      h = w[((13978 + Math.imul(h, 3) | 0) + 0 | 0)];
+      n++;
+    }
+    let a0 = 1000000000, a1 = (-1000000000), b0 = 1000000000, b1 = (-1000000000);
+    for (let k = 0; (k < n); k++) {
+      let a = (3778 + Math.imul(HBServices.From(w, h), 8) | 0);
+      let p = ((w[a] * ux) + (w[(a + 1 | 0)] * uy)), s = ((w[(a + 1 | 0)] * ux) - (w[a] * uy));
+      a0 = Math.min(a0, p);
+      a1 = Math.max(a1, p);
+      b0 = Math.min(b0, s);
+      b1 = Math.max(b1, s);
+      h = w[((13978 + Math.imul(h, 3) | 0) + 0 | 0)];
+    }
+    for (let f = 0; (f < w[14]); f++) {
+      let p = (18538 + Math.imul(f, 16) | 0), o = w[(p + 0 | 0)];
+      if ((((w[(p + 8 | 0)] === 61) && (w[(p + 13 | 0)] === r)) && (HBServices.Inside(w, r, w[(p + 10 | 0)], w[(p + 11 | 0)]) >= 300))) HBServices.AddLight(w, r, w[(p + 10 | 0)], w[(p + 11 | 0)]);
+      if (((w[(p + 2 | 0)] !== r) || (o < 0))) continue;
+      if ((w[(p + 8 | 0)] === 40)) HBServices.AddLight(w, r, w[(p + 10 | 0)], w[(p + 11 | 0)]);
+      if ((w[(p + 8 | 0)] !== 32)) continue;
+      let many = ((t[(o + 7 | 0)] > 2000) ? 2 : 1);
+      for (let k = 0; (k < many); k++) {
+        let off = ((many === 1) ? 0 : (t[(o + 7 | 0)] * (((k === 0) ? (-0.25) : 0.25)))), x = (w[(p + 10 | 0)] - (off * HBStore.Sin(w[(p + 15 | 0)]))), y = (w[(p + 11 | 0)] + (off * HBStore.Cos(w[(p + 15 | 0)])));
+        if ((HBServices.Inside(w, r, x, y) >= 200)) HBServices.AddLight(w, r, x, y);
+      }
+    }
+    let cover = HBServices.Cover(w, r), nx = Math.min(4, HBGrid.Round(((((a1 - a0)) / cover) + 0.49))), ny = Math.min(3, HBGrid.Round(((((b1 - b0)) / cover) + 0.49))), before = w[15];
+    if ((nx < 1)) nx = 1;
+    if ((ny < 1)) ny = 1;
+    while (((Math.imul(nx, ny) > 1) && (((((a1 - a0)) * ((b1 - b0))) / (Math.imul(nx, ny))) < ((0.4 * cover) * cover)))) {
+      if ((nx >= ny)) nx--;
+      else ny--;
+    }
+    for (let pass = 0; ((pass < 2) && (((pass === 0) || (w[15] === before)))); pass++) {
+      if ((pass === 1)) {
+        if (((Math.imul(nx, ny) === 1) || HBServices.Lit(w, r, 0, 0, 1000000000))) break;
+        nx = 1;
+        ny = 1;
+      }
+      for (let i = 0; (i < nx); i++) for (let j = 0; (j < ny); j++) {
+        let sa = (((a1 - a0)) / nx), sb = (((b1 - b0)) / ny), ca = (a0 + (((i + 0.5)) * sa)), cb = (b0 + (((j + 0.5)) * sb)), x = ((ca * ux) - (cb * uy)), y = ((ca * uy) + (cb * ux));
+        let gap = HBServices.Inside(w, r, x, y), enough = Math.min(((Math.imul(nx, ny) > 1) ? 700 : 400), (Math.min(sa, sb) * 0.3));
+        cost = (cost + (40 + Math.imul(6, n) | 0) | 0);
+        if ((gap < enough)) {
+          let best = ((Math.imul(nx, ny) > 1) ? 600 : 0);
+          let found = false;
+          for (let u = 1; (u < 8); u++) for (let v = 1; (v < 8); v++) {
+            let pa = (ca + ((((u - 4 | 0)) * sa) / 8)), pb = (cb + ((((v - 4 | 0)) * sb) / 8)), px = ((pa * ux) - (pb * uy)), py = ((pa * uy) + (pb * ux)), room = HBServices.Inside(w, r, px, py);
+            if ((room < 200)) continue;
+            let score = (room - (0.4 * Math.sqrt(((((pa - ca)) * ((pa - ca))) + (((pb - cb)) * ((pb - cb)))))));
+            if ((Math.imul(nx, ny) === 1)) score = (score + 1000000);
+            if ((score > best)) {
+              best = score;
+              x = px;
+              y = py;
+              found = true;
+            }
+          }
+          cost = (cost + Math.imul(49, ((10 + Math.imul(4, n) | 0))) | 0);
+          if (!found) continue;
+        }
+        if (HBServices.Lit(w, r, x, y, 1500)) continue;
+        HBServices.AddLight(w, r, x, y);
+      }
+    }
+    if ((w[(q + 6 | 0)] === 2)) for (let f = 0; (f < w[14]); f++) {
+      let p = (18538 + Math.imul(f, 16) | 0);
+      if (((((w[(p + 2 | 0)] === r) && (w[(p + 8 | 0)] === 7)) && !HBServices.Lit(w, r, w[(p + 10 | 0)], w[(p + 11 | 0)], 1000)) && (HBServices.Inside(w, r, w[(p + 10 | 0)], w[(p + 11 | 0)]) >= 150))) HBServices.AddLight(w, r, w[(p + 10 | 0)], w[(p + 11 | 0)]);
+    }
+    return cost;
+  },
   Break(w, a, b) {
     let n = w[31];
     if ((n >= 48)) return;
-    while (((n > 0) && (w[((36360 + Math.imul(n, 2) | 0) - 2 | 0)] > a))) {
-      w[(36360 + Math.imul(n, 2) | 0)] = w[((36360 + Math.imul(n, 2) | 0) - 2 | 0)];
-      w[((36360 + Math.imul(n, 2) | 0) + 1 | 0)] = w[((36360 + Math.imul(n, 2) | 0) - 1 | 0)];
+    while (((n > 0) && (w[((40698 + Math.imul(n, 2) | 0) - 2 | 0)] > a))) {
+      w[(40698 + Math.imul(n, 2) | 0)] = w[((40698 + Math.imul(n, 2) | 0) - 2 | 0)];
+      w[((40698 + Math.imul(n, 2) | 0) + 1 | 0)] = w[((40698 + Math.imul(n, 2) | 0) - 1 | 0)];
       n--;
     }
-    w[(36360 + Math.imul(n, 2) | 0)] = a;
-    w[((36360 + Math.imul(n, 2) | 0) + 1 | 0)] = b;
+    w[(40698 + Math.imul(n, 2) | 0)] = a;
+    w[((40698 + Math.imul(n, 2) | 0) + 1 | 0)] = b;
     w[31] = (w[31] + 1 | 0);
   },
   Fixed(t, o, type) {
     if ((type === 5)) return (t[(o + 8 | 0)] >= 500);
-    return (((((type === 2) || (type === 6)) || ((HBServices.UsesWater(type) && (type !== 8)))) || (type === 14)) || (type === 30));
+    return (((((((type === 2) || (type === 6)) || ((HBServices.UsesWater(type) && (type !== 8)))) || (type === 14)) || (type === 36)) || (type === 39)) || (type === 61));
   },
-  Outlets(t, w, r) {
-    let q = (16160 + Math.imul(r, 8) | 0), kind = w[(q + 6 | 0)], start = w[(q + 0 | 0)], h = start, len = w[(q + 1 | 0)], cost = 10;
-    if ((((kind === 4) || (kind === 2)) || (((kind === 3) && (len < 8000))))) return 2;
+  Breaks(t, w, r) {
+    let start = w[((16978 + Math.imul(r, 12) | 0) + 0 | 0)], h = start, cost = (10 + w[14] | 0);
     w[31] = 0;
-    w[48] = 0;
     let first = true;
     while ((first || (h !== start))) {
       first = false;
-      let g = (6160 + Math.imul((h / 2 | 0), 14) | 0), wr = (160 + Math.imul(w[(g + 2 | 0)], 6) | 0), u = w[((13160 + Math.imul(h, 3) | 0) + 2 | 0)], s0 = w[(g + 4 | 0)], s1 = w[(g + 5 | 0)];
+      let g = (6978 + Math.imul((h / 2 | 0), 14) | 0), wr = (178 + Math.imul(w[(g + 2 | 0)], 6) | 0), u = w[((13978 + Math.imul(h, 3) | 0) + 2 | 0)], s0 = w[(g + 4 | 0)], s1 = w[(g + 5 | 0)];
       if ((((w[(g + 6 | 0)] & 1)) === 0)) HBServices.Break(w, u, ((u + s1 | 0) - s0 | 0));
       else for (let k = w[(wr + 2 | 0)]; (k < w[(wr + 3 | 0)]); k++) {
-        let p = (1720 + Math.imul(k, 6) | 0);
+        let p = (1738 + Math.imul(k, 6) | 0);
         if ((((w[(p + 3 | 0)] >= 500) || (w[(p + 2 | 0)] <= s0)) || (w[(p + 1 | 0)] >= s1))) continue;
         let a = HBServices.UOf(w, h, Math.max(s0, w[(p + 1 | 0)])), b = HBServices.UOf(w, h, Math.min(s1, w[(p + 2 | 0)]));
         HBServices.Break(w, Math.min(a, b), Math.max(a, b));
       }
       cost = (cost + 6 | 0);
-      h = w[((13160 + Math.imul(h, 3) | 0) + 0 | 0)];
+      h = w[((13978 + Math.imul(h, 3) | 0) + 0 | 0)];
     }
     for (let f = 0; (f < w[14]); f++) {
-      let p = (17200 + Math.imul(f, 16) | 0);
+      let p = (18538 + Math.imul(f, 16) | 0);
       if (((((w[(p + 2 | 0)] !== r) || (w[(p + 3 | 0)] < 0)) || (w[(p + 7 | 0)] > 300)) || !HBServices.Fixed(t, w[(p + 0 | 0)], w[(p + 8 | 0)]))) continue;
-      let g = (6160 + Math.imul((w[(p + 3 | 0)] / 2 | 0), 14) | 0), s0 = Math.max(w[(g + 4 | 0)], w[(p + 5 | 0)]), s1 = Math.min(w[(g + 5 | 0)], w[(p + 6 | 0)]);
+      let g = (6978 + Math.imul((w[(p + 3 | 0)] / 2 | 0), 14) | 0), s0 = Math.max(w[(g + 4 | 0)], w[(p + 5 | 0)]), s1 = Math.min(w[(g + 5 | 0)], w[(p + 6 | 0)]);
       if ((s1 <= s0)) continue;
       let a = HBServices.UOf(w, w[(p + 3 | 0)], s0), b = HBServices.UOf(w, w[(p + 3 | 0)], s1);
       HBServices.Break(w, Math.min(a, b), Math.max(a, b));
     }
-    cost = (cost + w[14] | 0);
-    if ((w[31] === 0)) return (cost + HBServices.Span(t, w, r, 0, len, kind) | 0);
-    let to = w[36361], bestA = 0, bestB = 0;
+    return cost;
+  },
+  Unspaced(w, r) {
+    let k = w[((16978 + Math.imul(r, 12) | 0) + 6 | 0)];
+    return (((k === 4) || (k === 2)) || (((k === 3) && (w[((16978 + Math.imul(r, 12) | 0) + 1 | 0)] < 8000))));
+  },
+  Outlets(t, w, r) {
+    let q = (16978 + Math.imul(r, 12) | 0), kind = w[(q + 6 | 0)], len = w[(q + 1 | 0)];
+    if (HBServices.Unspaced(w, r)) return 2;
+    w[48] = 0;
+    let cost = HBServices.Breaks(t, w, r);
+    let one = ((kind === 3) || (kind === 5));
+    if ((w[31] === 0)) return (cost + ((one ? HBServices.Few(t, w, r, 0, len) : HBServices.Span(t, w, r, 0, len))) | 0);
+    let to = w[40699], bestA = 0, bestB = 0;
     for (let k = 1; (k <= w[31]); k++) {
-      let next = ((k < w[31]) ? w[(36360 + Math.imul(k, 2) | 0)] : (w[36360] + len | 0));
+      let next = ((k < w[31]) ? w[(40698 + Math.imul(k, 2) | 0)] : (w[40698] + len | 0));
       if ((next > to)) {
-        if ((kind !== 3)) cost = (cost + HBServices.Span(t, w, r, to, next, kind) | 0);
+        if (!one) cost = (cost + HBServices.Span(t, w, r, to, next) | 0);
         else if (((next - to | 0) > (bestB - bestA | 0))) {
           bestA = to;
           bestB = next;
         }
       }
-      if (((k < w[31]) && (w[((36360 + Math.imul(k, 2) | 0) + 1 | 0)] > to))) to = w[((36360 + Math.imul(k, 2) | 0) + 1 | 0)];
+      if (((k < w[31]) && (w[((40698 + Math.imul(k, 2) | 0) + 1 | 0)] > to))) to = w[((40698 + Math.imul(k, 2) | 0) + 1 | 0)];
     }
-    if ((bestB > bestA)) cost = (cost + HBServices.Span(t, w, r, bestA, bestB, kind) | 0);
+    if ((bestB > bestA)) cost = (cost + HBServices.Few(t, w, r, bestA, bestB) | 0);
     return cost;
   },
-  Span(t, w, r, a, b, kind) {
+  Few(t, w, r, a, b) {
+    let garage = (w[((16978 + Math.imul(r, 12) | 0) + 6 | 0)] === 5);
+    let n = 0, have = 0;
+    if (garage) for (let f = 0; (f < w[14]); f++) if (((w[((18538 + Math.imul(f, 16) | 0) + 2 | 0)] === r) && (w[((18538 + Math.imul(f, 16) | 0) + 8 | 0)] === 46))) n++;
+    if ((n === 0)) n = 1;
+    for (let d = 0; (d < w[15]); d++) if ((((w[((22698 + Math.imul(d, 20) | 0) + 0 | 0)] === 1) && (w[((22698 + Math.imul(d, 20) | 0) + 10 | 0)] === r)) && (((w[((22698 + Math.imul(d, 20) | 0) + 8 | 0)] === 6) || (w[((22698 + Math.imul(d, 20) | 0) + 8 | 0)] === 12))))) have++;
+    n = (n - have | 0);
+    for (let k = 0; (k < n); k++) HBServices.Near(t, w, r, (a + (Math.imul(((b - a | 0)), ((Math.imul(2, k) + 1 | 0))) / (Math.imul(2, n)) | 0) | 0), (a + 40 | 0), (b - 40 | 0), (b - a | 0), 1, (garage ? 1120 : 400), (garage ? 12 : 6));
+    return (Math.imul(60, Math.max(1, n)) + w[15] | 0);
+  },
+  Span(t, w, r, a, b) {
     if (((b - a | 0) < 610)) return 1;
-    let len = w[((16160 + Math.imul(r, 8) | 0) + 1 | 0)], pos = a, cost = 5;
+    let len = w[((16978 + Math.imul(r, 12) | 0) + 1 | 0)], pos = a, cost = 5;
     let edge = true;
     while ((pos < b)) {
       let next = b;
-      for (let d = 0; (d < w[54]); d++) {
-        let q = (21360 + Math.imul(d, 14) | 0);
-        if (((((w[(q + 0 | 0)] !== 1) || (w[(q + 10 | 0)] !== r)) || (w[(q + 2 | 0)] < 0)) || (w[(q + 6 | 0)] > 800))) continue;
+      for (let d = 0; (d < w[15]); d++) {
+        let q = (22698 + Math.imul(d, 20) | 0);
+        if ((((((w[(q + 0 | 0)] !== 1) || (w[(q + 10 | 0)] !== r)) || (w[(q + 2 | 0)] < 0)) || (w[(q + 6 | 0)] > 800)) || ((((w[(q + 8 | 0)] !== 6) && (w[(q + 8 | 0)] !== 0)) && (w[(q + 8 | 0)] !== (-1)))))) continue;
         let u = HBServices.UOf(w, w[(q + 2 | 0)], w[(q + 3 | 0)]);
         if ((u < a)) u = (u + len | 0);
         if (((u > pos) && (u < next))) next = u;
       }
-      let gap = (next - pos | 0), n;
-      let first, step;
-      if ((edge && (next === b))) {
-        n = ((((gap + 3350 | 0) - 1 | 0)) / 3350 | 0);
-        step = (gap / n);
-        first = (step * 0.5);
+      let gap = (next - pos | 0), save = w[15];
+      for (let pass = 0; (pass < 3); pass++) {
+        let apart = ((pass === 0) ? 3600 : ((pass === 1) ? 3350 : 3000)), n;
+        let first, step;
+        if ((edge && (next === b))) {
+          n = ((((gap + apart | 0) - 1 | 0)) / apart | 0);
+          step = (gap / n);
+          first = (step * 0.5);
+        }
+        else if ((!edge && (next < b))) {
+          n = (((((gap + apart | 0) - 1 | 0)) / apart | 0) - 1 | 0);
+          step = (gap / ((n + 1 | 0)));
+          first = step;
+        }
+        else {
+          n = ((gap <= (apart / 2 | 0)) ? 0 : (((((gap - (apart / 2 | 0) | 0) + apart | 0) - 1 | 0)) / apart | 0));
+          step = (gap / ((n + 0.5)));
+          first = (edge ? (step * 0.5) : step);
+        }
+        let slack = Math.max(0, HBGrid.Round((((3640 - step)) * 0.5)));
+        let good = true;
+        for (let k = 0; ((k < n) && good); k++) {
+          let u = (pos + HBGrid.Round((first + (k * step))) | 0);
+          cost = (cost + 60 | 0);
+          HBServices.Find(w, r, u);
+          HBServices.At(w, (w[67] / 2 | 0), w[66]);
+          good = HBServices.Near(t, w, r, u, (a + 40 | 0), (b - 40 | 0), slack, 1, 400, HBServices.GroupOf(w, r, w[20], w[21]));
+        }
+        if (good) break;
+        w[15] = save;
+        if ((pass < 2)) continue;
+        apart = 3350;
+        n = Math.max(1, ((((gap + apart | 0) - 1 | 0)) / apart | 0));
+        for (let k = 0; (k < n); k++) HBServices.Near(t, w, r, (pos + (Math.imul(gap, ((Math.imul(2, k) + 1 | 0))) / (Math.imul(2, n)) | 0) | 0), (a + 40 | 0), (b - 40 | 0), 900, 1, 400, HBServices.GroupOf(w, r, w[20], w[21]));
       }
-      else if ((!edge && (next < b))) {
-        n = (((((gap + 3350 | 0) - 1 | 0)) / 3350 | 0) - 1 | 0);
-        step = (gap / ((n + 1 | 0)));
-        first = step;
-      }
-      else {
-        n = ((gap <= 1675) ? 0 : (((((gap - 1675 | 0) + 3350 | 0) - 1 | 0)) / 3350 | 0));
-        step = (gap / ((n + 0.5)));
-        first = (edge ? (step * 0.5) : step);
-      }
-      if ((kind === 3)) {
-        n = ((edge && (next === b)) ? 1 : 0);
-        first = (gap * 0.5);
-      }
-      for (let k = 0; (k < n); k++) HBServices.Near(t, w, r, (pos + HBGrid.Round((first + (k * step))) | 0), (a + 40 | 0), (b - 40 | 0), ((kind === 3) ? gap : 900), 1, 400, HBServices.GroupOf(w, r));
-      cost = (cost + (Math.imul(n, 60) + w[54] | 0) | 0);
+      cost = (cost + w[15] | 0);
       pos = next;
       edge = false;
     }
     return cost;
   },
   HasOutlet(w, r, u0, u1, z0, z1) {
-    let len = w[((16160 + Math.imul(r, 8) | 0) + 1 | 0)];
+    let len = w[((16978 + Math.imul(r, 12) | 0) + 1 | 0)];
     for (let d = 0; (d < w[15]); d++) {
-      let q = (21360 + Math.imul(d, 14) | 0);
+      let q = (22698 + Math.imul(d, 20) | 0);
       if ((((((w[(q + 0 | 0)] !== 1) || (w[(q + 10 | 0)] !== r)) || (w[(q + 2 | 0)] < 0)) || (w[(q + 6 | 0)] < z0)) || (w[(q + 6 | 0)] > z1))) continue;
       let u = HBServices.UOf(w, w[(q + 2 | 0)], w[(q + 3 | 0)]);
-      if ((((((u >= u0) && (u <= u1))) || ((((u + len | 0) >= u0) && ((u + len | 0) <= u1)))) || ((((u - len | 0) >= u0) && ((u - len | 0) <= u1))))) return true;
+      if ((((((u >= u0) && (u <= u1))) || ((((u + len | 0) >= u0) && ((u + len | 0) <= u1)))) || ((((u - len | 0) >= u0) && ((u - len | 0) <= u1))))) return d;
     }
-    return false;
+    return (-1);
+  },
+  Appliance(type, style) {
+    let needs = HBCatalog.Needs(type, style);
+    if ((((needs & 48)) === 0)) return (-1);
+    let big = (((needs & 32)) !== 0);
+    switch (type) {
+      case 2:
+        return (big ? 1 : 0);
+      case 6:
+        return 0;
+      case 15:
+        return 7;
+      case 13:
+        return 8;
+      case 14:
+        return 3;
+      case 12:
+        return 2;
+      case 34:
+        return 9;
+      case 35:
+        return 9;
+      case 36:
+        return 10;
+      case 37:
+        return 11;
+      case 38:
+        return (big ? 14 : (-1));
+      case 48:
+        return 13;
+      case 47:
+        return 12;
+      default:
+        return (-1);
+    }
+  },
+  PlugAt(type, mount, high) {
+    if ((mount > 0)) return Math.min(2000, (mount + (high / 2 | 0) | 0));
+    if ((type === 2)) return 200;
+    if ((type === 37)) return 500;
+    return ((((((type === 13) || (type === 12)) || (type === 34)) || (type === 36)) || (type === 47)) ? 1120 : 400);
   },
   Special(t, w, f) {
-    let q = (17200 + Math.imul(f, 16) | 0), r = w[(q + 2 | 0)], type = w[(q + 8 | 0)], h = w[(q + 3 | 0)];
+    let q = (18538 + Math.imul(f, 16) | 0), r = w[(q + 2 | 0)], type = w[(q + 8 | 0)], h = w[(q + 3 | 0)], outlet = 1, group = ((type === 61) ? (-1) : HBServices.Appliance(type, t[(w[(q + 0 | 0)] + 10 | 0)]));
     w[48] = 0;
-    if (((((r < 0) || (h < 0)) || (type === 30)) || (w[(q + 7 | 0)] > 600))) return 1;
-    let kind = w[((16160 + Math.imul(r, 8) | 0) + 6 | 0)], o = w[(q + 0 | 0)], mid = HBServices.UOf(w, h, w[(q + 4 | 0)]), wide = (w[(q + 6 | 0)] - w[(q + 5 | 0)] | 0), lo = (mid - (wide / 2 | 0) | 0), hi = (mid + (wide / 2 | 0) | 0), outlet = 1;
+    if ((((((r < 0) && (h >= 0)) && (type === 37)) && (w[((13978 + Math.imul(h, 3) | 0) + 1 | 0)] < 0)) && (w[(q + 7 | 0)] < 3000))) {
+      for (let d = 0; (d <= 1500); d = (d + 50 | 0)) if ((HBServices.TryOn(t, w, h, (w[(q + 4 | 0)] + d | 0), outlet, 500, 11) || HBServices.TryOn(t, w, h, (w[(q + 4 | 0)] - d | 0), outlet, 500, 11))) return 40;
+      return 100;
+    }
+    if (((((r < 0) || (h < 0)) || (type === 61)) || (w[(q + 7 | 0)] > (((group >= 0) ? 2000 : 600))))) return 1;
+    let kind = w[((16978 + Math.imul(r, 12) | 0) + 6 | 0)], o = w[(q + 0 | 0)], mid = HBServices.UOf(w, h, w[(q + 4 | 0)]), wide = (w[(q + 6 | 0)] - w[(q + 5 | 0)] | 0), lo = (mid - (wide / 2 | 0) | 0), hi = (mid + (wide / 2 | 0) | 0);
     if (((((((type === 5) && (kind === 1)) && (t[(o + 8 | 0)] >= 500)) && (t[(o + 9 | 0)] < 1050)) && (w[(q + 7 | 0)] < 250)) && (wide >= 300))) {
       let n = (((wide + 1218 | 0)) / 1219 | 0);
       for (let k = 0; (k < n); k++) {
         let a = (lo + (Math.imul(wide, k) / n | 0) | 0), b = (lo + (Math.imul(wide, ((k + 1 | 0))) / n | 0) | 0);
-        if (!HBServices.HasOutlet(w, r, a, b, 900, 1500)) HBServices.Near(t, w, r, (((a + b | 0)) / 2 | 0), (a + 40 | 0), (b - 40 | 0), wide, outlet, 1120, 0);
+        if ((HBServices.HasOutlet(w, r, a, b, 900, 1500) < 0)) HBServices.Near(t, w, r, (((a + b | 0)) / 2 | 0), (a + 40 | 0), (b - 40 | 0), wide, outlet, 1120, 0);
       }
       return 200;
     }
     if (((kind === 2) && (((type === 7) || ((((((type === 8) || (type === 9)) || (type === 10))) && !HBServices.Has(w, r, 7))))))) {
       let sink = (type === 7);
-      if (HBServices.HasOutlet(w, r, (lo - 914 | 0), (hi + 914 | 0), 700, 1500)) return 20;
+      if ((HBServices.HasOutlet(w, r, (lo - 914 | 0), (hi + 914 | 0), 700, 1500) >= 0)) return 20;
       for (let d = 150; (d <= ((sink ? 900 : 6000))); d = (d + 50 | 0)) if ((HBServices.Try(t, w, r, (hi + d | 0), outlet, 1120, 4) || HBServices.Try(t, w, r, (lo - d | 0), outlet, 1120, 4))) return 100;
       w[48] = 1;
       if (!HBServices.Near(t, w, r, mid, (lo - 900 | 0), (hi + 900 | 0), 1500, outlet, 1120, 4)) HBServices.Near(t, w, r, mid, (lo - 900 | 0), (hi + 900 | 0), 1500, outlet, 400, 4);
       w[48] = 0;
       return 200;
     }
-    let z = 0, group = 0, top = 1500, side = 0;
-    if ((type === 2)) {
-      z = 200;
-      group = 1;
-      top = 700;
+    if (((type === 0) || (type === 25))) {
+      let left = (HBServices.HasOutlet(w, r, (lo - 750 | 0), lo, 0, 800) >= 0), right = (HBServices.HasOutlet(w, r, hi, (hi + 750 | 0), 0, 800) >= 0);
+      if ((!right && !((left && (wide < 1300))))) right = HBServices.Near(t, w, r, (hi + 200 | 0), (hi + 60 | 0), (hi + 700 | 0), 500, outlet, 400, 6);
+      if ((!left && !((right && (wide < 1300))))) HBServices.Near(t, w, r, (lo - 200 | 0), (lo - 700 | 0), (lo - 60 | 0), 500, outlet, 400, 6);
+      return 100;
     }
-    else if ((type === 6)) {
-      z = 400;
-      group = 0;
+    if (((type === 1) || (type === 21))) {
+      if ((HBServices.HasOutlet(w, r, (lo - 200 | 0), (hi + 200 | 0), 0, 800) < 0)) HBServices.Near(t, w, r, mid, (lo - 200 | 0), (hi + 200 | 0), wide, outlet, 400, HBServices.GroupOf(w, r, w[(q + 10 | 0)], w[(q + 11 | 0)]));
+      return 60;
     }
-    else if ((type === 15)) {
-      z = 400;
-      group = 0;
-      top = 700;
-      side = 300;
+    if ((group < 0)) return 2;
+    let z = HBServices.PlugAt(type, HBProps.MountAt(t, o), t[(o + 9 | 0)]), side = ((type === 15) ? 300 : 0), there = HBServices.HasOutlet(w, r, (lo - side | 0), (hi + side | 0), ((z < 500) ? 0 : ((z < 1500) ? 700 : 1500)), (((type === 2) || (type === 15)) ? 700 : ((z < 1500) ? 1500 : 2300)));
+    if (((type === 13) && (there < 0))) there = HBServices.HasOutlet(w, r, lo, hi, 0, 1500);
+    if (((there >= 0) && (((w[((22698 + Math.imul(there, 20) | 0) + 8 | 0)] === 6) || (w[((22698 + Math.imul(there, 20) | 0) + 8 | 0)] === HBServices.GroupOf(w, r, w[(q + 10 | 0)], w[(q + 11 | 0)])))))) {
+      w[((22698 + Math.imul(there, 20) | 0) + 8 | 0)] = group;
+      return 10;
     }
-    else if ((type === 13)) {
-      z = 1120;
-      group = 4;
-    }
-    else if ((type === 14)) {
-      z = 400;
-      group = 3;
-    }
-    else if ((type === 12)) {
-      z = 1120;
-      group = 2;
-    }
-    if (((z === 0) || HBServices.HasOutlet(w, r, (lo - side | 0), (hi + side | 0), 0, top))) return 10;
+    if (((there >= 0) && (w[((22698 + Math.imul(there, 20) | 0) + 8 | 0)] === (-1)))) return 10;
     w[48] = 1;
     HBServices.Near(t, w, r, mid, (lo - 300 | 0), (hi + 300 | 0), 900, outlet, z, group);
     w[48] = 0;
     return 60;
   },
-  Switches(t, w, e) {
-    let g = (6160 + Math.imul(e, 14) | 0), wr = (160 + Math.imul(w[(g + 2 | 0)], 6) | 0), cost = 2;
-    w[48] = 0;
-    for (let k = w[(wr + 2 | 0)]; (k < w[(wr + 3 | 0)]); k++) {
-      let p = (1720 + Math.imul(k, 6) | 0), mid = (((w[(p + 1 | 0)] + w[(p + 2 | 0)] | 0)) / 2 | 0), type = w[(p + 5 | 0)];
-      if (((((type === 3) || (type === 4)) || (mid < w[(g + 4 | 0)])) || (mid >= w[(g + 5 | 0)]))) continue;
-      let a = w[((13160 + Math.imul(Math.imul(2, e), 3) | 0) + 1 | 0)], b = w[((13160 + Math.imul(((Math.imul(2, e) + 1 | 0)), 3) | 0) + 1 | 0)], h = Math.imul(2, e);
-      if (((a < 0) && (b < 0))) continue;
-      if ((a < 0)) h = (Math.imul(2, e) + 1 | 0);
-      else if ((b >= 0)) {
-        let ra = (16160 + Math.imul(a, 8) | 0), rb = (16160 + Math.imul(b, 8) | 0);
-        let hallA = (w[(ra + 6 | 0)] === 3), hallB = (w[(rb + 6 | 0)] === 3);
-        if ((hallA !== hallB)) {
-          if (hallA) h = (Math.imul(2, e) + 1 | 0);
+  Bridges(w, lv) {
+    let n0 = w[((90 + Math.imul(lv, 11) | 0) + 5 | 0)], n1 = w[((90 + Math.imul(lv, 11) | 0) + 6 | 0)], e0 = w[((90 + Math.imul(lv, 11) | 0) + 7 | 0)], e1 = w[((90 + Math.imul(lv, 11) | 0) + 8 | 0)], cost = 20;
+    if ((n1 <= n0)) {
+      w[3] = (lv + 1 | 0);
+      return 1;
+    }
+    for (let n = n0; (n < n1); n++) w[((3778 + Math.imul(n, 8) | 0) + 4 | 0)] = ((n === n0) ? 1 : 0);
+    let more = true;
+    while (more) {
+      more = false;
+      cost = (cost + ((e1 - e0 | 0) + w[72] | 0) | 0);
+      for (let e = e0; (e < (e1 + w[72] | 0)); e++) {
+        let a, b;
+        if ((e < e1)) {
+          let g = (6978 + Math.imul(e, 14) | 0);
+          if ((((w[(g + 6 | 0)] & 1)) === 0)) continue;
+          a = w[(g + 0 | 0)];
+          b = w[(g + 1 | 0)];
         }
-        else if ((w[(ra + 5 | 0)] !== w[(rb + 5 | 0)])) {
-          if ((w[(ra + 5 | 0)] > w[(rb + 5 | 0)])) h = (Math.imul(2, e) + 1 | 0);
+        else {
+          let g = (44210 + Math.imul(((e - e1 | 0)), 4) | 0);
+          if ((w[(g + 3 | 0)] !== lv)) continue;
+          a = w[g];
+          b = w[(g + 1 | 0)];
         }
-        else if ((w[(ra + 3 | 0)] > w[(rb + 3 | 0)])) h = (Math.imul(2, e) + 1 | 0);
+        let p = ((3778 + Math.imul(a, 8) | 0) + 4 | 0), q = ((3778 + Math.imul(b, 8) | 0) + 4 | 0);
+        if ((w[p] !== w[q])) {
+          w[p] = 1;
+          w[q] = 1;
+          more = true;
+        }
       }
-      cost = (cost + 60 | 0);
-      HBServices.SwitchAt(t, w, h, p);
+    }
+    let from = (-1), to = (-1);
+    let least = 1E+18;
+    for (let n = n0; (n < n1); n++) {
+      let q = (3778 + Math.imul(n, 8) | 0);
+      if ((w[(q + 4 | 0)] !== 0)) continue;
+      for (let m = n0; (m < n1); m++) {
+        let p = (3778 + Math.imul(m, 8) | 0);
+        if ((w[(p + 4 | 0)] === 0)) continue;
+        let dx = (w[p] - w[q] | 0), dy = (w[(p + 1 | 0)] - w[(q + 1 | 0)] | 0), d = ((dx * dx) + (dy * dy));
+        cost = (cost + 3 | 0);
+        if (((d >= least) || HBServices.InHole(w, (lv + 1 | 0), w[p], w[(p + 1 | 0)], w[q], w[(q + 1 | 0)]))) continue;
+        cost = (cost + 30 | 0);
+        if ((((HBServices.RoomAt(w, lv, (w[p] - (dx * 0.5)), (w[(p + 1 | 0)] - (dy * 0.5))) < 0) || (HBServices.RoomAt(w, lv, (w[p] - (dx * 0.2)), (w[(p + 1 | 0)] - (dy * 0.2))) < 0)) || (HBServices.RoomAt(w, lv, (w[p] - (dx * 0.8)), (w[(p + 1 | 0)] - (dy * 0.8))) < 0))) continue;
+        least = d;
+        from = m;
+        to = n;
+      }
+    }
+    if (((to < 0) || (w[72] >= 24))) {
+      w[3] = (lv + 1 | 0);
+      return cost;
+    }
+    let o = (44210 + Math.imul(w[72], 4) | 0);
+    w[o] = from;
+    w[(o + 1 | 0)] = to;
+    w[(o + 2 | 0)] = Math.max(1, HBGrid.Round(Math.sqrt(least)));
+    w[(o + 3 | 0)] = lv;
+    w[72] = (w[72] + 1 | 0);
+    return cost;
+  },
+  Beside2(w, from, to, len) {
+    let p = (3778 + Math.imul(from, 8) | 0), a = (44306 + Math.imul(w[(p + 7 | 0)], 2) | 0);
+    w[a] = to;
+    w[(a + 1 | 0)] = len;
+    w[(p + 7 | 0)] = (w[(p + 7 | 0)] + 1 | 0);
+  },
+  Neighbours(w) {
+    for (let n = 0; (n < w[8]); n++) w[((3778 + Math.imul(n, 8) | 0) + 7 | 0)] = 0;
+    for (let pass = 0; (pass < 2); pass++) {
+      if ((pass === 1)) {
+        let at = 0;
+        for (let n = 0; (n < w[8]); n++) {
+          let q = (3778 + Math.imul(n, 8) | 0), many = w[(q + 7 | 0)];
+          w[(q + 6 | 0)] = at;
+          w[(q + 7 | 0)] = at;
+          at = (at + many | 0);
+        }
+      }
+      for (let e = 0; (e < (w[9] + w[72] | 0)); e++) {
+        let a, b, len;
+        if ((e < w[9])) {
+          let g = (6978 + Math.imul(e, 14) | 0);
+          if ((((w[(g + 6 | 0)] & 1)) === 0)) continue;
+          a = w[(g + 0 | 0)];
+          b = w[(g + 1 | 0)];
+          len = (w[(g + 5 | 0)] - w[(g + 4 | 0)] | 0);
+        }
+        else {
+          let g = (44210 + Math.imul(((e - w[9] | 0)), 4) | 0);
+          a = w[g];
+          b = w[(g + 1 | 0)];
+          len = w[(g + 2 | 0)];
+        }
+        if ((pass === 0)) {
+          w[((3778 + Math.imul(a, 8) | 0) + 7 | 0)] = (w[((3778 + Math.imul(a, 8) | 0) + 7 | 0)] + 1 | 0);
+          w[((3778 + Math.imul(b, 8) | 0) + 7 | 0)] = (w[((3778 + Math.imul(b, 8) | 0) + 7 | 0)] + 1 | 0);
+          continue;
+        }
+        HBServices.Beside2(w, a, b, len);
+        HBServices.Beside2(w, b, a, len);
+      }
+    }
+    let size = 0;
+    for (let k = 0; (k < w[7]); k++) {
+      let n = (w[((90 + Math.imul(k, 11) | 0) + 6 | 0)] - w[((90 + Math.imul(k, 11) | 0) + 5 | 0)] | 0);
+      w[((90 + Math.imul(k, 11) | 0) + 10 | 0)] = size;
+      size = (size + Math.imul(n, n) | 0);
+    }
+    if ((size > 60000)) return HBServices.Stop(w, (-7));
+    HBServices.Go(w, 18);
+    w[77] = 0;
+    return Math.imul(((w[9] + w[8] | 0)), 4);
+  },
+  NearStep(w) {
+    let u = w[3];
+    if ((u >= w[8])) {
+      HBServices.Go(w, 19);
+      w[75] = 0;
+      return 1;
+    }
+    while ((u >= w[((90 + Math.imul(w[77], 11) | 0) + 6 | 0)])) w[77] = (w[77] + 1 | 0);
+    let lv = (90 + Math.imul(w[77], 11) | 0), n0 = w[(lv + 5 | 0)], n1 = w[(lv + 6 | 0)], row = (((48202 + w[(lv + 10 | 0)] | 0) + Math.imul(((u - n0 | 0)), ((n1 - n0 | 0))) | 0) - n0 | 0);
+    if ((w[4] === 0)) {
+      for (let n = n0; (n < n1); n++) {
+        w[(row + n | 0)] = 1000000000;
+        w[((3778 + Math.imul(n, 8) | 0) + 4 | 0)] = 0;
+      }
+      w[(row + u | 0)] = 0;
+      w[4] = 1;
+      return (n1 - n0 | 0);
+    }
+    let best = (-1), least = 1000000000;
+    for (let n = n0; (n < n1); n++) if (((w[(row + n | 0)] < least) && (w[((3778 + Math.imul(n, 8) | 0) + 4 | 0)] === 0))) {
+      least = w[(row + n | 0)];
+      best = n;
+    }
+    if ((best < 0)) {
+      w[3] = (u + 1 | 0);
+      w[4] = 0;
+      return 2;
+    }
+    let q = (3778 + Math.imul(best, 8) | 0);
+    w[(q + 4 | 0)] = 1;
+    for (let k = w[(q + 6 | 0)]; (k < w[(q + 7 | 0)]); k++) {
+      let a = (44306 + Math.imul(k, 2) | 0), d = (least + w[(a + 1 | 0)] | 0);
+      if ((d < w[(row + w[a] | 0)])) w[(row + w[a] | 0)] = d;
+    }
+    return ((4 + (((n1 - n0 | 0)) / 2 | 0) | 0) + Math.imul(2, ((w[(q + 7 | 0)] - w[(q + 6 | 0)] | 0))) | 0);
+  },
+  NodeWay(w, lv, a, b) {
+    let q = (90 + Math.imul(lv, 11) | 0), n0 = w[(q + 5 | 0)];
+    return w[((((48202 + w[(q + 10 | 0)] | 0) + Math.imul(((a - n0 | 0)), ((w[(q + 6 | 0)] - n0 | 0))) | 0) + b | 0) - n0 | 0)];
+  },
+  PointWay(w, e, s, n) {
+    let g = (6978 + Math.imul(e, 14) | 0);
+    return Math.min(((HBServices.NodeWay(w, w[(g + 3 | 0)], w[(g + 0 | 0)], n) + s | 0) - w[(g + 4 | 0)] | 0), ((HBServices.NodeWay(w, w[(g + 3 | 0)], w[(g + 1 | 0)], n) + w[(g + 5 | 0)] | 0) - s | 0));
+  },
+  WallWay(w, e1, s1, e2, s2) {
+    if ((e1 === e2)) return ((s1 > s2) ? (s1 - s2 | 0) : (s2 - s1 | 0));
+    let g = (6978 + Math.imul(e2, 14) | 0);
+    return Math.min(((HBServices.PointWay(w, e1, s1, w[(g + 0 | 0)]) + s2 | 0) - w[(g + 4 | 0)] | 0), ((HBServices.PointWay(w, e1, s1, w[(g + 1 | 0)]) + w[(g + 5 | 0)] | 0) - s2 | 0));
+  },
+  FootOn(w, d, e) {
+    let q = (22698 + Math.imul(d, 20) | 0), r = w[(q + 10 | 0)], x = w[(q + 4 | 0)], y = w[(q + 5 | 0)], k = w[(q + 1 | 0)];
+    if (((((w[((6978 + Math.imul(e, 14) | 0) + 6 | 0)] & 1)) === 0) || ((((r >= 0) && (w[((13978 + Math.imul(Math.imul(2, e), 3) | 0) + 1 | 0)] !== r)) && (w[((13978 + Math.imul(((Math.imul(2, e) + 1 | 0)), 3) | 0) + 1 | 0)] !== r))))) return false;
+    let s = HBServices.Along(w, e, x, y);
+    HBServices.At(w, e, s);
+    if (HBServices.InHole(w, (k + 1 | 0), x, y, w[20], w[21])) return false;
+    if (((r >= 0) && ((!HBServices.InRoom(w, r, (x + (((w[20] - x | 0)) * 0.5)), (y + (((w[21] - y | 0)) * 0.5))) || !HBServices.InRoom(w, r, (x + (((w[20] - x | 0)) * 0.9)), (y + (((w[21] - y | 0)) * 0.9))))))) return false;
+    w[79] = s;
+    w[80] = HBGrid.Round(HBServices.Off(w, x, y));
+    return true;
+  },
+  Rows(w, d) {
+    let q = (22698 + Math.imul(d, 20) | 0), lv = w[(q + 1 | 0)], n0 = w[((90 + Math.imul(lv, 11) | 0) + 5 | 0)], n1 = w[((90 + Math.imul(lv, 11) | 0) + 6 | 0)], n = (n1 - n0 | 0), row = (108202 + w[75] | 0);
+    if (((w[75] + Math.imul(2, n) | 0) > 90000)) return HBServices.Stop(w, (-7));
+    w[(q + 15 | 0)] = (row - n0 | 0);
+    w[(q + 16 | 0)] = 0;
+    w[(q + 17 | 0)] = 0;
+    w[75] = (w[75] + Math.imul(2, n) | 0);
+    for (let k = 0; (k < Math.imul(2, n)); k++) w[(row + k | 0)] = 1000000000;
+    if (((w[(q + 8 | 0)] < 0) || (((w[(q + 2 | 0)] < 0) && (w[(q + 0 | 0)] !== 3))))) return n;
+    if ((w[(q + 2 | 0)] < 0)) {
+      let e1 = w[((90 + Math.imul(lv, 11) | 0) + 8 | 0)];
+      for (let e = w[((90 + Math.imul(lv, 11) | 0) + 7 | 0)]; (e < e1); e++) {
+        if (!HBServices.FootOn(w, d, e)) continue;
+        for (let k = 0; (k < n); k++) w[(row + k | 0)] = Math.min(w[(row + k | 0)], (w[80] + HBServices.PointWay(w, e, w[79], (n0 + k | 0)) | 0));
+      }
+      return (Math.imul(10, ((e1 - w[((90 + Math.imul(lv, 11) | 0) + 7 | 0)] | 0))) + Math.imul(30, n) | 0);
+    }
+    let h = w[(q + 2 | 0)], up = w[(q + 12 | 0)];
+    if (((up >= 0) && (((w[((6978 + Math.imul((h / 2 | 0), 14) | 0) + 6 | 0)] & 1)) !== 0))) {
+      w[(q + 16 | 0)] = (((w[((90 + Math.imul(lv, 11) | 0) + 3 | 0)] + 24 | 0) - w[(q + 7 | 0)] | 0) + (((up > w[(q + 3 | 0)]) ? (up - w[(q + 3 | 0)] | 0) : (w[(q + 3 | 0)] - up | 0))) | 0);
+      for (let k = 0; (k < n); k++) w[(row + k | 0)] = Math.min(1000000000, (w[(q + 16 | 0)] + HBServices.PointWay(w, (h / 2 | 0), up, (n0 + k | 0)) | 0));
+    }
+    return (Math.imul(5, n) + HBServices.LowRow(w, d) | 0);
+  },
+  Solid(w, n, z0, z1) {
+    let lv = (-1);
+    for (let k = 0; (k < w[7]); k++) if (((n >= w[((90 + Math.imul(k, 11) | 0) + 5 | 0)]) && (n < w[((90 + Math.imul(k, 11) | 0) + 6 | 0)]))) lv = k;
+    for (let e = w[((90 + Math.imul(lv, 11) | 0) + 7 | 0)]; (e < w[((90 + Math.imul(lv, 11) | 0) + 8 | 0)]); e++) {
+      let g = (6978 + Math.imul(e, 14) | 0);
+      if (((w[(g + 0 | 0)] === n) && !HBServices.Free(w, e, (w[(g + 4 | 0)] - 30 | 0), (w[(g + 4 | 0)] + 30 | 0), z0, z1))) return false;
+      if (((w[(g + 1 | 0)] === n) && !HBServices.Free(w, e, (w[(g + 5 | 0)] - 30 | 0), (w[(g + 5 | 0)] + 30 | 0), z0, z1))) return false;
+    }
+    return true;
+  },
+  Studs(w, e, s0, s1, z) {
+    return ((w[((6978 + Math.imul(e, 14) | 0) + 12 | 0)] > (z + 90 | 0)) && HBServices.Free(w, e, (Math.min(s0, s1) - 20 | 0), (Math.max(s0, s1) + 20 | 0), (z - 65 | 0), (z + 65 | 0)));
+  },
+  LowRow(w, d) {
+    let q = (22698 + Math.imul(d, 20) | 0), lv = w[(q + 1 | 0)], n0 = w[((90 + Math.imul(lv, 11) | 0) + 5 | 0)], n1 = w[((90 + Math.imul(lv, 11) | 0) + 6 | 0)], row = ((w[(q + 15 | 0)] + n1 | 0) - n0 | 0), e0 = (w[(q + 2 | 0)] / 2 | 0), g0 = (6978 + Math.imul(e0, 14) | 0), z = w[(q + 6 | 0)], cost = (n1 - n0 | 0);
+    for (let n = n0; (n < n1); n++) {
+      w[(row + n | 0)] = 1000000000;
+      w[((3778 + Math.imul(n, 8) | 0) + 4 | 0)] = 0;
+      w[((3778 + Math.imul(n, 8) | 0) + 3 | 0)] = (-1);
+    }
+    if (HBServices.Studs(w, e0, w[(g0 + 4 | 0)], w[(q + 3 | 0)], z)) w[(row + w[(g0 + 0 | 0)] | 0)] = (w[(q + 3 | 0)] - w[(g0 + 4 | 0)] | 0);
+    if (HBServices.Studs(w, e0, w[(q + 3 | 0)], w[(g0 + 5 | 0)], z)) w[(row + w[(g0 + 1 | 0)] | 0)] = (w[(g0 + 5 | 0)] - w[(q + 3 | 0)] | 0);
+    for (let guard = n0; (guard < n1); guard++) {
+      let best = (-1), least = 7000;
+      for (let n = n0; (n < n1); n++) if (((w[(row + n | 0)] < least) && (w[((3778 + Math.imul(n, 8) | 0) + 4 | 0)] === 0))) {
+        least = w[(row + n | 0)];
+        best = n;
+      }
+      if ((best < 0)) break;
+      let p = (3778 + Math.imul(best, 8) | 0);
+      w[(p + 4 | 0)] = 1;
+      cost = (cost + ((((n1 - n0 | 0)) / 2 | 0) + 10 | 0) | 0);
+      if (!HBServices.Solid(w, best, (z - 65 | 0), (z + 65 | 0))) {
+        w[(row + best | 0)] = 1000000000;
+        continue;
+      }
+      for (let e = w[((90 + Math.imul(lv, 11) | 0) + 7 | 0)]; (e < w[((90 + Math.imul(lv, 11) | 0) + 8 | 0)]); e++) {
+        let g = (6978 + Math.imul(e, 14) | 0);
+        if (((((w[(g + 0 | 0)] !== best) && (w[(g + 1 | 0)] !== best))) || !HBServices.Studs(w, e, w[(g + 4 | 0)], w[(g + 5 | 0)], z))) continue;
+        let to = ((w[(g + 0 | 0)] === best) ? w[(g + 1 | 0)] : w[(g + 0 | 0)]), far = ((least + w[(g + 5 | 0)] | 0) - w[(g + 4 | 0)] | 0);
+        if (((far < w[(row + to | 0)]) && (w[((3778 + Math.imul(to, 8) | 0) + 4 | 0)] === 0))) {
+          w[(row + to | 0)] = far;
+          w[((3778 + Math.imul(to, 8) | 0) + 3 | 0)] = best;
+        }
+      }
+    }
+    for (let n = n0; (n < n1); n++) if ((w[((3778 + Math.imul(n, 8) | 0) + 4 | 0)] === 0)) w[(row + n | 0)] = 1000000000;
+    return cost;
+  },
+  LowWay(w, a, b) {
+    let p = (22698 + Math.imul(a, 20) | 0), q = (22698 + Math.imul(b, 20) | 0), e = (w[(q + 2 | 0)] / 2 | 0), g = (6978 + Math.imul(e, 14) | 0), z = w[(p + 6 | 0)], dz = ((w[(p + 7 | 0)] > w[(q + 7 | 0)]) ? (w[(p + 7 | 0)] - w[(q + 7 | 0)] | 0) : (w[(q + 7 | 0)] - w[(p + 7 | 0)] | 0)), best = 1000000000, row = ((w[(p + 15 | 0)] + w[((90 + Math.imul(w[(p + 1 | 0)], 11) | 0) + 6 | 0)] | 0) - w[((90 + Math.imul(w[(p + 1 | 0)], 11) | 0) + 5 | 0)] | 0);
+    if (((w[(p + 2 | 0)] / 2 | 0) === e)) {
+      if (HBServices.Studs(w, e, w[(p + 3 | 0)], w[(q + 3 | 0)], z)) {
+        best = ((w[(p + 3 | 0)] > w[(q + 3 | 0)]) ? (w[(p + 3 | 0)] - w[(q + 3 | 0)] | 0) : (w[(q + 3 | 0)] - w[(p + 3 | 0)] | 0));
+        w[81] = 2;
+      }
+    }
+    let da = ((w[(row + w[(g + 0 | 0)] | 0)] + w[(q + 3 | 0)] | 0) - w[(g + 4 | 0)] | 0), db = ((w[(row + w[(g + 1 | 0)] | 0)] + w[(g + 5 | 0)] | 0) - w[(q + 3 | 0)] | 0);
+    if (((da < best) && HBServices.Studs(w, e, w[(g + 4 | 0)], w[(q + 3 | 0)], z))) {
+      best = da;
+      w[81] = 0;
+    }
+    if (((db < best) && HBServices.Studs(w, e, w[(q + 3 | 0)], w[(g + 5 | 0)], z))) {
+      best = db;
+      w[81] = 1;
+    }
+    if ((best >= 1000000000)) return 1000000000;
+    if (((dz > 60) && !HBServices.Free(w, e, (w[(q + 3 | 0)] - 20 | 0), (w[(q + 3 | 0)] + 20 | 0), (Math.min(z, w[(q + 6 | 0)]) - 25 | 0), (Math.max(z, w[(q + 6 | 0)]) + 25 | 0)))) return 1000000000;
+    return (best + dz | 0);
+  },
+  Across2(w, k, x0, y0, x1, y1) {
+    if (((w[((90 + Math.imul(k, 11) | 0) + 4 | 0)] < 100) || HBServices.InHole(w, (k + 1 | 0), x0, y0, x1, y1))) return false;
+    let dx = (x1 - x0 | 0), dy = (y1 - y0 | 0);
+    for (let e = w[((90 + Math.imul(k, 11) | 0) + 7 | 0)]; (e < w[((90 + Math.imul(k, 11) | 0) + 8 | 0)]); e++) {
+      if (((w[((13978 + Math.imul(Math.imul(2, e), 3) | 0) + 1 | 0)] >= 0) && (w[((13978 + Math.imul(((Math.imul(2, e) + 1 | 0)), 3) | 0) + 1 | 0)] >= 0))) continue;
+      let g = (6978 + Math.imul(e, 14) | 0), a = (3778 + Math.imul(w[(g + 0 | 0)], 8) | 0), b = (3778 + Math.imul(w[(g + 1 | 0)], 8) | 0);
+      let ax = (w[a] - x0 | 0), ay = (w[(a + 1 | 0)] - y0 | 0), bx = (w[b] - x0 | 0), by = (w[(b + 1 | 0)] - y0 | 0), ca = ((dx * ay) - (dy * ax)), cb = ((dx * by) - (dy * bx));
+      if ((((ca > 0)) === ((cb > 0)))) continue;
+      let ex = (w[b] - w[a] | 0), ey = (w[(b + 1 | 0)] - w[(a + 1 | 0)] | 0), ka = ((ex * (-ay)) + (ey * ax)), kb = ((ex * ((y1 - w[(a + 1 | 0)] | 0))) - (ey * ((x1 - w[a] | 0)))), l = Math.sqrt(((ex * ex) + (ey * ey)));
+      if (((ka > (200 * l)) ? (kb < ((-200) * l)) : ((ka < ((-200) * l)) && (kb > (200 * l))))) return false;
+    }
+    return true;
+  },
+  Top(w, d) {
+    let q = (22698 + Math.imul(d, 20) | 0);
+    if ((w[(q + 2 | 0)] < 0)) {
+      w[20] = w[(q + 4 | 0)];
+      w[21] = w[(q + 5 | 0)];
+      return;
+    }
+    HBServices.At(w, (w[(q + 2 | 0)] / 2 | 0), w[(q + 12 | 0)]);
+  },
+  Link(w, a, b) {
+    let p = (22698 + Math.imul(a, 20) | 0), q = (22698 + Math.imul(b, 20) | 0), best = 1000000000;
+    w[82] = 0;
+    if ((w[(p + 1 | 0)] !== w[(q + 1 | 0)])) return 1000000000;
+    if (((w[(p + 2 | 0)] >= 0) && (w[(q + 2 | 0)] >= 0))) {
+      let l = HBServices.LowWay(w, a, b), m = HBServices.LowWay(w, b, a);
+      if ((l < best)) {
+        best = l;
+        w[82] = 1;
+      }
+      if ((m < best)) {
+        best = m;
+        w[82] = 2;
+      }
+      let e = (w[(q + 2 | 0)] / 2 | 0), up = w[(q + 12 | 0)], g = (6978 + Math.imul(e, 14) | 0), over = 1000000000;
+      if (((((up >= 0) && (w[(p + 12 | 0)] >= 0)) && (w[(p + 16 | 0)] > 0)) && (w[(q + 16 | 0)] > 0))) over = (((w[(p + 2 | 0)] / 2 | 0) === e) ? ((w[(p + 16 | 0)] + w[(q + 16 | 0)] | 0) + (((up > w[(p + 12 | 0)]) ? (up - w[(p + 12 | 0)] | 0) : (w[(p + 12 | 0)] - up | 0))) | 0) : (w[(q + 16 | 0)] + Math.min(((w[(w[(p + 15 | 0)] + w[(g + 0 | 0)] | 0)] + up | 0) - w[(g + 4 | 0)] | 0), ((w[(w[(p + 15 | 0)] + w[(g + 1 | 0)] | 0)] + w[(g + 5 | 0)] | 0) - up | 0)) | 0));
+      if ((over < best)) {
+        best = over;
+        w[82] = 3;
+      }
+    }
+    else if (((w[(p + 2 | 0)] < 0) && (w[(q + 2 | 0)] < 0))) {
+      let n0 = w[((90 + Math.imul(w[(p + 1 | 0)], 11) | 0) + 5 | 0)], n1 = w[((90 + Math.imul(w[(p + 1 | 0)], 11) | 0) + 6 | 0)];
+      for (let n = n0; (n < n1); n++) {
+        let l = (w[(w[(p + 15 | 0)] + n | 0)] + w[(w[(q + 15 | 0)] + n | 0)] | 0);
+        if ((l < best)) {
+          best = l;
+          w[82] = 3;
+          w[81] = n;
+        }
+      }
+    }
+    else {
+      let l = ((w[(p + 2 | 0)] < 0) ? a : b), o = ((l === a) ? q : p), g = (6978 + Math.imul((w[(o + 2 | 0)] / 2 | 0), 14) | 0), r = w[((22698 + Math.imul(l, 20) | 0) + 15 | 0)];
+      if (((w[(o + 12 | 0)] >= 0) && (w[(o + 16 | 0)] > 0))) best = (w[(o + 16 | 0)] + Math.min(((w[(r + w[(g + 0 | 0)] | 0)] + w[(o + 12 | 0)] | 0) - w[(g + 4 | 0)] | 0), ((w[(r + w[(g + 1 | 0)] | 0)] + w[(g + 5 | 0)] | 0) - w[(o + 12 | 0)] | 0)) | 0);
+      if ((best < 1000000000)) w[82] = 3;
+    }
+    if ((best > 1000000000)) best = 1000000000;
+    if ((((w[(p + 8 | 0)] !== 5) || (((w[(p + 2 | 0)] >= 0) && (w[(p + 16 | 0)] === 0)))) || (((w[(q + 2 | 0)] >= 0) && (w[(q + 16 | 0)] === 0))))) return best;
+    HBServices.Top(w, a);
+    let x = w[20], y = w[21];
+    HBServices.Top(w, b);
+    let far = ((w[(p + 16 | 0)] + w[(q + 16 | 0)] | 0) + HBGrid.Round(HBServices.Off(w, x, y)) | 0);
+    if ((((far < best) && (((w[82] === 3) || (far < (best * 0.9))))) && HBServices.Across2(w, w[(p + 1 | 0)], x, y, w[20], w[21]))) {
+      best = far;
+      w[82] = 4;
+    }
+    return best;
+  },
+  FromRoot(w, d) {
+    let q = (22698 + Math.imul(d, 20) | 0), g = (6978 + Math.imul(w[25], 14) | 0);
+    if (((w[(q + 1 | 0)] !== w[(g + 3 | 0)]) || (((w[(q + 2 | 0)] >= 0) && (w[(q + 16 | 0)] === 0))))) return 1000000000;
+    if (((w[(q + 2 | 0)] >= 0) && ((w[(q + 2 | 0)] / 2 | 0) === w[25]))) return (w[(q + 16 | 0)] + (((w[(q + 12 | 0)] > w[26]) ? (w[(q + 12 | 0)] - w[26] | 0) : (w[26] - w[(q + 12 | 0)] | 0))) | 0);
+    return Math.min(1000000000, Math.min(((w[(w[(q + 15 | 0)] + w[(g + 0 | 0)] | 0)] + w[26] | 0) - w[(g + 4 | 0)] | 0), ((w[(w[(q + 15 | 0)] + w[(g + 1 | 0)] | 0)] + w[(g + 5 | 0)] | 0) - w[26] | 0)));
+  },
+  Room4(group) {
+    return ((((((group === 5) || (group === 6)) || (group === 4)) || (group === 12)) || (group === 0)) ? 10 : 1);
+  },
+  FirstNo(group) {
+    return ((group === 0) ? 1 : ((group === 1) ? 3 : ((group === 2) ? 4 : ((group === 3) ? 5 : ((group === 4) ? 6 : ((group === 5) ? 10 : ((group === 6) ? 20 : (33 + group | 0))))))));
+  },
+  LastNo(group) {
+    return ((group === 0) ? 2 : ((group === 4) ? 9 : ((group === 5) ? 19 : ((group === 6) ? 39 : HBServices.FirstNo(group)))));
+  },
+  Share(w, ph) {
+    let at = w[68], lv = (at / 15 | 0), group = (at % 15 | 0), n = w[76];
+    if ((ph === 20)) {
+      if ((lv >= w[7])) {
+        if ((w[78] === 0)) {
+          HBServices.Go(w, 24);
+          w[36] = 1000000000;
+          w[32] = (-1);
+          w[48] = 0;
+          return 1;
+        }
+        HBServices.Number(w);
+        HBServices.Go(w, 25);
+        return Math.imul(w[18], w[18]);
+      }
+      w[76] = 0;
+      w[4] = 0;
+      w[3] = 0;
+      for (let d = 0; (d < w[15]); d++) {
+        let q = (22698 + Math.imul(d, 20) | 0);
+        if (((w[(q + 8 | 0)] !== group) || ((((group === 5) ? HBServices.ItemLevel(w, d) : w[(q + 1 | 0)])) !== lv))) continue;
+        if ((((w[78] === 0) && (w[(q + 2 | 0)] < 0)) && (w[(q + 0 | 0)] !== 3))) {
+          w[47] = (w[47] + 1 | 0);
+          w[(q + 8 | 0)] = (-1);
+          continue;
+        }
+        if ((group === 5)) {
+          if ((w[(q + 14 | 0)] < 0)) w[(q + 14 | 0)] = ((-100) - d | 0);
+          let k = 0;
+          while (((k < w[76]) && (w[((22698 + Math.imul(w[(198202 + Math.imul(k, 4) | 0)], 20) | 0) + 14 | 0)] !== w[(q + 14 | 0)]))) k++;
+          if ((k < w[76])) {
+            if ((w[(q + 0 | 0)] === 3)) w[((198202 + Math.imul(k, 4) | 0) + 1 | 0)] = (w[((198202 + Math.imul(k, 4) | 0) + 1 | 0)] + 1 | 0);
+            continue;
+          }
+        }
+        if ((w[76] >= 120)) return HBServices.Stop(w, (-7));
+        w[(198202 + Math.imul(w[76], 4) | 0)] = d;
+        w[((198202 + Math.imul(w[76], 4) | 0) + 1 | 0)] = ((group === 5) ? (((w[(q + 0 | 0)] === 3) ? 1 : 0)) : 1);
+        w[76] = (w[76] + 1 | 0);
+      }
+      if ((w[76] === 0)) {
+        w[68] = (at + 1 | 0);
+        return w[15];
+      }
+      w[2] = (((w[78] === 0) && (w[76] > 2)) ? 21 : 23);
+      return Math.imul(w[15], 2);
+    }
+    if ((ph === 21)) {
+      let i = w[3], k = w[4];
+      if ((i >= n)) {
+        w[2] = 22;
+        w[4] = 0;
+        w[3] = 0;
+        return 1;
+      }
+      if ((k >= i)) {
+        w[((198682 + Math.imul(i, 120) | 0) + i | 0)] = 0;
+        w[4] = 0;
+        w[3] = (i + 1 | 0);
+        return 1;
+      }
+      w[4] = (k + 1 | 0);
+      let c = HBServices.Between(w, w[(198202 + Math.imul(i, 4) | 0)], w[(198202 + Math.imul(k, 4) | 0)], group);
+      w[((198682 + Math.imul(i, 120) | 0) + k | 0)] = c;
+      w[((198682 + Math.imul(k, 120) | 0) + i | 0)] = c;
+      return ((group === 5) ? (8 + (w[15] / 4 | 0) | 0) : 10);
+    }
+    if ((ph === 22)) return HBServices.Tour(w, n);
+    HBServices.CutUp(w, lv, group, n);
+    w[68] = (at + 1 | 0);
+    w[2] = 20;
+    return (Math.imul(Math.imul(n, Math.min(n, 10)), 2) + w[15] | 0);
+  },
+  ItemLevel(w, d) {
+    let r = w[((22698 + Math.imul(d, 20) | 0) + 14 | 0)];
+    return ((r >= 0) ? w[((16978 + Math.imul(r, 12) | 0) + 2 | 0)] : w[((22698 + Math.imul(d, 20) | 0) + 1 | 0)]);
+  },
+  Between(w, a, b, group) {
+    if ((group !== 5)) return Math.min(1000000, HBServices.Link(w, a, b));
+    let best = 1000000;
+    for (let c = 0; (c < w[15]); c++) {
+      if ((((w[((22698 + Math.imul(c, 20) | 0) + 8 | 0)] !== 5) || (w[((22698 + Math.imul(c, 20) | 0) + 14 | 0)] !== w[((22698 + Math.imul(a, 20) | 0) + 14 | 0)])) || (w[((22698 + Math.imul(c, 20) | 0) + 2 | 0)] >= 0))) continue;
+      for (let d = 0; (d < w[15]); d++) if ((((w[((22698 + Math.imul(d, 20) | 0) + 8 | 0)] === 5) && (w[((22698 + Math.imul(d, 20) | 0) + 14 | 0)] === w[((22698 + Math.imul(b, 20) | 0) + 14 | 0)])) && (w[((22698 + Math.imul(d, 20) | 0) + 2 | 0)] < 0))) best = Math.min(best, HBServices.Link(w, c, d));
+    }
+    return ((best === 1000000) ? Math.min(1000000, HBServices.Link(w, a, b)) : best);
+  },
+  Tour(w, n) {
+    if ((w[4] === 0)) {
+      let far = 0;
+      for (let k = 1; (k < n); k++) if ((w[(198682 + k | 0)] > w[(198682 + far | 0)])) far = k;
+      for (let k = 0; (k < n); k++) w[((198202 + Math.imul(k, 4) | 0) + 2 | 0)] = k;
+      HBServices.Swap(w, 0, far);
+      for (let k = 1; (k < n); k++) {
+        let last = (Math.imul(w[((198202 + Math.imul(((k - 1 | 0)), 4) | 0) + 2 | 0)], 120) + 198682 | 0), best = k;
+        for (let o = (k + 1 | 0); (o < n); o++) if ((w[(last + w[((198202 + Math.imul(o, 4) | 0) + 2 | 0)] | 0)] < w[(last + w[((198202 + Math.imul(best, 4) | 0) + 2 | 0)] | 0)])) best = o;
+        HBServices.Swap(w, k, best);
+      }
+      w[4] = 1;
+      return Math.imul(n, n);
+    }
+    let better = false;
+    for (let i = 0; (i < (n - 1 | 0)); i++) for (let k = (i + 1 | 0); (k < n); k++) {
+      let a = ((i > 0) ? w[((198202 + Math.imul(((i - 1 | 0)), 4) | 0) + 2 | 0)] : (-1)), b = w[((198202 + Math.imul(i, 4) | 0) + 2 | 0)], c = w[((198202 + Math.imul(k, 4) | 0) + 2 | 0)], d = (((k + 1 | 0) < n) ? w[((198202 + Math.imul(((k + 1 | 0)), 4) | 0) + 2 | 0)] : (-1));
+      let now = ((((a < 0) ? 0 : w[((198682 + Math.imul(a, 120) | 0) + b | 0)])) + (((d < 0) ? 0 : w[((198682 + Math.imul(c, 120) | 0) + d | 0)])) | 0), then = ((((a < 0) ? 0 : w[((198682 + Math.imul(a, 120) | 0) + c | 0)])) + (((d < 0) ? 0 : w[((198682 + Math.imul(b, 120) | 0) + d | 0)])) | 0);
+      if ((then >= now)) continue;
+      for (let x = i, y = k; (x < y); x++) {
+        HBServices.Swap(w, x, y);
+        y--;
+      }
+      better = true;
+    }
+    w[4] = (w[4] + 1 | 0);
+    if ((better && (w[4] < 20))) return Math.imul(Math.imul(n, n), 2);
+    for (let k = 0; (k < n); k++) {
+      let q = (22698 + Math.imul(w[(198202 + Math.imul(k, 4) | 0)], 20) | 0);
+      w[(q + 18 | 0)] = (k + 1 | 0);
+      w[(q + 19 | 0)] = ((k === 0) ? 0 : w[((198682 + Math.imul(w[((198202 + Math.imul(k, 4) | 0) + 2 | 0)], 120) | 0) + w[((198202 + Math.imul(((k - 1 | 0)), 4) | 0) + 2 | 0)] | 0)]);
+    }
+    w[2] = 23;
+    return Math.imul(Math.imul(n, n), 2);
+  },
+  Swap(w, a, b) {
+    for (let c = 0; (c < 4); c++) {
+      let x = w[((198202 + Math.imul(a, 4) | 0) + c | 0)];
+      w[((198202 + Math.imul(a, 4) | 0) + c | 0)] = w[((198202 + Math.imul(b, 4) | 0) + c | 0)];
+      w[((198202 + Math.imul(b, 4) | 0) + c | 0)] = x;
+    }
+  },
+  CutUp(w, lv, group, n) {
+    for (let k = 1; (k < n); k++) for (let j = k; ((j > 0) && (w[((22698 + Math.imul(w[(198202 + Math.imul(j, 4) | 0)], 20) | 0) + 18 | 0)] < w[((22698 + Math.imul(w[(198202 + Math.imul(((j - 1 | 0)), 4) | 0)], 20) | 0) + 18 | 0)])); j--) HBServices.Swap(w, j, (j - 1 | 0));
+    let all = 0, most = HBServices.Room4(group);
+    for (let k = 0; (k < n); k++) {
+      let d = w[(198202 + Math.imul(k, 4) | 0)], gate = 8000;
+      all = (all + w[((198202 + Math.imul(k, 4) | 0) + 1 | 0)] | 0);
+      if ((w[78] === 1)) {
+        HBServices.RootOf(w, lv);
+        gate = ((w[25] < 0) ? 1000000 : HBServices.FromRoot(w, d));
+        if ((group === 5)) for (let o = 0; (o < w[15]); o++) if ((((w[((22698 + Math.imul(o, 20) | 0) + 8 | 0)] === 5) && (w[((22698 + Math.imul(o, 20) | 0) + 14 | 0)] === w[((22698 + Math.imul(d, 20) | 0) + 14 | 0)])) && (w[25] >= 0))) gate = Math.min(gate, HBServices.FromRoot(w, o));
+      }
+      w[((198202 + Math.imul(k, 4) | 0) + 3 | 0)] = Math.min(1000000, gate);
+    }
+    let circuits = ((((group === 0) && (n > 1)) && (n <= Math.imul(2, most))) ? 2 : Math.max(1, ((((all + most | 0) - 1 | 0)) / most | 0))), each = (all / circuits | 0);
+    let f = 198682, from = 198803;
+    w[f] = 0;
+    for (let j = 1; (j <= n); j++) {
+      let chain = 0, gate = 1000000, load = 0;
+      w[(f + j | 0)] = 1000000000;
+      w[(from + j | 0)] = (j - 1 | 0);
+      for (let i = (j - 1 | 0); (i >= 0); i--) {
+        load = (load + w[((198202 + Math.imul(i, 4) | 0) + 1 | 0)] | 0);
+        if (((load > most) && (i < (j - 1 | 0)))) break;
+        if ((i < (j - 1 | 0))) chain = (chain + w[((22698 + Math.imul(w[(198202 + Math.imul(((i + 1 | 0)), 4) | 0)], 20) | 0) + 19 | 0)] | 0);
+        gate = Math.min(gate, w[((198202 + Math.imul(i, 4) | 0) + 3 | 0)]);
+        if ((((circuits === 2) && (group === 0)) && (((j < n) ? (i > 0) : (i === 0))))) continue;
+        let off = (load - each | 0), cost = ((((w[(f + i | 0)] + chain | 0) + gate | 0) + 4000 | 0) + Math.imul(Math.imul(off, off), (((group === 0) ? 600 : 60))) | 0);
+        if ((cost < w[(f + j | 0)])) {
+          w[(f + j | 0)] = cost;
+          w[(from + j | 0)] = i;
+        }
+      }
+    }
+    let end = n;
+    while ((end > 0)) {
+      let i = w[(from + end | 0)];
+      if ((w[18] >= 60)) {
+        w[69] = (-7);
+        return;
+      }
+      let z = (40794 + Math.imul(w[18], 4) | 0);
+      w[(z + 0 | 0)] = 0;
+      w[(z + 1 | 0)] = lv;
+      w[(z + 3 | 0)] = group;
+      w[(z + 2 | 0)] = 0;
+      for (let k = i; (k < end); k++) {
+        let q = (22698 + Math.imul(w[(198202 + Math.imul(k, 4) | 0)], 20) | 0);
+        w[(q + 11 | 0)] = w[18];
+        if ((group === 5)) for (let o = 0; (o < w[15]); o++) if (((w[((22698 + Math.imul(o, 20) | 0) + 8 | 0)] === 5) && (w[((22698 + Math.imul(o, 20) | 0) + 14 | 0)] === w[(q + 14 | 0)]))) w[((22698 + Math.imul(o, 20) | 0) + 11 | 0)] = w[18];
+      }
+      w[18] = (w[18] + 1 | 0);
+      end = i;
+    }
+  },
+  Number(w) {
+    for (let c = 0; (c < w[18]); c++) {
+      let g = w[((40794 + Math.imul(c, 4) | 0) + 3 | 0)], no = HBServices.FirstNo(g);
+      let taken = true;
+      while ((taken && (no < 99))) {
+        taken = false;
+        for (let o = 0; (o < c); o++) if ((w[((40794 + Math.imul(o, 4) | 0) + 0 | 0)] === no)) taken = true;
+        if (taken) no = ((no === HBServices.LastNo(g)) ? 50 : (no + 1 | 0));
+      }
+      w[((40794 + Math.imul(c, 4) | 0) + 0 | 0)] = no;
+    }
+  },
+  RootOf(w, lv) {
+    let p = (22698 + Math.imul(w[46], 20) | 0);
+    if ((w[(p + 1 | 0)] === lv)) {
+      w[25] = (w[(p + 2 | 0)] / 2 | 0);
+      w[26] = HBServices.PanelS(w);
+      return;
+    }
+    w[25] = HBServices.Nearest(w, lv, w[(p + 4 | 0)], w[(p + 5 | 0)], 1);
+    if ((w[25] >= 0)) w[26] = HBServices.Along(w, w[25], w[(p + 4 | 0)], w[(p + 5 | 0)]);
+  },
+  PanelStep(t, w) {
+    let i = w[3];
+    if (((w[46] < 0) && (w[4] < w[18]))) {
+      let c = w[4], lv = w[((40794 + Math.imul(c, 4) | 0) + 1 | 0)], n0 = w[((90 + Math.imul(lv, 11) | 0) + 5 | 0)], n1 = w[((90 + Math.imul(lv, 11) | 0) + 6 | 0)], row = (198682 + Math.imul(c, 240) | 0);
+      if (((n1 - n0 | 0) > 240)) return HBServices.Stop(w, (-7));
+      w[4] = (c + 1 | 0);
+      for (let n = n0; (n < n1); n++) w[((row + n | 0) - n0 | 0)] = 1000000;
+      for (let d = 0; (d < w[15]); d++) {
+        let q = (22698 + Math.imul(d, 20) | 0);
+        if (((w[(q + 11 | 0)] !== c) || (w[(q + 1 | 0)] !== lv))) continue;
+        for (let n = n0; (n < n1); n++) w[((row + n | 0) - n0 | 0)] = Math.min(w[((row + n | 0) - n0 | 0)], w[(w[(q + 15 | 0)] + n | 0)]);
+      }
+      return (w[15] + Math.imul(8, ((n1 - n0 | 0))) | 0);
+    }
+    if ((w[46] < 0)) {
+      if ((i < Math.imul(2, w[98]))) return HBServices.PanelSpot(t, w, i);
+      if ((w[32] < 0)) {
+        w[48] = (w[48] + 1 | 0);
+        w[3] = 0;
+        return ((w[48] > 2) ? HBServices.Stop(w, (-4)) : 1);
+      }
+      for (let d = w[54]; (d < w[15]); d++) {
+        let q = (22698 + Math.imul(d, 20) | 0);
+        if (((((w[(q + 2 | 0)] === w[67]) && ((w[(q + 3 | 0)] - w[33] | 0) < 320)) && ((w[33] - w[(q + 3 | 0)] | 0) < 320)) && (w[(q + 6 | 0)] > 900))) w[(q + 8 | 0)] = (-2);
+      }
+      if (!HBServices.AddDevice(w, 4, w[67], w[33], 1500, 20)) return HBServices.Stop(w, (-4));
+      w[46] = (w[15] - 1 | 0);
+    }
+    for (let d = 0; (d < w[15]); d++) w[((22698 + Math.imul(d, 20) | 0) + 11 | 0)] = (-1);
+    w[18] = 0;
+    w[78] = 1;
+    w[68] = 0;
+    HBServices.Go(w, 20);
+    return w[15];
+  },
+  ToAll(w, lv, e, s) {
+    let g = (6978 + Math.imul(e, 14) | 0), a = (w[(g + 0 | 0)] - w[((90 + Math.imul(lv, 11) | 0) + 5 | 0)] | 0), b = (w[(g + 1 | 0)] - w[((90 + Math.imul(lv, 11) | 0) + 5 | 0)] | 0), sum = 0;
+    for (let c = 0; (c < w[18]); c++) if ((w[((40794 + Math.imul(c, 4) | 0) + 1 | 0)] === lv)) sum = (sum + Math.min(((w[((198682 + Math.imul(c, 240) | 0) + a | 0)] + s | 0) - w[(g + 4 | 0)] | 0), ((w[((198682 + Math.imul(c, 240) | 0) + b | 0)] + w[(g + 5 | 0)] | 0) - s | 0)) | 0);
+    return sum;
+  },
+  PanelSpot(t, w, h) {
+    let r = w[((13978 + Math.imul(h, 3) | 0) + 1 | 0)], e = (h / 2 | 0), g = (6978 + Math.imul(e, 14) | 0), pass = w[48], cost = 10;
+    let s = Math.max(w[83], (w[(g + 4 | 0)] + 320 | 0)), last = (w[(g + 5 | 0)] - 320 | 0);
+    w[83] = 0;
+    w[3] = (h + 1 | 0);
+    if (((r < 0) || (((w[(g + 6 | 0)] & 3)) !== 3))) return 1;
+    let kind = w[((16978 + Math.imul(r, 12) | 0) + 6 | 0)], use = w[((16978 + Math.imul(r, 12) | 0) + 8 | 0)];
+    if ((((((kind === 2) || HBServices.Has(w, r, 8)) || HBServices.Has(w, r, 9)) || HBServices.Has(w, r, 10)) || (((kind === 4) && (pass < 2))))) return 1;
+    let score = ((((((use === 7) || (use === 10)) || HBServices.Has(w, r, 13)) || HBServices.Has(w, r, 14)) || HBServices.Has(w, r, 12)) ? 0 : ((kind === 3) ? 3000 : ((kind === 1) ? 5000 : 8000)));
+    if ((w[((13978 + Math.imul(((((h % 2 | 0) === 0) ? (h + 1 | 0) : (h - 1 | 0))), 3) | 0) + 1 | 0)] >= 0)) score = (score + 4000 | 0);
+    for (; (s <= last); s = (s + 100 | 0)) {
+      if ((cost > 150)) {
+        w[83] = s;
+        w[3] = h;
+        return cost;
+      }
+      let c = (score + HBServices.ToAll(w, 0, e, s) | 0);
+      cost = (cost + (4 + w[18] | 0) | 0);
+      if (((c >= w[36]) || !HBServices.Free(w, e, (s - 270 | 0), (s + 270 | 0), 0, w[(g + 12 | 0)]))) continue;
+      let ok = true;
+      for (let d = 0; ((d < w[15]) && ok); d++) {
+        let q = (22698 + Math.imul(d, 20) | 0);
+        if ((((((w[(q + 2 | 0)] === h) && ((w[(q + 3 | 0)] - s | 0) < 320)) && ((s - w[(q + 3 | 0)] | 0) < 320)) && (w[(q + 6 | 0)] > 900)) && ((((pass === 0) || (w[(q + 9 | 0)] >= 0)) || (w[(q + 8 | 0)] === 5))))) ok = false;
+      }
+      HBServices.At(w, e, s);
+      let x = w[20], y = w[21];
+      for (let k = 1; ((k < w[7]) && ok); k++) {
+        let u = HBServices.Nearest(w, k, x, y, 1);
+        cost = (cost + ((((w[((90 + Math.imul(k, 11) | 0) + 8 | 0)] - w[((90 + Math.imul(k, 11) | 0) + 7 | 0)] | 0)) / 2 | 0) + w[18] | 0) | 0);
+        if ((u < 0)) continue;
+        let us = HBServices.Along(w, u, x, y);
+        c = (c + HBServices.ToAll(w, k, u, us) | 0);
+        HBServices.At(w, u, us);
+        if (((k === 1) && (((HBServices.Off(w, x, y) > 60) || !HBServices.Free(w, u, (us - 200 | 0), (us + 200 | 0), 0, w[((6978 + Math.imul(u, 14) | 0) + 12 | 0)]))))) c = (c + 2000 | 0);
+      }
+      if ((!ok || (c >= w[36]))) continue;
+      cost = (cost + (Math.imul(w[14], 3) + Math.imul(w[11], 2) | 0) | 0);
+      if (!HBServices.Clearance(t, w, h, s, 230, 914, ((pass < 2) ? 0 : 2), (pass === 0))) continue;
+      w[36] = c;
+      w[32] = e;
+      w[33] = s;
+      w[67] = h;
     }
     return cost;
   },
-  SwitchAt(t, w, h, p) {
-    let r = w[((13160 + Math.imul(h, 3) | 0) + 1 | 0)], a = HBServices.UOf(w, h, w[(p + 1 | 0)]), b = HBServices.UOf(w, h, w[(p + 2 | 0)]);
-    let sw = ((16160 + Math.imul(r, 8) | 0) + 7 | 0), len = w[((16160 + Math.imul(r, 8) | 0) + 1 | 0)], lo = (Math.min(a, b) - 700 | 0), hi = (Math.max(a, b) + 700 | 0);
+  Line(w, k, c, x0, y0, z0, x1, y1, z1) {
+    HBServices.Seg(w, 7, k, 0, w[((40794 + Math.imul(c, 4) | 0) + 0 | 0)], x0, y0, z0, x1, y1, z1);
+  },
+  Heights(w, c) {
     for (let d = 0; (d < w[15]); d++) {
-      let q = (21360 + Math.imul(d, 14) | 0);
-      if ((((w[(q + 0 | 0)] !== 2) || (w[(q + 10 | 0)] !== r)) || (w[(q + 2 | 0)] < 0))) continue;
-      let u = HBServices.UOf(w, w[(q + 2 | 0)], w[(q + 3 | 0)]);
-      if ((((((u > lo) && (u < hi))) || ((((u + len | 0) > lo) && ((u + len | 0) < hi)))) || ((((u - len | 0) > lo) && ((u - len | 0) < hi))))) {
-        w[sw] = (w[sw] + 1 | 0);
-        return;
-      }
-    }
-    let ends = (((t[(w[(p + 0 | 0)] + 9 | 0)] & 1)) === 0);
-    let latch = (ends ? b : a), other = (ends ? a : b), way = ((latch > other) ? 1 : (-1));
-    for (let side = 0; (side < 2); side++) for (let d = 130; (d <= 1000); d = (d + 50 | 0)) if (HBServices.Try(t, w, r, ((side === 0) ? (latch + Math.imul(way, d) | 0) : (other - Math.imul(way, d) | 0)), 2, 1150, 5)) {
-      w[sw] = (w[sw] + 1 | 0);
-      return;
+      let q = (22698 + Math.imul(d, 20) | 0);
+      if (((((w[(q + 11 | 0)] !== c) || (w[(q + 9 | 0)] >= 0)) || (w[(q + 0 | 0)] !== 1)) || (w[(q + 6 | 0)] !== 400))) continue;
+      let z = (360 + Math.imul(20, ((c % 5 | 0))) | 0);
+      if (((w[(q + 12 | 0)] === w[(q + 3 | 0)]) || HBServices.Free(w, (w[(q + 2 | 0)] / 2 | 0), (Math.min(w[(q + 12 | 0)], w[(q + 3 | 0)]) - 20 | 0), (Math.max(w[(q + 12 | 0)], w[(q + 3 | 0)]) + 20 | 0), (z - 25 | 0), (z + 25 | 0)))) w[(q + 7 | 0)] = z;
     }
   },
-  RoomSwitch(t, w, r) {
-    let q = (16160 + Math.imul(r, 8) | 0), start = w[(q + 0 | 0)], h = start, cost = (5 + w[15] | 0);
-    if ((w[(q + 7 | 0)] > 0)) return 1;
-    for (let d = 0; (d < w[15]); d++) if (((w[((21360 + Math.imul(d, 14) | 0) + 0 | 0)] === 2) && (w[((21360 + Math.imul(d, 14) | 0) + 10 | 0)] === r))) return cost;
+  Way(w, k, c, z, e1, s1, e2, s2) {
+    HBServices.At(w, e1, s1);
+    let x = w[20], y = w[21], g1 = (6978 + Math.imul(e1, 14) | 0), g2 = (6978 + Math.imul(e2, 14) | 0);
+    if ((e1 !== e2)) {
+      let best = 1000000000, n = (-1), to = (-1);
+      for (let i = 0; (i < 4); i++) {
+        let a = w[(g1 + (((i < 2) ? 0 : 1)) | 0)], b = w[(g2 + ((((i % 2 | 0) === 0) ? 0 : 1)) | 0)];
+        let d = ((HBServices.NodeWay(w, k, a, b) + (((i < 2) ? (s1 - w[(g1 + 4 | 0)] | 0) : (w[(g1 + 5 | 0)] - s1 | 0))) | 0) + ((((i % 2 | 0) === 0) ? (s2 - w[(g2 + 4 | 0)] | 0) : (w[(g2 + 5 | 0)] - s2 | 0))) | 0);
+        if ((d < best)) {
+          best = d;
+          n = a;
+          to = b;
+        }
+      }
+      if ((n < 0)) return;
+      for (let guard = 0; (guard < 400); guard++) {
+        let q = (3778 + Math.imul(n, 8) | 0);
+        HBServices.Line(w, k, c, x, y, z, w[q], w[(q + 1 | 0)], z);
+        x = w[q];
+        y = w[(q + 1 | 0)];
+        if ((n === to)) break;
+        let left = HBServices.NodeWay(w, k, n, to), next = (-1);
+        for (let j = w[(q + 6 | 0)]; ((j < w[(q + 7 | 0)]) && (next < 0)); j++) {
+          let a = (44306 + Math.imul(j, 2) | 0);
+          if (((w[(a + 1 | 0)] + HBServices.NodeWay(w, k, w[a], to) | 0) === left)) next = w[a];
+        }
+        if ((next < 0)) break;
+        n = next;
+      }
+    }
+    HBServices.At(w, e2, s2);
+    HBServices.Line(w, k, c, x, y, z, w[20], w[21], z);
+  },
+  HomeRun(w, c) {
+    let ci = (40794 + Math.imul(c, 4) | 0), lv = w[(ci + 1 | 0)], k = w[58], e = (w[((22698 + Math.imul(w[46], 20) | 0) + 2 | 0)] / 2 | 0), s = HBServices.Keep(w, e, (HBServices.PanelS(w) + HBServices.Beside(w, c) | 0), 20), lane = HBServices.Lane(w, k, c), z = 1500;
+    if ((w[((22698 + Math.imul(w[46], 20) | 0) + 9 | 0)] >= 0)) z = w[((22698 + Math.imul(w[46], 20) | 0) + 7 | 0)];
+    for (let j = k; (j !== lv); j = (j + ((lv > k) ? 1 : (-1)) | 0)) if ((w[(41178 + Math.imul((((lv > k) ? j : (j - 1 | 0))), 4) | 0)] < 0)) return false;
+    if ((lv >= k)) {
+      HBServices.At(w, e, s);
+      HBServices.Line(w, k, c, w[20], w[21], z, w[20], w[21], lane);
+      z = lane;
+    }
+    while ((k < lv)) {
+      let o = (41178 + Math.imul(k, 4) | 0), dz = (w[((90 + Math.imul(((k + 1 | 0)), 11) | 0) + 2 | 0)] - w[((90 + Math.imul(k, 11) | 0) + 2 | 0)] | 0), qs = (w[(o + 1 | 0)] + HBServices.Beside(w, c) | 0);
+      if ((HBServices.WallWay(w, e, s, w[o], qs) >= 1000000000)) return false;
+      HBServices.Way(w, k, c, lane, e, s, w[o], qs);
+      HBServices.At(w, w[o], w[(o + 1 | 0)]);
+      let mx = w[20], my = w[21];
+      HBServices.At(w, w[o], qs);
+      let x = w[20], y = w[21];
+      HBServices.At(w, w[(o + 2 | 0)], w[(o + 3 | 0)]);
+      e = w[(o + 2 | 0)];
+      s = HBServices.Along(w, e, ((w[20] + x | 0) - mx | 0), ((w[21] + y | 0) - my | 0));
+      HBServices.At(w, e, s);
+      HBServices.Line(w, k, c, x, y, lane, w[20], w[21], lane);
+      HBServices.Line(w, (k + 1 | 0), c, w[20], w[21], (lane - dz | 0), w[20], w[21], HBServices.Lane(w, (k + 1 | 0), c));
+      k++;
+      lane = HBServices.Lane(w, k, c);
+    }
+    while ((k > lv)) {
+      let o = (41178 + Math.imul(((k - 1 | 0)), 4) | 0), dz = (w[((90 + Math.imul(k, 11) | 0) + 2 | 0)] - w[((90 + Math.imul(((k - 1 | 0)), 11) | 0) + 2 | 0)] | 0), below = HBServices.Lane(w, (k - 1 | 0), c);
+      if ((k !== w[58])) {
+        let ds = HBServices.Keep(w, w[(o + 2 | 0)], (w[(o + 3 | 0)] + HBServices.Beside(w, c) | 0), 20);
+        if ((HBServices.WallWay(w, e, s, w[(o + 2 | 0)], ds) >= 1000000000)) return false;
+        HBServices.Way(w, k, c, lane, e, s, w[(o + 2 | 0)], ds);
+        e = w[(o + 2 | 0)];
+        s = ds;
+      }
+      HBServices.At(w, e, s);
+      let x = w[20], y = w[21];
+      HBServices.Line(w, k, c, x, y, z, x, y, (below - dz | 0));
+      e = w[o];
+      s = (w[(o + 1 | 0)] + HBServices.Beside(w, c) | 0);
+      HBServices.At(w, e, s);
+      HBServices.Line(w, (k - 1 | 0), c, x, y, below, w[20], w[21], below);
+      k--;
+      lane = below;
+      z = lane;
+    }
+    w[25] = e;
+    w[26] = s;
+    return true;
+  },
+  Rise(w, c, d, up) {
+    let q = (22698 + Math.imul(d, 20) | 0), k = w[(q + 1 | 0)], lane = HBServices.Lane(w, k, c), z = w[(q + 7 | 0)];
+    if ((w[(q + 2 | 0)] < 0)) {
+      if ((w[(q + 9 | 0)] < 0)) w[(q + 7 | 0)] = lane;
+      else HBServices.Line(w, k, c, w[(q + 4 | 0)], w[(q + 5 | 0)], z, w[(q + 4 | 0)], w[(q + 5 | 0)], lane);
+      return;
+    }
+    HBServices.At(w, (w[(q + 2 | 0)] / 2 | 0), w[(q + 3 | 0)]);
+    let x = w[20], y = w[21];
+    if ((((w[(q + 17 | 0)] & 1)) === 0)) HBServices.Line(w, k, c, w[(q + 4 | 0)], w[(q + 5 | 0)], z, x, y, z);
+    w[(q + 17 | 0)] = (w[(q + 17 | 0)] | 1);
+    if ((!up || (((w[(q + 17 | 0)] & 2)) !== 0))) return;
+    w[(q + 17 | 0)] = (w[(q + 17 | 0)] | 2);
+    HBServices.At(w, (w[(q + 2 | 0)] / 2 | 0), w[(q + 12 | 0)]);
+    HBServices.Line(w, k, c, x, y, z, w[20], w[21], z);
+    HBServices.Line(w, k, c, w[20], w[21], z, w[20], w[21], lane);
+  },
+  Hang(w, c, d, e, s) {
+    let q = (22698 + Math.imul(d, 20) | 0), k = w[(q + 1 | 0)], lane = HBServices.Lane(w, k, c), best = 1000000000, be = (-1), bs = 0;
+    for (let o = w[((90 + Math.imul(k, 11) | 0) + 7 | 0)]; (o < w[((90 + Math.imul(k, 11) | 0) + 8 | 0)]); o++) {
+      if (!HBServices.FootOn(w, d, o)) continue;
+      let far = (w[80] + HBServices.WallWay(w, o, w[79], e, s) | 0);
+      if ((far < best)) {
+        best = far;
+        be = o;
+        bs = w[79];
+      }
+    }
+    if ((be < 0)) return;
+    HBServices.At(w, be, bs);
+    HBServices.Line(w, k, c, w[(q + 4 | 0)], w[(q + 5 | 0)], lane, w[20], w[21], lane);
+    HBServices.Way(w, k, c, lane, be, bs, e, s);
+  },
+  Draw2(w, c, a, b) {
+    HBServices.Link(w, a, b);
+    let mode = w[82], hop = w[81], k = w[((22698 + Math.imul(a, 20) | 0) + 1 | 0)], lane = HBServices.Lane(w, k, c);
+    if ((mode === 0)) return;
+    if (((mode === 1) || (mode === 2))) {
+      if ((mode === 2)) {
+        let x = a;
+        a = b;
+        b = x;
+      }
+      let p = (22698 + Math.imul(a, 20) | 0), q = (22698 + Math.imul(b, 20) | 0), e = (w[(q + 2 | 0)] / 2 | 0), z = w[(p + 7 | 0)];
+      HBServices.LowWay(w, a, b);
+      hop = w[81];
+      HBServices.Rise(w, c, a, false);
+      HBServices.Rise(w, c, b, false);
+      HBServices.At(w, e, w[(q + 3 | 0)]);
+      let x1 = w[20], y1 = w[21];
+      HBServices.Line(w, k, c, x1, y1, w[(q + 7 | 0)], x1, y1, z);
+      if ((hop !== 2)) {
+        HBServices.LowRow(w, a);
+        let n = w[((6978 + Math.imul(e, 14) | 0) + (((hop === 0) ? 0 : 1)) | 0)];
+        while ((n >= 0)) {
+          let o = (3778 + Math.imul(n, 8) | 0);
+          HBServices.Line(w, k, c, x1, y1, z, w[o], w[(o + 1 | 0)], z);
+          x1 = w[o];
+          y1 = w[(o + 1 | 0)];
+          n = w[(o + 3 | 0)];
+        }
+      }
+      HBServices.At(w, (w[(p + 2 | 0)] / 2 | 0), w[(p + 3 | 0)]);
+      HBServices.Line(w, k, c, x1, y1, z, w[20], w[21], z);
+      return;
+    }
+    HBServices.Rise(w, c, a, true);
+    HBServices.Rise(w, c, b, true);
+    if ((mode === 4)) {
+      HBServices.Top(w, a);
+      let x = w[20], y = w[21];
+      HBServices.Top(w, b);
+      HBServices.Line(w, k, c, x, y, lane, w[20], w[21], lane);
+      return;
+    }
+    if (((w[((22698 + Math.imul(a, 20) | 0) + 2 | 0)] < 0) && (w[((22698 + Math.imul(b, 20) | 0) + 2 | 0)] < 0))) {
+      let e = (-1);
+      for (let o = w[((90 + Math.imul(k, 11) | 0) + 7 | 0)]; ((o < w[((90 + Math.imul(k, 11) | 0) + 8 | 0)]) && (e < 0)); o++) if (((((w[((6978 + Math.imul(o, 14) | 0) + 6 | 0)] & 1)) !== 0) && (((w[((6978 + Math.imul(o, 14) | 0) + 0 | 0)] === hop) || (w[((6978 + Math.imul(o, 14) | 0) + 1 | 0)] === hop))))) e = o;
+      if ((e < 0)) return;
+      let s = ((w[((6978 + Math.imul(e, 14) | 0) + 0 | 0)] === hop) ? w[((6978 + Math.imul(e, 14) | 0) + 4 | 0)] : w[((6978 + Math.imul(e, 14) | 0) + 5 | 0)]);
+      HBServices.Hang(w, c, a, e, s);
+      HBServices.Hang(w, c, b, e, s);
+      return;
+    }
+    if ((w[((22698 + Math.imul(a, 20) | 0) + 2 | 0)] < 0)) {
+      HBServices.Hang(w, c, a, (w[((22698 + Math.imul(b, 20) | 0) + 2 | 0)] / 2 | 0), w[((22698 + Math.imul(b, 20) | 0) + 12 | 0)]);
+      return;
+    }
+    if ((w[((22698 + Math.imul(b, 20) | 0) + 2 | 0)] < 0)) {
+      HBServices.Hang(w, c, b, (w[((22698 + Math.imul(a, 20) | 0) + 2 | 0)] / 2 | 0), w[((22698 + Math.imul(a, 20) | 0) + 12 | 0)]);
+      return;
+    }
+    HBServices.Way(w, k, c, lane, (w[((22698 + Math.imul(a, 20) | 0) + 2 | 0)] / 2 | 0), w[((22698 + Math.imul(a, 20) | 0) + 12 | 0)], (w[((22698 + Math.imul(b, 20) | 0) + 2 | 0)] / 2 | 0), w[((22698 + Math.imul(b, 20) | 0) + 12 | 0)]);
+  },
+  Join(w, c) {
+    let lv = w[((40794 + Math.imul(c, 4) | 0) + 1 | 0)], n = w[76], at = w[77];
+    if ((w[4] === 1)) {
+      n = 0;
+      for (let d = 0; (d < w[15]); d++) {
+        let q = (22698 + Math.imul(d, 20) | 0);
+        if ((((w[(q + 11 | 0)] !== c) || (w[(q + 1 | 0)] !== lv)) || (w[(q + 8 | 0)] < 0))) continue;
+        if ((n >= 120)) return HBServices.Stop(w, (-7));
+        w[(198202 + Math.imul(n, 4) | 0)] = d;
+        w[((198202 + Math.imul(n, 4) | 0) + 1 | 0)] = n;
+        w[((198202 + Math.imul(n, 4) | 0) + 2 | 0)] = 0;
+        n++;
+      }
+      w[76] = n;
+      w[77] = 0;
+      w[4] = 2;
+      return w[15];
+    }
+    if ((w[4] === 2)) {
+      if ((at >= n)) {
+        w[4] = 3;
+        w[77] = ((w[((40794 + Math.imul(c, 4) | 0) + 3 | 0)] === 5) ? 0 : 5);
+        return 1;
+      }
+      for (let k = 0; (k < at); k++) {
+        let l = HBServices.Link(w, w[(198202 + Math.imul(at, 4) | 0)], w[(198202 + Math.imul(k, 4) | 0)]);
+        w[((198682 + Math.imul(at, 120) | 0) + k | 0)] = l;
+      }
+      w[77] = (at + 1 | 0);
+      return (5 + Math.imul(8, at) | 0);
+    }
+    if ((w[4] === 3)) {
+      let a = (-1), b = (-1), best = 1000000000;
+      for (let i = 1; (i < n); i++) for (let k = 0; (k < i); k++) if ((((w[((198682 + Math.imul(i, 120) | 0) + k | 0)] < best) && (w[((198202 + Math.imul(i, 4) | 0) + 1 | 0)] !== w[((198202 + Math.imul(k, 4) | 0) + 1 | 0)])) && HBServices.MayJoin(w, i, k, at, n))) {
+        best = w[((198682 + Math.imul(i, 120) | 0) + k | 0)];
+        a = i;
+        b = k;
+      }
+      if ((a < 0)) {
+        w[77] = (at + 1 | 0);
+        if ((at === 6)) w[4] = 4;
+        return (1 + (Math.imul(n, n) / 3 | 0) | 0);
+      }
+      let from = w[((198202 + Math.imul(a, 4) | 0) + 1 | 0)], to = w[((198202 + Math.imul(b, 4) | 0) + 1 | 0)];
+      for (let i = 0; (i < n); i++) if ((w[((198202 + Math.imul(i, 4) | 0) + 1 | 0)] === from)) w[((198202 + Math.imul(i, 4) | 0) + 1 | 0)] = to;
+      w[((198202 + Math.imul(a, 4) | 0) + 2 | 0)] = (w[((198202 + Math.imul(a, 4) | 0) + 2 | 0)] + 1 | 0);
+      w[((198202 + Math.imul(b, 4) | 0) + 2 | 0)] = (w[((198202 + Math.imul(b, 4) | 0) + 2 | 0)] + 1 | 0);
+      HBServices.Draw2(w, c, w[(198202 + Math.imul(a, 4) | 0)], w[(198202 + Math.imul(b, 4) | 0)]);
+      return ((Math.imul(n, n) / 3 | 0) + 50 | 0);
+    }
+    w[4] = 0;
+    w[3] = (c + 1 | 0);
+    w[77] = 0;
+    let first = (-1), least = 1000000000;
+    for (let pass = 0; ((pass < 2) && (first < 0)); pass++) for (let i = 0; (i < n); i++) {
+      let l = HBServices.FromRoot(w, w[(198202 + Math.imul(i, 4) | 0)]);
+      if (((l < least) && (((pass === 1) || (w[((198202 + Math.imul(i, 4) | 0) + 2 | 0)] < 4))))) {
+        least = l;
+        first = i;
+      }
+    }
+    for (let i = 0; (i < n); i++) if (((first < 0) || (w[((198202 + Math.imul(i, 4) | 0) + 1 | 0)] !== w[((198202 + Math.imul(first, 4) | 0) + 1 | 0)]))) w[47] = (w[47] + 1 | 0);
+    if ((first < 0)) return 60;
+    let fd = w[(198202 + Math.imul(first, 4) | 0)];
+    HBServices.Rise(w, c, fd, true);
+    if ((w[((22698 + Math.imul(fd, 20) | 0) + 2 | 0)] < 0)) HBServices.Hang(w, c, fd, w[25], w[26]);
+    else HBServices.Way(w, lv, c, HBServices.Lane(w, lv, c), w[25], w[26], (w[((22698 + Math.imul(fd, 20) | 0) + 2 | 0)] / 2 | 0), w[((22698 + Math.imul(fd, 20) | 0) + 12 | 0)]);
+    return 120;
+  },
+  MayJoin(w, i, k, rule, n) {
+    if ((rule === 6)) return true;
+    if ((rule === 5)) return ((w[((198202 + Math.imul(i, 4) | 0) + 2 | 0)] < 4) && (w[((198202 + Math.imul(k, 4) | 0) + 2 | 0)] < 4));
+    let a = (22698 + Math.imul(w[(198202 + Math.imul(i, 4) | 0)], 20) | 0), b = (22698 + Math.imul(w[(198202 + Math.imul(k, 4) | 0)], 20) | 0);
+    let la = (w[(a + 0 | 0)] === 3), lb = (w[(b + 0 | 0)] === 3), set = (w[(a + 13 | 0)] === w[(b + 13 | 0)]);
+    if ((rule === 0)) return ((la && lb) && set);
+    if (((rule === 1) || (rule === 2))) {
+      if (((!set || ((la && lb))) || (((rule === 1)) !== ((la !== lb))))) return false;
+      if ((rule === 2)) return true;
+      let tree = w[((198202 + Math.imul(((la ? i : k)), 4) | 0) + 1 | 0)];
+      for (let j = 0; (j < n); j++) if (((w[((198202 + Math.imul(j, 4) | 0) + 1 | 0)] === tree) && (w[((22698 + Math.imul(w[(198202 + Math.imul(j, 4) | 0)], 20) | 0) + 0 | 0)] === 2))) return false;
+      return true;
+    }
+    if ((rule === 3)) return (w[(a + 14 | 0)] === w[(b + 14 | 0)]);
+    return (((((la && lb) && (w[(a + 2 | 0)] < 0)) && (w[(b + 2 | 0)] < 0)) && (w[((198202 + Math.imul(i, 4) | 0) + 2 | 0)] < 4)) && (w[((198202 + Math.imul(k, 4) | 0) + 2 | 0)] < 4));
+  },
+  Foot(w, d) {
+    let q = (22698 + Math.imul(d, 20) | 0), k = w[(q + 1 | 0)], c = w[(q + 11 | 0)], set = w[(q + 13 | 0)], best = (-1);
+    if ((((c < 0) || (w[(q + 0 | 0)] !== 2)) || (w[((40794 + Math.imul(c, 4) | 0) + 1 | 0)] === k))) return 1;
+    let least = 1E+18;
+    for (let o = 0; (o < w[15]); o++) {
+      let p = (22698 + Math.imul(o, 20) | 0);
+      if (((((((w[(p + 0 | 0)] !== 2) || (w[(p + 13 | 0)] !== set)) || (w[(p + 1 | 0)] !== (k + 1 | 0))) || (w[(p + 2 | 0)] < 0)) || (w[(p + 11 | 0)] !== c)) || !HBServices.Free(w, (w[(p + 2 | 0)] / 2 | 0), (w[(p + 3 | 0)] - 20 | 0), (w[(p + 3 | 0)] + 20 | 0), 0, w[(p + 7 | 0)]))) continue;
+      let dx = (w[(p + 4 | 0)] - w[(q + 4 | 0)] | 0), dy = (w[(p + 5 | 0)] - w[(q + 5 | 0)] | 0), l = ((dx * dx) + (dy * dy));
+      if ((l < least)) {
+        least = l;
+        best = o;
+      }
+    }
+    let e = (w[(q + 2 | 0)] / 2 | 0), s = w[(q + 12 | 0)], cost = (40 + w[15] | 0);
+    if ((((best < 0) || (s < 0)) || (w[(q + 16 | 0)] === 0))) {
+      w[47] = (w[47] + 1 | 0);
+      return cost;
+    }
+    HBServices.At(w, (w[((22698 + Math.imul(best, 20) | 0) + 2 | 0)] / 2 | 0), w[((22698 + Math.imul(best, 20) | 0) + 3 | 0)]);
+    let tx = w[20], ty = w[21], lane = HBServices.Lane(w, k, c), dz = (w[((90 + Math.imul(((k + 1 | 0)), 11) | 0) + 2 | 0)] - w[((90 + Math.imul(k, 11) | 0) + 2 | 0)] | 0);
+    HBServices.Top(w, d);
+    let x = w[20], y = w[21];
+    w[22] = w[16];
+    if (!HBServices.Across2(w, k, x, y, tx, ty)) {
+      let n0 = w[((90 + Math.imul(k, 11) | 0) + 5 | 0)], n1 = w[((90 + Math.imul(k, 11) | 0) + 6 | 0)], via = (-1), short0 = 1000000000;
+      for (let n = n0; (n < n1); n++) {
+        let p = (3778 + Math.imul(n, 8) | 0);
+        let dx = (w[p] - tx | 0), dy = (w[(p + 1 | 0)] - ty | 0);
+        let l = w[(w[(q + 15 | 0)] + n | 0)];
+        if ((l >= 1000000000)) continue;
+        l = (l + HBGrid.Round(Math.sqrt(((dx * dx) + (dy * dy)))) | 0);
+        if (((l < short0) && HBServices.Across2(w, k, w[p], w[(p + 1 | 0)], tx, ty))) {
+          short0 = l;
+          via = n;
+        }
+      }
+      cost = (cost + Math.imul(40, ((n1 - n0 | 0))) | 0);
+      if ((via < 0)) {
+        w[47] = (w[47] + 1 | 0);
+        return cost;
+      }
+      let at = (-1);
+      for (let o = w[((90 + Math.imul(k, 11) | 0) + 7 | 0)]; ((o < w[((90 + Math.imul(k, 11) | 0) + 8 | 0)]) && (at < 0)); o++) if (((((w[((6978 + Math.imul(o, 14) | 0) + 6 | 0)] & 1)) !== 0) && (((w[((6978 + Math.imul(o, 14) | 0) + 0 | 0)] === via) || (w[((6978 + Math.imul(o, 14) | 0) + 1 | 0)] === via))))) at = o;
+      if ((at < 0)) {
+        w[47] = (w[47] + 1 | 0);
+        return cost;
+      }
+      HBServices.Way(w, k, c, lane, e, s, at, ((w[((6978 + Math.imul(at, 14) | 0) + 0 | 0)] === via) ? w[((6978 + Math.imul(at, 14) | 0) + 4 | 0)] : w[((6978 + Math.imul(at, 14) | 0) + 5 | 0)]));
+      x = w[(3778 + Math.imul(via, 8) | 0)];
+      y = w[((3778 + Math.imul(via, 8) | 0) + 1 | 0)];
+    }
+    HBServices.Rise(w, c, d, true);
+    HBServices.Line(w, k, c, x, y, lane, tx, ty, lane);
+    HBServices.Line(w, (k + 1 | 0), c, tx, ty, (lane - dz | 0), tx, ty, w[((22698 + Math.imul(best, 20) | 0) + 7 | 0)]);
+    return (cost + 40 | 0);
+  },
+  Devices(w) {
+    for (let d = 0; (d < w[15]); d++) {
+      let q = (22698 + Math.imul(d, 20) | 0), id = w[((90 + Math.imul(w[(q + 1 | 0)], 11) | 0) + 1 | 0)];
+      if (((w[(q + 9 | 0)] >= 0) || (w[(q + 8 | 0)] === (-2)))) continue;
+      let x = w[(q + 4 | 0)], y = w[(q + 5 | 0)], fx = x, fy = y;
+      if ((w[(q + 2 | 0)] >= 0)) {
+        let h = w[(q + 2 | 0)];
+        let half = w[((6978 + Math.imul((h / 2 | 0), 14) | 0) + 11 | 0)];
+        fx = HBGrid.Round((x + (HBServices.FaceX(w, h) * half)));
+        fy = HBGrid.Round((y + (HBServices.FaceY(w, h) * half)));
+      }
+      HBServices.Out(w, 7, id, fx, fy, w[(q + 6 | 0)], x, y, w[(q + 7 | 0)], w[(q + 0 | 0)], ((w[(q + 11 | 0)] < 0) ? 0 : w[((40794 + Math.imul(w[(q + 11 | 0)], 4) | 0) + 0 | 0)]));
+    }
+  },
+  RoomCount(w) {
+    return w[13];
+  },
+  RoomUse(w, r) {
+    return w[((16978 + Math.imul(r, 12) | 0) + 8 | 0)];
+  },
+  RoomLevel(w, r) {
+    return w[((90 + Math.imul(w[((16978 + Math.imul(r, 12) | 0) + 2 | 0)], 11) | 0) + 1 | 0)];
+  },
+  RoomArea(w, r) {
+    return w[((16978 + Math.imul(r, 12) | 0) + 3 | 0)];
+  },
+  DeviceRoom(w, i) {
+    return ((i < w[15]) ? w[((22698 + Math.imul(i, 20) | 0) + 10 | 0)] : (-1));
+  },
+  LastX(w) {
+    return w[20];
+  },
+  LastY(w) {
+    return w[21];
+  },
+  RoomPoint(w, r) {
+    let start = w[((16978 + Math.imul(r, 12) | 0) + 0 | 0)], h = start, bx = 0, by = 0;
+    let x0 = 1000000000, y0 = 1000000000, x1 = (-1000000000), y1 = (-1000000000), best = (-1);
     let first = true;
     while ((first || (h !== start))) {
       first = false;
-      let g = (6160 + Math.imul((h / 2 | 0), 14) | 0), wr = (160 + Math.imul(w[(g + 2 | 0)], 6) | 0);
-      for (let k = w[(wr + 2 | 0)]; (k < w[(wr + 3 | 0)]); k++) {
-        let p = (1720 + Math.imul(k, 6) | 0), mid = (((w[(p + 1 | 0)] + w[(p + 2 | 0)] | 0)) / 2 | 0);
-        if ((((w[(p + 5 | 0)] === 3) || (mid < w[(g + 4 | 0)])) || (mid >= w[(g + 5 | 0)]))) continue;
-        HBServices.SwitchAt(t, w, h, p);
-        cost = (cost + 60 | 0);
-        if ((w[(q + 7 | 0)] > 0)) return cost;
-      }
-      h = w[((13160 + Math.imul(h, 3) | 0) + 0 | 0)];
-    }
-    return cost;
-  },
-  Lights(w, r) {
-    let q = (16160 + Math.imul(r, 8) | 0), start = w[(q + 0 | 0)], h = start, lv = w[(q + 2 | 0)], n = 0;
-    for (let d = 0; (d < w[15]); d++) if (((w[((21360 + Math.imul(d, 14) | 0) + 0 | 0)] === 3) && (w[((21360 + Math.imul(d, 14) | 0) + 10 | 0)] === r))) return w[15];
-    let x0 = 1000000000, y0 = 1000000000, x1 = (-1000000000), y1 = (-1000000000);
-    while (((n === 0) || (h !== start))) {
-      let a = (3760 + Math.imul(HBServices.From(w, h), 6) | 0);
+      let a = (3778 + Math.imul(HBServices.From(w, h), 8) | 0);
       x0 = Math.min(x0, w[a]);
       x1 = Math.max(x1, w[a]);
       y0 = Math.min(y0, w[(a + 1 | 0)]);
       y1 = Math.max(y1, w[(a + 1 | 0)]);
-      h = w[((13160 + Math.imul(h, 3) | 0) + 0 | 0)];
-      n++;
+      h = w[((13978 + Math.imul(h, 3) | 0) + 0 | 0)];
     }
-    let wide = ((x1 - x0 | 0) >= (y1 - y0 | 0));
-    let parts = (((((wide ? (x1 - x0 | 0) : (y1 - y0 | 0))) > 6500) && (w[(q + 3 | 0)] > 200000)) ? 2 : 1);
-    for (let part = 0; (part < parts); part++) {
-      let ax = x0, ay = y0, bx = x1, by = y1, best = (-1000000000);
-      if ((parts === 2)) {
-        let m = (wide ? (((x0 + x1 | 0)) * 0.5) : (((y0 + y1 | 0)) * 0.5));
-        if (wide) {
-          if ((part === 0)) bx = m;
-          else ax = m;
+    for (let i = 1; (i < 8); i++) for (let j = 1; (j < 8); j++) {
+      let x = (x0 + ((((x1 - x0)) * i) / 8)), y = (y0 + ((((y1 - y0)) * j) / 8)), d = (HBServices.InRoom(w, r, x, y) ? ((1000000 - Math.abs((i - 4 | 0))) - Math.abs((j - 4 | 0))) : 0);
+      if ((d > best)) {
+        best = d;
+        bx = HBGrid.Round(x);
+        by = HBGrid.Round(y);
+      }
+    }
+    w[20] = bx;
+    w[21] = by;
+  },
+  WorstGap(t, w, r) {
+    let kind = w[((16978 + Math.imul(r, 12) | 0) + 6 | 0)], len = w[((16978 + Math.imul(r, 12) | 0) + 1 | 0)], worst = 0, at = 0;
+    if ((HBServices.Unspaced(w, r) || (kind === 5))) return 0;
+    if ((kind === 3)) {
+      for (let d = 0; (d < w[15]); d++) if (((w[((22698 + Math.imul(d, 20) | 0) + 0 | 0)] === 1) && (w[((22698 + Math.imul(d, 20) | 0) + 10 | 0)] === r))) return 0;
+      HBServices.RoomPoint(w, r);
+      return (len / 2 | 0);
+    }
+    HBServices.Breaks(t, w, r);
+    let a = ((w[31] === 0) ? 0 : w[40699]);
+    for (let k = 1; (k <= Math.max(1, w[31])); k++) {
+      let b = ((w[31] === 0) ? len : ((k < w[31]) ? w[(40698 + Math.imul(k, 2) | 0)] : (w[40698] + len | 0)));
+      if (((b - a | 0) >= 610)) {
+        let pos = a;
+        let edge = true;
+        while ((pos < b)) {
+          let next = b;
+          for (let d = 0; (d < w[15]); d++) {
+            let q = (22698 + Math.imul(d, 20) | 0);
+            if (((((w[(q + 0 | 0)] !== 1) || (w[(q + 10 | 0)] !== r)) || (w[(q + 2 | 0)] < 0)) || (w[(q + 6 | 0)] > 1700))) continue;
+            let u = HBServices.UOf(w, w[(q + 2 | 0)], w[(q + 3 | 0)]);
+            if ((u < a)) u = (u + len | 0);
+            if (((u > pos) && (u < next))) next = u;
+          }
+          let far = ((edge || (next === b)) ? (next - pos | 0) : (((next - pos | 0)) / 2 | 0));
+          if ((far > worst)) {
+            worst = far;
+            at = ((edge === ((next === b))) ? (((pos + next | 0)) / 2 | 0) : (edge ? (pos + 50 | 0) : (next - 50 | 0)));
+          }
+          pos = next;
+          edge = false;
         }
-        else {
-          if ((part === 0)) by = m;
-          else ay = m;
-        }
       }
-      let lx = 0, ly = 0;
-      for (let i = 1; (i < 8); i++) for (let j = 1; (j < 8); j++) {
-        let x = (ax + ((((bx - ax)) * i) / 8)), y = (ay + ((((by - ay)) * j) / 8));
-        if (((!HBServices.InRoom(w, r, x, y) || HBServices.InHole(w, (lv + 1 | 0), (x - 160), (y - 160), (x + 160), (y + 160))) || HBServices.InHole(w, (lv + 1 | 0), (x + 160), (y - 160), (x - 160), (y + 160)))) continue;
-        let score = 1000000000;
-        h = start;
-        for (let k = 0; (k < n); k++) {
-          HBServices.At(w, (h / 2 | 0), HBServices.Along(w, (h / 2 | 0), x, y));
-          score = Math.min(score, HBServices.Off(w, x, y));
-          h = w[((13160 + Math.imul(h, 3) | 0) + 0 | 0)];
-        }
-        if ((score < 200)) continue;
-        let cx = (x - (((ax + bx)) * 0.5)), cy = (y - (((ay + by)) * 0.5));
-        score = (score - (0.4 * Math.sqrt(((cx * cx) + (cy * cy)))));
-        if ((score > best)) {
-          best = score;
-          lx = HBGrid.Round(x);
-          ly = HBGrid.Round(y);
-        }
-      }
-      if ((best < (-100000000))) continue;
-      if ((w[15] >= 300)) return HBServices.Stop(w, (-7));
-      let p = (21360 + Math.imul(w[15], 14) | 0);
-      w[(p + 0 | 0)] = 3;
-      w[(p + 1 | 0)] = lv;
-      w[(p + 2 | 0)] = (-1);
-      w[(p + 3 | 0)] = 0;
-      w[(p + 4 | 0)] = lx;
-      w[(p + 5 | 0)] = ly;
-      w[(p + 6 | 0)] = w[((80 + Math.imul(lv, 10) | 0) + 3 | 0)];
-      w[(p + 7 | 0)] = w[(p + 6 | 0)];
-      w[(p + 8 | 0)] = 5;
-      w[(p + 9 | 0)] = (-1);
-      w[(p + 10 | 0)] = r;
-      w[(p + 11 | 0)] = (-1);
-      w[(p + 12 | 0)] = 0;
-      w[15] = (w[15] + 1 | 0);
+      if (((k < w[31]) && (w[((40698 + Math.imul(k, 2) | 0) + 1 | 0)] > a))) a = w[((40698 + Math.imul(k, 2) | 0) + 1 | 0)];
     }
-    return Math.imul(Math.imul(150, parts), n);
-  },
-  Circuits(w) {
-    let used = new Int32Array(7);
-    for (let k = 0; (k < w[7]); k++) for (let g = 0; (g < 7); g++) {
-      let count = 0, first = w[18], many = 0;
-      for (let d = 0; (d < w[15]); d++) if (((w[((21360 + Math.imul(d, 14) | 0) + 1 | 0)] === k) && (w[((21360 + Math.imul(d, 14) | 0) + 8 | 0)] === g))) many++;
-      for (let d = 0; (d < w[15]); d++) {
-        let q = (21360 + Math.imul(d, 14) | 0);
-        if (((w[(q + 1 | 0)] !== k) || (w[(q + 8 | 0)] !== g))) continue;
-        if (((w[(q + 2 | 0)] < 0) && (w[(q + 0 | 0)] !== 3))) {
-          w[47] = (w[47] + 1 | 0);
-          continue;
-        }
-        let c = (first + (((g === 0) ? (((many > 1) ? (count % 2 | 0) : 0)) : ((g === 4) ? 0 : (count / 10 | 0)))) | 0);
-        while ((w[18] <= c)) {
-          if ((w[18] >= 48)) return HBServices.Stop(w, (-7));
-          let z = (36456 + Math.imul(w[18], 4) | 0), from = ((g === 0) ? 1 : ((g === 1) ? 3 : ((g === 2) ? 4 : ((g === 3) ? 5 : ((g === 4) ? 6 : ((g === 5) ? 10 : 20))))));
-          let most = ((g === 0) ? 2 : ((g === 4) ? 4 : ((g === 5) ? 10 : ((g === 6) ? 20 : 1))));
-          w[(z + 0 | 0)] = (from + Math.min(used[g], (most - 1 | 0)) | 0);
-          w[(z + 1 | 0)] = k;
-          w[(z + 3 | 0)] = g;
-          w[(z + 2 | 0)] = 0;
-          used[g] = (used[g] + 1 | 0);
-          w[18] = (w[18] + 1 | 0);
-        }
-        w[(q + 11 | 0)] = c;
-        count++;
-      }
-    }
-    HBServices.Go(w, 18);
-    return Math.imul(Math.imul(14, w[7]), w[15]);
-  },
-  Line(w, k, c, x0, y0, z0, x1, y1, z1) {
-    HBServices.Seg(w, 7, k, 0, w[((36456 + Math.imul(c, 4) | 0) + 0 | 0)], x0, y0, z0, x1, y1, z1);
-  },
-  Cable(t, w, k, c) {
-    let ci = (36456 + Math.imul(c, 4) | 0), lv = w[(ci + 1 | 0)], kp = w[58], lane = HBServices.Lane(w, k, c);
-    if (((Math.imul(((lv - k | 0)), w[59]) < 0) || (((k === kp) && (lv < kp))))) return 2;
-    if ((k === kp)) w[(ci + 2 | 0)] = HBServices.Keep(w, w[25], (w[26] + HBServices.Beside(w, c) | 0), 20);
-    w[49] = lane;
-    w[50] = 0;
-    HBServices.Uncover(w, w[(ci + 2 | 0)]);
-    if ((k === kp)) {
-      HBServices.At(w, w[25], w[(ci + 2 | 0)]);
-      HBServices.Line(w, k, c, w[20], w[21], 1500, w[20], w[21], lane);
-    }
-    let cost = 60;
-    if ((lv !== k)) {
-      if (((w[59] > 0) && (w[(36792 + Math.imul(k, 4) | 0)] >= 0))) {
-        if ((HBServices.Dist(w, w[(36792 + Math.imul(k, 4) | 0)], w[((36792 + Math.imul(k, 4) | 0) + 1 | 0)]) < 1000000000)) HBServices.Tap(w, w[(36792 + Math.imul(k, 4) | 0)], (w[((36792 + Math.imul(k, 4) | 0) + 1 | 0)] + HBServices.Beside(w, c) | 0), 1);
-      }
-      if (((w[59] < 0) && (w[(36792 + Math.imul(((k - 1 | 0)), 4) | 0)] >= 0))) {
-        let s = HBServices.DownS(w, k);
-        if ((HBServices.Dist(w, HBServices.DownE(w, k), s) < 1000000000)) HBServices.Tap(w, HBServices.DownE(w, k), HBServices.Keep(w, HBServices.DownE(w, k), (s + HBServices.Beside(w, c) | 0), 20), 1);
-      }
-    }
-    let prev = (-1);
-    for (let d = 0; ((d < w[15]) && (lv === k)); d++) {
-      let q = (21360 + Math.imul(d, 14) | 0);
-      if ((w[(q + 11 | 0)] !== c)) continue;
-      cost = (cost + 60 | 0);
-      if ((w[(q + 0 | 0)] === 3)) {
-        prev = (-1);
-        HBServices.Hang(w, d, k, c, lane);
-        continue;
-      }
-      let e = (w[(q + 2 | 0)] / 2 | 0), s = w[(q + 3 | 0)], up = w[(q + 12 | 0)], z = w[(q + 7 | 0)];
-      if (((up < 0) || (HBServices.Dist(w, e, up) >= 1000000000))) {
-        w[47] = (w[47] + 1 | 0);
-        prev = (-1);
-        continue;
-      }
-      HBServices.At(w, e, s);
-      let x = w[20], y = w[21];
-      HBServices.Line(w, k, c, w[(q + 4 | 0)], w[(q + 5 | 0)], z, x, y, z);
-      if (((((((prev >= 0) && (w[((21360 + Math.imul(prev, 14) | 0) + 0 | 0)] === w[(q + 0 | 0)])) && (w[((21360 + Math.imul(prev, 14) | 0) + 10 | 0)] === w[(q + 10 | 0)])) && (w[(q + 10 | 0)] >= 0)) && (w[((21360 + Math.imul(prev, 14) | 0) + 7 | 0)] === z)) && HBServices.Chain(w, w[(q + 10 | 0)], HBServices.UOf(w, w[((21360 + Math.imul(prev, 14) | 0) + 2 | 0)], w[((21360 + Math.imul(prev, 14) | 0) + 3 | 0)]), HBServices.UOf(w, w[(q + 2 | 0)], s), z, k, c))) {
-        prev = d;
-        continue;
-      }
-      HBServices.At(w, e, up);
-      HBServices.Line(w, k, c, x, y, z, w[20], w[21], z);
-      HBServices.Line(w, k, c, w[20], w[21], z, w[20], w[21], lane);
-      HBServices.Tap(w, e, up, 1);
-      prev = d;
-    }
-    HBServices.Draw(w, 7, 0, w[(ci + 0 | 0)]);
-    return (cost + Math.imul(3, ((w[((80 + Math.imul(k, 10) | 0) + 8 | 0)] - w[((80 + Math.imul(k, 10) | 0) + 7 | 0)] | 0))) | 0);
-  },
-  DownE(w, k) {
-    return w[((36792 + Math.imul(((k - 1 | 0)), 4) | 0) + 2 | 0)];
-  },
-  DownS(w, k) {
-    return w[((36792 + Math.imul(((k - 1 | 0)), 4) | 0) + 3 | 0)];
-  },
-  Chain(w, r, ua, ub, z, k, c) {
-    let len = w[((16160 + Math.imul(r, 8) | 0) + 1 | 0)], way = (ub - ua | 0);
-    if ((way < 0)) way = (way + len | 0);
-    if ((way > (len - way | 0))) {
-      ua = ub;
-      way = (len - way | 0);
-    }
-    if (((way > 6000) || (way === 0))) return false;
-    for (let pass = 0; (pass < 2); pass++) {
-      let u = ua, left = way;
-      while ((left > 0)) {
-        HBServices.Find(w, r, u);
-        let h = w[67], s = w[66], e = (h / 2 | 0), g = (6160 + Math.imul(e, 14) | 0), go = Math.min(left, (((h % 2 | 0) === 0) ? (w[(g + 5 | 0)] - s | 0) : (s - w[(g + 4 | 0)] | 0))), to = (((h % 2 | 0) === 0) ? (s + go | 0) : (s - go | 0));
-        if ((go <= 0)) return false;
-        if ((pass === 0)) {
-          if (!HBServices.Free(w, e, (Math.min(s, to) - 20 | 0), (Math.max(s, to) + 20 | 0), (z - 25 | 0), (z + 25 | 0))) return false;
-        }
-        else {
-          HBServices.At(w, e, s);
-          let x = w[20], y = w[21];
-          HBServices.At(w, e, to);
-          HBServices.Line(w, k, c, x, y, z, w[20], w[21], z);
-        }
-        u = (u + go | 0);
-        left = (left - go | 0);
-      }
-    }
-    return true;
-  },
-  Hang(w, d, k, c, lane) {
-    let q = (21360 + Math.imul(d, 14) | 0), r = w[(q + 10 | 0)], x = w[(q + 4 | 0)], y = w[(q + 5 | 0)], be = (-1), bs = 0;
-    let best = 1E+18;
-    for (let e = w[((80 + Math.imul(k, 10) | 0) + 7 | 0)]; (e < w[((80 + Math.imul(k, 10) | 0) + 8 | 0)]); e++) {
-      if ((((r >= 0) && (w[((13160 + Math.imul(Math.imul(2, e), 3) | 0) + 1 | 0)] !== r)) && (w[((13160 + Math.imul(((Math.imul(2, e) + 1 | 0)), 3) | 0) + 1 | 0)] !== r))) continue;
-      let s = HBServices.Along(w, e, x, y), far = HBServices.Dist(w, e, s);
-      if (((far >= 1000000000) || (((w[((6160 + Math.imul(e, 14) | 0) + 6 | 0)] & 1)) === 0))) continue;
-      HBServices.At(w, e, s);
-      let cost = (HBServices.Off(w, x, y) + (far * 0.3));
-      if (((cost >= best) || HBServices.InHole(w, (k + 1 | 0), x, y, w[20], w[21]))) continue;
-      if (((r >= 0) && ((!HBServices.InRoom(w, r, (x + (((w[20] - x | 0)) * 0.5)), (y + (((w[21] - y | 0)) * 0.5))) || !HBServices.InRoom(w, r, (x + (((w[20] - x | 0)) * 0.9)), (y + (((w[21] - y | 0)) * 0.9))))))) continue;
-      best = cost;
-      be = e;
-      bs = s;
-    }
-    if ((be < 0)) {
-      w[47] = (w[47] + 1 | 0);
-      return;
-    }
-    HBServices.At(w, be, bs);
-    if ((w[(q + 9 | 0)] < 0)) w[(q + 7 | 0)] = lane;
-    HBServices.Line(w, k, c, x, y, w[(q + 7 | 0)], x, y, lane);
-    HBServices.Line(w, k, c, x, y, lane, w[20], w[21], lane);
-    HBServices.Tap(w, be, bs, 1);
-  },
-  RiseUp(w, k) {
-    let o = (36792 + Math.imul(k, 4) | 0), dz = (w[((80 + Math.imul(((k + 1 | 0)), 10) | 0) + 2 | 0)] - w[((80 + Math.imul(k, 10) | 0) + 2 | 0)] | 0);
-    for (let c = 0; (c < w[18]); c++) {
-      if ((w[((36456 + Math.imul(c, 4) | 0) + 1 | 0)] <= k)) continue;
-      let lane = HBServices.Lane(w, k, c);
-      w[22] = w[16];
-      HBServices.At(w, w[o], w[(o + 1 | 0)]);
-      let mx = w[20], my = w[21];
-      HBServices.At(w, w[o], (w[(o + 1 | 0)] + HBServices.Beside(w, c) | 0));
-      let x = w[20], y = w[21];
-      HBServices.At(w, w[(o + 2 | 0)], w[(o + 3 | 0)]);
-      let s = HBServices.Along(w, w[(o + 2 | 0)], ((w[20] + x | 0) - mx | 0), ((w[21] + y | 0) - my | 0));
-      HBServices.At(w, w[(o + 2 | 0)], s);
-      HBServices.Line(w, k, c, x, y, lane, w[20], w[21], lane);
-      HBServices.Line(w, (k + 1 | 0), c, w[20], w[21], (lane - dz | 0), w[20], w[21], HBServices.Lane(w, (k + 1 | 0), c));
-      w[((36456 + Math.imul(c, 4) | 0) + 2 | 0)] = s;
-    }
-  },
-  RiseDown(w, k) {
-    let o = (36792 + Math.imul(((k - 1 | 0)), 4) | 0), dz = (w[((80 + Math.imul(k, 10) | 0) + 2 | 0)] - w[((80 + Math.imul(((k - 1 | 0)), 10) | 0) + 2 | 0)] | 0);
-    for (let c = 0; (c < w[18]); c++) {
-      if ((w[((36456 + Math.imul(c, 4) | 0) + 1 | 0)] >= k)) continue;
-      let below = HBServices.Lane(w, (k - 1 | 0), c), e = ((k === w[58]) ? (w[((21360 + Math.imul(w[46], 14) | 0) + 2 | 0)] / 2 | 0) : HBServices.DownE(w, k)), s = ((k === w[58]) ? HBServices.PanelS(w) : HBServices.DownS(w, k));
-      w[22] = w[16];
-      HBServices.At(w, e, HBServices.Keep(w, e, (s + HBServices.Beside(w, c) | 0), 20));
-      let x = w[20], y = w[21], qs = (w[(o + 1 | 0)] + HBServices.Beside(w, c) | 0);
-      HBServices.Line(w, k, c, x, y, ((k === w[58]) ? 1500 : HBServices.Lane(w, k, c)), x, y, (below - dz | 0));
-      HBServices.At(w, w[o], qs);
-      HBServices.Line(w, (k - 1 | 0), c, x, y, below, w[20], w[21], below);
-      w[((36456 + Math.imul(c, 4) | 0) + 2 | 0)] = qs;
-    }
-  },
-  Devices(w) {
-    for (let d = 0; (d < w[15]); d++) {
-      let q = (21360 + Math.imul(d, 14) | 0), id = w[((80 + Math.imul(w[(q + 1 | 0)], 10) | 0) + 1 | 0)];
-      if ((w[(q + 9 | 0)] >= 0)) continue;
-      let x = w[(q + 4 | 0)], y = w[(q + 5 | 0)], fx = x, fy = y;
-      if ((w[(q + 2 | 0)] >= 0)) {
-        let h = w[(q + 2 | 0)];
-        let half = w[((6160 + Math.imul((h / 2 | 0), 14) | 0) + 11 | 0)];
-        fx = HBGrid.Round((x + (HBServices.FaceX(w, h) * half)));
-        fy = HBGrid.Round((y + (HBServices.FaceY(w, h) * half)));
-      }
-      HBServices.Out(w, 7, id, fx, fy, w[(q + 6 | 0)], x, y, w[(q + 7 | 0)], w[(q + 0 | 0)], ((w[(q + 11 | 0)] < 0) ? 0 : w[((36456 + Math.imul(w[(q + 11 | 0)], 4) | 0) + 0 | 0)]));
-    }
+    if ((worst === 0)) return 0;
+    HBServices.Find(w, r, at);
+    HBServices.At(w, (w[67] / 2 | 0), w[66]);
+    return worst;
   },
   Pipe(t, w, ph) {
     let i = w[3];
@@ -9156,7 +17057,7 @@ export const HBServices = {
     }
     if ((ph === 34)) return HBServices.Drain(t, w);
     if (((ph === 35) || (ph === 38))) {
-      if ((i < Math.imul(2, w[88]))) {
+      if ((i < Math.imul(2, w[98]))) {
         w[3] = (i + 1 | 0);
         return HBServices.Outside(w, i);
       }
@@ -9168,7 +17069,7 @@ export const HBServices = {
           return 1;
         }
         if (!entry) {
-          for (let f = 0; (f < w[14]); f++) if (((w[((17200 + Math.imul(f, 16) | 0) + 1 | 0)] === 0) && (w[((17200 + Math.imul(f, 16) | 0) + 14 | 0)] === 0))) HBServices.Lose(w, f);
+          for (let f = 0; (f < w[14]); f++) if (((w[((18538 + Math.imul(f, 16) | 0) + 1 | 0)] === 0) && (w[((18538 + Math.imul(f, 16) | 0) + 14 | 0)] === 0))) HBServices.Lose(w, f);
           HBServices.Go(w, 37);
           return 5;
         }
@@ -9215,8 +17116,8 @@ export const HBServices = {
       }
       if (((i + 1 | 0) >= w[7])) {
         HBServices.Go(w, 38);
-        let hf = (17200 + Math.imul(w[45], 16) | 0);
-        for (let f = 0; ((f < w[14]) && (w[45] < 0)); f++) if (HBServices.Needs(w, f, 0)) hf = (17200 + Math.imul(f, 16) | 0);
+        let hf = (18538 + Math.imul(w[45], 16) | 0);
+        for (let f = 0; ((f < w[14]) && (w[45] < 0)); f++) if (HBServices.Needs(w, f, 0)) hf = (18538 + Math.imul(f, 16) | 0);
         w[37] = w[(hf + 10 | 0)];
         w[38] = w[(hf + 11 | 0)];
         w[32] = (-1);
@@ -9224,18 +17125,18 @@ export const HBServices = {
         w[48] = 0;
         return 1;
       }
-      w[(36792 + Math.imul(i, 4) | 0)] = (-1);
+      w[(41178 + Math.imul(i, 4) | 0)] = (-1);
       let want = (-1);
-      for (let f = 0; (f < w[14]); f++) if (((HBServices.Wet(w, f) && (w[((17200 + Math.imul(f, 16) | 0) + 1 | 0)] > i)) && (want < 0))) want = f;
+      for (let f = 0; (f < w[14]); f++) if (((HBServices.Wet(w, f) && (w[((18538 + Math.imul(f, 16) | 0) + 1 | 0)] > i)) && (want < 0))) want = f;
       if ((want < 0)) {
         w[3] = (i + 1 | 0);
         return w[14];
       }
-      w[37] = w[((17200 + Math.imul(want, 16) | 0) + 10 | 0)];
-      w[38] = w[((17200 + Math.imul(want, 16) | 0) + 11 | 0)];
+      w[37] = w[((18538 + Math.imul(want, 16) | 0) + 10 | 0)];
+      w[38] = w[((18538 + Math.imul(want, 16) | 0) + 11 | 0)];
       let ax = (-900000), ay = (-900000);
-      for (let k = 0; (k < w[19]); k++) if ((w[((36648 + Math.imul(k, 6) | 0) + 0 | 0)] === i)) {
-        HBServices.At(w, w[((36648 + Math.imul(k, 6) | 0) + 1 | 0)], w[((36648 + Math.imul(k, 6) | 0) + 2 | 0)]);
+      for (let k = 0; (k < w[19]); k++) if ((w[((41034 + Math.imul(k, 6) | 0) + 0 | 0)] === i)) {
+        HBServices.At(w, w[((41034 + Math.imul(k, 6) | 0) + 1 | 0)], w[((41034 + Math.imul(k, 6) | 0) + 2 | 0)]);
         ax = w[20];
         ay = w[21];
         w[37] = ax;
@@ -9248,33 +17149,36 @@ export const HBServices = {
       return w[14];
     }
     if ((ph === 39)) {
-      HBServices.Tree(w, i, w[65], w[66], 2, 40);
+      HBServices.Tree(w, i, w[65], w[66], 2, 41);
+      w[4] = 0;
+      for (let f = 0; (f < w[14]); f++) w[((18538 + Math.imul(f, 16) | 0) + 14 | 0)] = 0;
       return w[8];
     }
+    if ((ph === 41)) return HBServices.Grow(w, i);
     return HBServices.Net(t, w, i);
   },
   Wet(w, f) {
-    return (HBServices.UsesWater(w[((17200 + Math.imul(f, 16) | 0) + 8 | 0)]) && (w[((17200 + Math.imul(f, 16) | 0) + 14 | 0)] !== (-9)));
+    return (HBServices.UsesWater(w[((18538 + Math.imul(f, 16) | 0) + 8 | 0)]) && (w[((18538 + Math.imul(f, 16) | 0) + 14 | 0)] !== (-9)));
   },
   Needs(w, f, type) {
-    let k = w[((17200 + Math.imul(f, 16) | 0) + 8 | 0)];
-    if ((!HBServices.Wet(w, f) || (((w[((17200 + Math.imul(f, 16) | 0) + 12 | 0)] & ((1 << type)))) !== 0))) return false;
+    let k = w[((18538 + Math.imul(f, 16) | 0) + 8 | 0)];
+    if ((!HBServices.Wet(w, f) || (((w[((18538 + Math.imul(f, 16) | 0) + 12 | 0)] & ((1 << type)))) !== 0))) return false;
     if ((type === 0)) return (k !== 15);
     if ((type === 1)) return ((k !== 8) && (f !== w[45]));
     return (k !== 12);
   },
   Lose(w, f) {
-    if ((w[((17200 + Math.imul(f, 16) | 0) + 14 | 0)] === (-9))) return;
-    w[((17200 + Math.imul(f, 16) | 0) + 14 | 0)] = (-9);
+    if ((w[((18538 + Math.imul(f, 16) | 0) + 14 | 0)] === (-9))) return;
+    w[((18538 + Math.imul(f, 16) | 0) + 14 | 0)] = (-9);
     w[47] = (w[47] + 1 | 0);
-    if ((w[((17200 + Math.imul(f, 16) | 0) + 8 | 0)] !== 12)) w[57] = (w[57] - 1 | 0);
+    if ((w[((18538 + Math.imul(f, 16) | 0) + 8 | 0)] !== 12)) w[57] = (w[57] - 1 | 0);
   },
   LoseStack(w, stack) {
-    w[((36648 + Math.imul(stack, 6) | 0) + 4 | 0)] = 1;
+    w[((41034 + Math.imul(stack, 6) | 0) + 4 | 0)] = 1;
     for (let f = 0; (f < w[14]); f++) {
-      if (((w[((17200 + Math.imul(f, 16) | 0) + 14 | 0)] !== 2) || (w[((17200 + Math.imul(f, 16) | 0) + 1 | 0)] === 0))) continue;
-      let s = w[((17200 + Math.imul(f, 16) | 0) + 6 | 0)];
-      while (((s >= 0) && (s !== stack))) s = w[((36648 + Math.imul(s, 6) | 0) + 5 | 0)];
+      if (((w[((18538 + Math.imul(f, 16) | 0) + 14 | 0)] !== 2) || (w[((18538 + Math.imul(f, 16) | 0) + 1 | 0)] === 0))) continue;
+      let s = w[((18538 + Math.imul(f, 16) | 0) + 6 | 0)];
+      while (((s >= 0) && (s !== stack))) s = w[((41034 + Math.imul(s, 6) | 0) + 5 | 0)];
       if ((s === stack)) HBServices.Lose(w, f);
     }
   },
@@ -9286,10 +17190,10 @@ export const HBServices = {
     if (((i === 0) && (w[48] === 0))) {
       let uses = 0;
       let hot = false;
-      for (let f = 0; (f < w[14]); f++) if (((w[((17200 + Math.imul(f, 16) | 0) + 8 | 0)] === 12) && (w[45] < 0))) w[45] = f;
+      for (let f = 0; (f < w[14]); f++) if (((w[((18538 + Math.imul(f, 16) | 0) + 8 | 0)] === 12) && (w[45] < 0))) w[45] = f;
       w[57] = 0;
       for (let f = 0; (f < w[14]); f++) {
-        let k = w[((17200 + Math.imul(f, 16) | 0) + 8 | 0)];
+        let k = w[((18538 + Math.imul(f, 16) | 0) + 8 | 0)];
         if ((!HBServices.UsesWater(k) || (k === 12))) continue;
         uses++;
         if (((HBServices.Needs(w, f, 0) || HBServices.Needs(w, f, 1)) || HBServices.Needs(w, f, 2))) w[57] = (w[57] + 1 | 0);
@@ -9305,9 +17209,9 @@ export const HBServices = {
         return w[14];
       }
     }
-    if ((i < Math.imul(2, w[88]))) {
+    if ((i < Math.imul(2, w[98]))) {
       w[3] = (i + 1 | 0);
-      return HBServices.Spot(t, w, i, 300, 1000, 0);
+      return HBServices.Spot(t, w, i, 300, 1000);
     }
     if ((w[32] < 0)) {
       w[48] = (w[48] + 1 | 0);
@@ -9315,8 +17219,8 @@ export const HBServices = {
       return ((w[48] > 1) ? HBServices.Stop(w, (-5)) : 1);
     }
     if ((w[14] >= 260)) return HBServices.Stop(w, (-7));
-    let q = (17200 + Math.imul(w[14], 16) | 0), h = w[67], e = (h / 2 | 0), type = 12, size = HBSchema.FurnitureSize(type, 1), turn = 0;
-    let nx = HBServices.FaceX(w, h), ny = HBServices.FaceY(w, h), best = (-2), off = ((w[((6160 + Math.imul(e, 14) | 0) + 11 | 0)] + 40 | 0) + (size * 0.5));
+    let q = (18538 + Math.imul(w[14], 16) | 0), h = w[67], e = (h / 2 | 0), type = 12, size = HBSchema.FurnitureSize(type, 1), turn = 0;
+    let nx = HBServices.FaceX(w, h), ny = HBServices.FaceY(w, h), best = (-2), off = ((w[((6978 + Math.imul(e, 14) | 0) + 11 | 0)] + 40 | 0) + (size * 0.5));
     for (let r = 0; (r < 360); r = (r + 15 | 0)) {
       let c = ((HBStore.Cos(r) * nx) + (HBStore.Sin(r) * ny));
       if ((c > best)) {
@@ -9328,7 +17232,7 @@ export const HBServices = {
     for (let c = 0; (c < 16); c++) w[(q + c | 0)] = 0;
     w[(q + 0 | 0)] = (-1);
     w[(q + 8 | 0)] = type;
-    w[(q + 2 | 0)] = w[((13160 + Math.imul(h, 3) | 0) + 1 | 0)];
+    w[(q + 2 | 0)] = w[((13978 + Math.imul(h, 3) | 0) + 1 | 0)];
     w[(q + 3 | 0)] = h;
     w[(q + 4 | 0)] = w[33];
     w[(q + 5 | 0)] = (w[33] - 280 | 0);
@@ -9339,7 +17243,7 @@ export const HBServices = {
     w[(q + 11 | 0)] = HBGrid.Round((w[21] + (ny * off)));
     w[45] = w[14];
     w[14] = (w[14] + 1 | 0);
-    HBServices.Out(w, 6, w[81], w[(q + 10 | 0)], w[(q + 11 | 0)], turn, type, HBSchema.FurnitureSize(type, 0), size, HBSchema.FurnitureSize(type, 2), 0);
+    HBServices.Out(w, 6, w[91], w[(q + 10 | 0)], w[(q + 11 | 0)], turn, type, HBSchema.FurnitureSize(type, 0), size, HBSchema.FurnitureSize(type, 2), 0);
     HBServices.ToDrains(w);
     return (100 + HBServices.Fixture(t, w, w[45]) | 0);
   },
@@ -9357,7 +17261,7 @@ export const HBServices = {
     return 520;
   },
   Fixture(t, w, f) {
-    let q = (17200 + Math.imul(f, 16) | 0), type = w[(q + 8 | 0)], lv = w[(q + 1 | 0)];
+    let q = (18538 + Math.imul(f, 16) | 0), type = w[(q + 8 | 0)], lv = w[(q + 1 | 0)];
     if (!HBServices.UsesWater(type)) return 1;
     w[(q + 14 | 0)] = 0;
     w[(q + 13 | 0)] = 0;
@@ -9384,7 +17288,7 @@ export const HBServices = {
       if (!found) w[(q + 7 | 0)] = 401;
     }
     let reach = (Math.max(HBServices.Half(t, w, f, 0), HBServices.Half(t, w, f, 1)) + 250);
-    let end = HBStore.At(t[0]), id = w[((80 + Math.imul(lv, 10) | 0) + 1 | 0)];
+    let end = HBStore.At(t[0]), id = w[((90 + Math.imul(lv, 11) | 0) + 1 | 0)];
     for (let o = 8; (o < end); o = (o + 12 | 0)) {
       if ((((t[(o + 1 | 0)] !== 8) || (t[(o + 11 | 0)] === 1)) || (t[(o + 2 | 0)] !== id))) continue;
       for (let side = 0; (side < 2); side++) {
@@ -9395,12 +17299,12 @@ export const HBServices = {
     return (cost + Math.imul(2, t[0]) | 0);
   },
   Reach(t, w, f, s) {
-    let q = (17200 + Math.imul(f, 16) | 0), h = w[(q + 3 | 0)], e = (h / 2 | 0);
+    let q = (18538 + Math.imul(f, 16) | 0), h = w[(q + 3 | 0)], e = (h / 2 | 0);
     let c = HBStore.Cos(w[(q + 15 | 0)]), sn = HBStore.Sin(w[(q + 15 | 0)]), hd = (HBServices.Half(t, w, f, 0) - 60), hw = (HBServices.Half(t, w, f, 1) - 30), nx = HBServices.FaceX(w, h), ny = HBServices.FaceY(w, h);
     if ((w[(q + 7 | 0)] > 400)) return false;
     HBServices.At(w, e, s);
     let x = w[20], y = w[21];
-    for (let d = w[((6160 + Math.imul(e, 14) | 0) + 11 | 0)]; (d <= ((w[((6160 + Math.imul(e, 14) | 0) + 11 | 0)] + 400 | 0) + 100 | 0)); d = (d + 20 | 0)) {
+    for (let d = w[((6978 + Math.imul(e, 14) | 0) + 11 | 0)]; (d <= ((w[((6978 + Math.imul(e, 14) | 0) + 11 | 0)] + 400 | 0) + 100 | 0)); d = (d + 20 | 0)) {
       let px = ((x + (nx * d)) - w[(q + 10 | 0)]), py = ((y + (ny * d)) - w[(q + 11 | 0)]);
       if (((Math.abs(((px * c) + (py * sn))) > hd) || (Math.abs(((py * c) - (px * sn))) > hw))) continue;
       w[20] = HBGrid.Round((x + (nx * d)));
@@ -9418,8 +17322,8 @@ export const HBServices = {
   Cluster(w) {
     let k = w[3], seed = 1000000000;
     if ((k === 0)) {
-      for (let s = 0; (s < w[19]); s++) if (((seed === 1000000000) && (w[((36648 + Math.imul(s, 6) | 0) + 0 | 0)] === 0))) seed = ((-1) - s | 0);
-      for (let pass = 0; (pass < 2); pass++) for (let f = 0; (f < w[14]); f++) if (((((seed === 1000000000) && (w[((17200 + Math.imul(f, 16) | 0) + 1 | 0)] === 0)) && HBServices.Needs(w, f, 2)) && (((pass === 1) || (w[((17200 + Math.imul(f, 16) | 0) + 8 | 0)] === 8))))) seed = f;
+      for (let s = 0; (s < w[19]); s++) if (((seed === 1000000000) && (w[((41034 + Math.imul(s, 6) | 0) + 0 | 0)] === 0))) seed = ((-1) - s | 0);
+      for (let pass = 0; (pass < 2); pass++) for (let f = 0; (f < w[14]); f++) if (((((seed === 1000000000) && (w[((18538 + Math.imul(f, 16) | 0) + 1 | 0)] === 0)) && HBServices.Needs(w, f, 2)) && (((pass === 1) || (w[((18538 + Math.imul(f, 16) | 0) + 8 | 0)] === 8))))) seed = f;
       if ((seed === 1000000000)) {
         HBServices.Go(w, 36);
         return 5;
@@ -9434,8 +17338,8 @@ export const HBServices = {
       w[43] = (-900000);
       return (5 + w[14] | 0);
     }
-    for (let s = 0; (s < w[19]); s++) if ((((seed === 1000000000) && (w[((36648 + Math.imul(s, 6) | 0) + 0 | 0)] === k)) && (w[((36648 + Math.imul(s, 6) | 0) + 4 | 0)] === 0))) seed = ((-1) - s | 0);
-    for (let pass = 0; (pass < 2); pass++) for (let f = 0; (f < w[14]); f++) if ((((((seed === 1000000000) && (w[((17200 + Math.imul(f, 16) | 0) + 1 | 0)] === k)) && (w[((17200 + Math.imul(f, 16) | 0) + 14 | 0)] === 0)) && HBServices.Needs(w, f, 2)) && (((pass === 1) || (w[((17200 + Math.imul(f, 16) | 0) + 8 | 0)] === 8))))) seed = f;
+    for (let s = 0; (s < w[19]); s++) if ((((seed === 1000000000) && (w[((41034 + Math.imul(s, 6) | 0) + 0 | 0)] === k)) && (w[((41034 + Math.imul(s, 6) | 0) + 4 | 0)] === 0))) seed = ((-1) - s | 0);
+    for (let pass = 0; (pass < 2); pass++) for (let f = 0; (f < w[14]); f++) if ((((((seed === 1000000000) && (w[((18538 + Math.imul(f, 16) | 0) + 1 | 0)] === k)) && (w[((18538 + Math.imul(f, 16) | 0) + 14 | 0)] === 0)) && HBServices.Needs(w, f, 2)) && (((pass === 1) || (w[((18538 + Math.imul(f, 16) | 0) + 8 | 0)] === 8))))) seed = f;
     if ((seed === 1000000000)) {
       w[3] = (k - 1 | 0);
       return (5 + w[14] | 0);
@@ -9446,13 +17350,13 @@ export const HBServices = {
     return (5 + w[14] | 0);
   },
   Target(w, seed) {
-    if ((seed < 0)) HBServices.At(w, w[((36648 + Math.imul((((-1) - seed | 0)), 6) | 0) + 1 | 0)], w[((36648 + Math.imul((((-1) - seed | 0)), 6) | 0) + 2 | 0)]);
-    else HBServices.At(w, (w[((17200 + Math.imul(seed, 16) | 0) + 3 | 0)] / 2 | 0), w[((17200 + Math.imul(seed, 16) | 0) + 9 | 0)]);
+    if ((seed < 0)) HBServices.At(w, w[((41034 + Math.imul((((-1) - seed | 0)), 6) | 0) + 1 | 0)], w[((41034 + Math.imul((((-1) - seed | 0)), 6) | 0) + 2 | 0)]);
+    else HBServices.At(w, (w[((18538 + Math.imul(seed, 16) | 0) + 3 | 0)] / 2 | 0), w[((18538 + Math.imul(seed, 16) | 0) + 9 | 0)]);
     w[37] = w[20];
     w[38] = w[21];
   },
   Across(t, w, f) {
-    let q = (17200 + Math.imul(f, 16) | 0), e = (w[(q + 3 | 0)] / 2 | 0), s = w[(q + 9 | 0)];
+    let q = (18538 + Math.imul(f, 16) | 0), e = (w[(q + 3 | 0)] / 2 | 0), s = w[(q + 9 | 0)];
     if ((!HBServices.FromFloor(w[(q + 8 | 0)]) && HBServices.Reach(t, w, f, s))) return 0;
     HBServices.At(w, e, s);
     return HBGrid.Round(HBServices.Off(w, w[(q + 10 | 0)], w[(q + 11 | 0)]));
@@ -9460,7 +17364,7 @@ export const HBServices = {
   Drain(t, w) {
     let k = w[24], seed = w[62], cost = 50, far = 1, joined = 0;
     for (let f = 0; (f < w[14]); f++) {
-      let q = (17200 + Math.imul(f, 16) | 0);
+      let q = (18538 + Math.imul(f, 16) | 0);
       if ((((w[(q + 1 | 0)] !== k) || (w[(q + 14 | 0)] !== 0)) || !HBServices.Needs(w, f, 2))) continue;
       cost = (cost + 40 | 0);
       let e = (w[(q + 3 | 0)] / 2 | 0), d = HBServices.Dist(w, e, w[(q + 9 | 0)]);
@@ -9477,7 +17381,7 @@ export const HBServices = {
       w[(q + 14 | 0)] = 1;
     }
     for (let s = 0; (s < w[19]); s++) {
-      let q = (36648 + Math.imul(s, 6) | 0);
+      let q = (41034 + Math.imul(s, 6) | 0);
       if (((w[(q + 0 | 0)] !== k) || (w[(q + 4 | 0)] !== 0))) continue;
       let d = HBServices.Dist(w, w[(q + 1 | 0)], w[(q + 2 | 0)]);
       if ((d >= 1000000000)) {
@@ -9489,12 +17393,12 @@ export const HBServices = {
       w[(q + 4 | 0)] = 2;
       joined++;
     }
-    let top = ((k === 0) ? (-Math.max(200, (w[89] + 60 | 0)) | 0) : (-140)), room = ((k === 0) ? 1500 : Math.max(60, ((w[((80 + Math.imul(k, 10) | 0) + 9 | 0)] + (-140) | 0) - 40 | 0)));
+    let top = ((k === 0) ? (-Math.max(200, (w[99] + 60 | 0)) | 0) : (-140)), room = ((k === 0) ? 1500 : Math.max(60, ((w[((90 + Math.imul(k, 11) | 0) + 9 | 0)] + (-140) | 0) - 40 | 0)));
     w[50] = Math.max(10, Math.min(20, (Math.imul(room, 1000) / far | 0)));
     w[49] = (top - HBGrid.Round(((far * w[50]) / 1000)) | 0);
     HBServices.Uncover(w, w[26]);
     for (let f = 0; (f < w[14]); f++) {
-      let q = (17200 + Math.imul(f, 16) | 0);
+      let q = (18538 + Math.imul(f, 16) | 0);
       if (((w[(q + 1 | 0)] !== k) || (w[(q + 14 | 0)] !== 1))) continue;
       cost = (cost + 60 | 0);
       w[(q + 14 | 0)] = 2;
@@ -9518,7 +17422,7 @@ export const HBServices = {
       if ((((k > 0) && (joined === 0)) && (HBServices.Dist(w, e, s) < (((type === 8) ? 3600 : 2400))))) w[(q + 13 | 0)] = 1;
     }
     for (let s = 0; (s < w[19]); s++) {
-      let q = (36648 + Math.imul(s, 6) | 0);
+      let q = (41034 + Math.imul(s, 6) | 0);
       if (((w[(q + 0 | 0)] !== k) || (w[(q + 4 | 0)] !== 2))) continue;
       w[(q + 4 | 0)] = 1;
       w[(q + 5 | 0)] = w[19];
@@ -9536,12 +17440,12 @@ export const HBServices = {
     }
     if ((w[19] >= 24)) return HBServices.Stop(w, (-7));
     HBServices.At(w, w[32], w[33]);
-    let link = (w[49] - HBGrid.Round((((HBServices.Off(w, rx, ry) * 20) / 1000) + 0.49)) | 0), n = (36648 + Math.imul(w[19], 6) | 0);
+    let link = (w[49] - HBGrid.Round((((HBServices.Off(w, rx, ry) * 20) / 1000) + 0.49)) | 0), n = (41034 + Math.imul(w[19], 6) | 0);
     HBServices.Water(w, k, 2, 80, rx, ry, w[49], w[20], w[21], link);
     w[(n + 0 | 0)] = (k - 1 | 0);
     w[(n + 1 | 0)] = w[32];
     w[(n + 2 | 0)] = w[33];
-    w[(n + 3 | 0)] = ((link + w[((80 + Math.imul(k, 10) | 0) + 2 | 0)] | 0) - w[((80 + Math.imul(((k - 1 | 0)), 10) | 0) + 2 | 0)] | 0);
+    w[(n + 3 | 0)] = ((link + w[((90 + Math.imul(k, 11) | 0) + 2 | 0)] | 0) - w[((90 + Math.imul(((k - 1 | 0)), 11) | 0) + 2 | 0)] | 0);
     w[(n + 4 | 0)] = 0;
     w[(n + 5 | 0)] = (-1);
     w[19] = (w[19] + 1 | 0);
@@ -9549,7 +17453,7 @@ export const HBServices = {
       if (HBServices.Clear(t, w, k, w[34], w[35], 0)) {
         HBServices.ToRoof(w, k, rx, ry, w[49]);
       }
-      else for (let f = 0; (f < w[14]); f++) if ((w[((17200 + Math.imul(f, 16) | 0) + 1 | 0)] === k)) w[((17200 + Math.imul(f, 16) | 0) + 13 | 0)] = 0;
+      else for (let f = 0; (f < w[14]); f++) if ((w[((18538 + Math.imul(f, 16) | 0) + 1 | 0)] === k)) w[((18538 + Math.imul(f, 16) | 0) + 13 | 0)] = 0;
     }
     w[2] = 32;
     w[3] = k;
@@ -9557,14 +17461,14 @@ export const HBServices = {
     return (cost + 50 | 0);
   },
   ToRoof(w, k, x, y, z) {
-    let l = (80 + Math.imul(((w[7] - 1 | 0)), 10) | 0);
-    HBServices.Water(w, k, 3, 50, x, y, z, x, y, Math.min(7900, (((w[(l + 2 | 0)] + w[(l + 3 | 0)] | 0) + 700 | 0) - w[((80 + Math.imul(k, 10) | 0) + 2 | 0)] | 0)));
+    let l = (90 + Math.imul(((w[7] - 1 | 0)), 11) | 0);
+    HBServices.Water(w, k, 3, 50, x, y, z, x, y, Math.min(7900, (((w[(l + 2 | 0)] + w[(l + 3 | 0)] | 0) + 700 | 0) - w[((90 + Math.imul(k, 11) | 0) + 2 | 0)] | 0)));
     w[56] = (w[56] + 1 | 0);
   },
   Vent(t, w, f) {
-    let q = (17200 + Math.imul(f, 16) | 0);
+    let q = (18538 + Math.imul(f, 16) | 0);
     if (((w[(q + 14 | 0)] !== 2) || (w[(q + 13 | 0)] !== 0))) return 1;
-    let k = w[(q + 1 | 0)], e = (w[(q + 3 | 0)] / 2 | 0), s = w[(q + 9 | 0)], g = (6160 + Math.imul(e, 14) | 0), from = ((HBServices.FromFloor(w[(q + 8 | 0)]) || (HBServices.Across(t, w, f) > 0)) ? w[(q + 5 | 0)] : 450), cost = 50;
+    let k = w[(q + 1 | 0)], e = (w[(q + 3 | 0)] / 2 | 0), s = w[(q + 9 | 0)], g = (6978 + Math.imul(e, 14) | 0), from = ((HBServices.FromFloor(w[(q + 8 | 0)]) || (HBServices.Across(t, w, f) > 0)) ? w[(q + 5 | 0)] : 450), cost = 50;
     w[22] = w[16];
     HBServices.At(w, e, s);
     let x = w[20], y = w[21], at = (-1), high = 0;
@@ -9603,7 +17507,7 @@ export const HBServices = {
       else HBServices.Water(w, k, v, 50, w[(q + 10 | 0)], w[(q + 11 | 0)], (HBServices.FromFloor(w[(q + 8 | 0)]) ? 40 : 450), w[(q + 10 | 0)], w[(q + 11 | 0)], (HBServices.FromFloor(w[(q + 8 | 0)]) ? 300 : 700));
     }
     for (let o = 0; (o < w[14]); o++) {
-      let p = (17200 + Math.imul(o, 16) | 0);
+      let p = (18538 + Math.imul(o, 16) | 0);
       if ((((w[(p + 1 | 0)] !== k) || (w[(p + 14 | 0)] !== 2)) || (w[(p + 13 | 0)] !== 0))) continue;
       HBServices.At(w, (w[(p + 3 | 0)] / 2 | 0), w[(p + 9 | 0)]);
       if ((HBServices.Off(w, x, y) <= (((w[(p + 8 | 0)] === 8) ? 3000 : 2000)))) w[(p + 13 | 0)] = 1;
@@ -9612,15 +17516,33 @@ export const HBServices = {
     return (cost + Math.imul(w[14], 4) | 0);
   },
   Outside(w, h) {
-    if (((w[((13160 + Math.imul(h, 3) | 0) + 1 | 0)] >= 0) || (((w[((6160 + Math.imul((h / 2 | 0), 14) | 0) + 6 | 0)] & 2)) === 0))) return 1;
+    if (((w[((13978 + Math.imul(h, 3) | 0) + 1 | 0)] >= 0) || (((w[((6978 + Math.imul((h / 2 | 0), 14) | 0) + 6 | 0)] & 2)) === 0))) return 1;
     let e = (h / 2 | 0), s = HBServices.Keep(w, e, HBServices.Along(w, e, w[37], w[38]), 200);
     for (let k = 0; (k < 2); k++) {
       HBServices.At(w, e, s);
       if ((HBServices.Off(w, w[42], w[43]) >= 450)) break;
-      s = HBServices.Keep(w, e, (s + (((s > (((w[((6160 + Math.imul(e, 14) | 0) + 4 | 0)] + w[((6160 + Math.imul(e, 14) | 0) + 5 | 0)] | 0)) / 2 | 0)) ? (-500) : 500)) | 0), 200);
+      s = HBServices.Keep(w, e, (s + (((s > (((w[((6978 + Math.imul(e, 14) | 0) + 4 | 0)] + w[((6978 + Math.imul(e, 14) | 0) + 5 | 0)] | 0)) / 2 | 0)) ? (-500) : 500)) | 0), 200);
     }
     HBServices.At(w, e, s);
     let d = HBServices.Off(w, w[37], w[38]);
+    if ((w[2] === 35)) {
+      let here = w[20], there = w[21], n = 0;
+      let sum = 0;
+      for (let f = 0; (f < w[14]); f++) if (((w[((18538 + Math.imul(f, 16) | 0) + 1 | 0)] === 0) && HBServices.Needs(w, f, 2))) {
+        let l = (Math.abs((w[((18538 + Math.imul(f, 16) | 0) + 10 | 0)] - here | 0)) + Math.abs((w[((18538 + Math.imul(f, 16) | 0) + 11 | 0)] - there | 0)) | 0);
+        sum = (sum + l);
+        n++;
+      }
+      for (let k = 0; (k < w[19]); k++) if ((w[((41034 + Math.imul(k, 6) | 0) + 0 | 0)] === 0)) {
+        HBServices.At(w, w[((41034 + Math.imul(k, 6) | 0) + 1 | 0)], w[((41034 + Math.imul(k, 6) | 0) + 2 | 0)]);
+        let l = (Math.abs((w[20] - here | 0)) + Math.abs((w[21] - there | 0)) | 0);
+        sum = (sum + l);
+        n++;
+      }
+      w[20] = here;
+      w[21] = there;
+      if ((n > 0)) d = (sum / n);
+    }
     if (((d >= w[36]) || (((w[48] === 0) && (HBServices.Off(w, w[42], w[43]) < 450))))) return 10;
     if ((HBServices.RoomAt(w, 0, (w[20] + (HBServices.FaceX(w, h) * 1200)), (w[21] + (HBServices.FaceY(w, h) * 1200))) >= 0)) return 40;
     w[36] = HBGrid.Round(d);
@@ -9628,6 +17550,56 @@ export const HBServices = {
     w[33] = s;
     w[67] = h;
     return 40;
+  },
+  Grow(w, k) {
+    let type = w[61], up = (41178 + Math.imul(k, 4) | 0), off = ((type === 0) ? (-45) : 45), best = (-1), least = 1000000000, be = 0, bs = 0, cost = 10;
+    for (let f = 0; (f < w[14]); f++) {
+      let q = (18538 + Math.imul(f, 16) | 0);
+      if ((((w[(q + 14 | 0)] !== 0) || (w[(q + 1 | 0)] !== k)) || !HBServices.Needs(w, f, type))) continue;
+      let e = (w[(q + 3 | 0)] / 2 | 0), s = HBServices.Aside(w, w[(q + 3 | 0)], w[(q + 9 | 0)], type), d = HBServices.Dist(w, e, s);
+      cost = (cost + 20 | 0);
+      if ((d < least)) {
+        least = d;
+        best = f;
+        be = e;
+        bs = s;
+      }
+    }
+    let above = false;
+    for (let f = 0; ((f < w[14]) && (((w[4] & 1)) === 0)); f++) if (((w[((18538 + Math.imul(f, 16) | 0) + 1 | 0)] > k) && HBServices.Needs(w, f, type))) above = true;
+    if (((above && (w[59] > 0)) && (w[up] >= 0))) {
+      let d = HBServices.Dist(w, w[up], (w[(up + 1 | 0)] + off | 0));
+      if ((d < least)) {
+        least = d;
+        best = 260;
+        be = w[up];
+        bs = (w[(up + 1 | 0)] + off | 0);
+      }
+    }
+    if ((best < 0)) {
+      w[2] = 40;
+      return cost;
+    }
+    if ((best === 260)) w[4] = (w[4] | 1);
+    else w[((18538 + Math.imul(best, 16) | 0) + 14 | 0)] = 1;
+    if ((be === w[25])) return cost;
+    let g = (6978 + Math.imul(be, 14) | 0), a = (3778 + Math.imul(w[(g + 0 | 0)], 8) | 0), b = (3778 + Math.imul(w[(g + 1 | 0)], 8) | 0), n = ((((w[(a + 2 | 0)] + bs | 0) - w[(g + 4 | 0)] | 0) <= ((w[(b + 2 | 0)] + w[(g + 5 | 0)] | 0) - bs | 0)) ? w[(g + 0 | 0)] : w[(g + 1 | 0)]);
+    for (let guard = 0; (guard < 400); guard++) {
+      let q = (3778 + Math.imul(n, 8) | 0), pe = w[(q + 3 | 0)];
+      if ((w[(q + 2 | 0)] === 0)) break;
+      w[(q + 2 | 0)] = 0;
+      if ((pe === w[25])) break;
+      if ((pe <= (-2))) n = ((-2) - pe | 0);
+      else n = ((w[((6978 + Math.imul(pe, 14) | 0) + 0 | 0)] === n) ? w[((6978 + Math.imul(pe, 14) | 0) + 1 | 0)] : w[((6978 + Math.imul(pe, 14) | 0) + 0 | 0)]);
+    }
+    let lv = (90 + Math.imul(k, 11) | 0);
+    for (let m = w[(lv + 5 | 0)]; (m < w[(lv + 6 | 0)]); m++) {
+      let q = (3778 + Math.imul(m, 8) | 0);
+      w[(q + 4 | 0)] = 0;
+      if ((w[(q + 2 | 0)] !== 0)) w[(q + 2 | 0)] = ((w[(q + 3 | 0)] === w[25]) ? w[(q + 2 | 0)] : 1000000000);
+    }
+    w[2] = 50;
+    return ((cost + w[(lv + 6 | 0)] | 0) - w[(lv + 5 | 0)] | 0);
   },
   LaneOf(type) {
     return ((type === 0) ? (-40) : (-90));
@@ -9637,7 +17609,7 @@ export const HBServices = {
     return HBServices.Keep(w, (h / 2 | 0), (s + (((type === 1) ? left : (-left | 0))) | 0), 20);
   },
   Net(t, w, k) {
-    let type = w[61], lane = HBServices.LaneOf(type), cost = 40, up = (36792 + Math.imul(k, 4) | 0), down = (36792 + Math.imul(((k - 1 | 0)), 4) | 0), off = ((type === 0) ? (-45) : 45);
+    let type = w[61], lane = HBServices.LaneOf(type), cost = 40, up = (41178 + Math.imul(k, 4) | 0), down = (41178 + Math.imul(((k - 1 | 0)), 4) | 0), off = ((type === 0) ? (-45) : 45);
     w[49] = lane;
     w[50] = 0;
     HBServices.Uncover(w, w[26]);
@@ -9645,7 +17617,7 @@ export const HBServices = {
     let above = false, below = false;
     for (let f = 0; (f < w[14]); f++) {
       if (!HBServices.Needs(w, f, type)) continue;
-      let q = (17200 + Math.imul(f, 16) | 0);
+      let q = (18538 + Math.imul(f, 16) | 0);
       if ((w[(q + 1 | 0)] > k)) above = true;
       if ((w[(q + 1 | 0)] < k)) below = true;
       if ((w[(q + 1 | 0)] !== k)) continue;
@@ -9670,13 +17642,13 @@ export const HBServices = {
     }
     HBServices.Draw(w, 8, type, 22);
     if (goDown) {
-      dz = (w[((80 + Math.imul(k, 10) | 0) + 2 | 0)] - w[((80 + Math.imul(((k - 1 | 0)), 10) | 0) + 2 | 0)] | 0);
+      dz = (w[((90 + Math.imul(k, 11) | 0) + 2 | 0)] - w[((90 + Math.imul(((k - 1 | 0)), 11) | 0) + 2 | 0)] | 0);
       HBServices.At(w, w[(down + 2 | 0)], ds);
       HBServices.Water(w, k, type, 22, w[20], w[21], lane, qx, qy, lane);
       HBServices.Water(w, (k - 1 | 0), type, 22, qx, qy, (lane + dz | 0), qx, qy, lane);
     }
     if (goUp) {
-      dz = (w[((80 + Math.imul(((k + 1 | 0)), 10) | 0) + 2 | 0)] - w[((80 + Math.imul(k, 10) | 0) + 2 | 0)] | 0);
+      dz = (w[((90 + Math.imul(((k + 1 | 0)), 11) | 0) + 2 | 0)] - w[((90 + Math.imul(k, 11) | 0) + 2 | 0)] | 0);
       HBServices.At(w, w[up], (w[(up + 1 | 0)] + off | 0));
       qx = w[20];
       qy = w[21];
@@ -9695,10 +17667,10 @@ export const HBServices = {
       w[59] = (-1);
       k = w[58];
     }
-    for (let f = 0; (f < w[14]); f++) if ((HBServices.Needs(w, f, type) && (w[((17200 + Math.imul(f, 16) | 0) + 1 | 0)] < k))) goDown = true;
-    if ((((k > 0) && goDown) && (w[(36792 + Math.imul(((k - 1 | 0)), 4) | 0)] >= 0))) {
-      w[65] = w[(36792 + Math.imul(((k - 1 | 0)), 4) | 0)];
-      w[66] = (w[((36792 + Math.imul(((k - 1 | 0)), 4) | 0) + 1 | 0)] + off | 0);
+    for (let f = 0; (f < w[14]); f++) if ((HBServices.Needs(w, f, type) && (w[((18538 + Math.imul(f, 16) | 0) + 1 | 0)] < k))) goDown = true;
+    if ((((k > 0) && goDown) && (w[(41178 + Math.imul(((k - 1 | 0)), 4) | 0)] >= 0))) {
+      w[65] = w[(41178 + Math.imul(((k - 1 | 0)), 4) | 0)];
+      w[66] = (w[((41178 + Math.imul(((k - 1 | 0)), 4) | 0) + 1 | 0)] + off | 0);
       w[3] = (k - 1 | 0);
       w[2] = 39;
       return cost;
@@ -9707,7 +17679,7 @@ export const HBServices = {
       HBServices.Go(w, 60);
       return cost;
     }
-    let hq = (17200 + Math.imul(w[45], 16) | 0);
+    let hq = (18538 + Math.imul(w[45], 16) | 0);
     if (((w[45] < 0) || (w[(hq + 14 | 0)] === (-9)))) {
       HBServices.Go(w, 60);
       return cost;
@@ -9722,10 +17694,10 @@ export const HBServices = {
     return cost;
   },
   MissAbove(w, k, type) {
-    for (let f = 0; (f < w[14]); f++) if (((w[((17200 + Math.imul(f, 16) | 0) + 1 | 0)] > k) && HBServices.Needs(w, f, type))) HBServices.Lose(w, f);
+    for (let f = 0; (f < w[14]); f++) if (((w[((18538 + Math.imul(f, 16) | 0) + 1 | 0)] > k) && HBServices.Needs(w, f, type))) HBServices.Lose(w, f);
   },
   Supply(t, w, f, type, lane, tap) {
-    let q = (17200 + Math.imul(f, 16) | 0), h = w[(q + 3 | 0)], e = (h / 2 | 0), k = w[(q + 1 | 0)], s = HBServices.Aside(w, h, w[(q + 9 | 0)], type), z = HBServices.StubZ(w[(q + 8 | 0)]), size = ((w[(q + 8 | 0)] === 12) ? 22 : 16);
+    let q = (18538 + Math.imul(f, 16) | 0), h = w[(q + 3 | 0)], e = (h / 2 | 0), k = w[(q + 1 | 0)], s = HBServices.Aside(w, h, w[(q + 9 | 0)], type), z = HBServices.StubZ(w[(q + 8 | 0)]), size = ((w[(q + 8 | 0)] === 12) ? 22 : 16);
     let wall = HBServices.Reach(t, w, f, s);
     let x = w[20], y = w[21];
     HBServices.At(w, e, s);
@@ -9761,19 +17733,19 @@ export const HBSets = {
   Letters(list) {
     switch (list) {
       case 0:
-        return "ALQQLB";
+        return "ALQQLBbp";
       case 1:
         return "IHKX";
       case 2:
         return "CHPGFEFF";
       case 3:
-        return "DVUSRSRWXY";
+        return "DVUSRSRWXYn";
       case 4:
         return "EFX";
       case 5:
-        return "BRD";
+        return "BRrD";
       case 6:
-        return "NOMF";
+        return "NOMFk";
       default:
         return "";
     }
@@ -9808,7 +17780,8 @@ export const HBSets = {
     let s = HBSets.Letters(list);
     if (((i < 0) || (i >= s.length))) return (-1);
     let c = s[i];
-    return (c.charCodeAt(0) - 65 | 0);
+    let code = c.charCodeAt(0);
+    return ((code >= 97) ? (code - 71 | 0) : (code - 65 | 0));
   },
   NextPiece(t, level, list, x, y, info) {
     let room = new Int32Array(8);
@@ -10256,6 +18229,1301 @@ export const HBStore = {
   },
 };
 
+export const HBSymbol = {
+  OP: 0,
+  X0: 1,
+  Y0: 2,
+  X1: 3,
+  Y1: 4,
+  R: 5,
+  A0: 6,
+  A1: 7,
+  TONE: 8,
+  STRIDE: 9,
+  LINE: 1,
+  RECT: 2,
+  ARC: 3,
+  OVAL: 4,
+  POINT: 5,
+  TEXT: 6,
+  PEN_NONE: 0,
+  PEN_THIN: 1,
+  PEN_NORMAL: 2,
+  PEN_HEAVY: 3,
+  PEN_DASHED: 4,
+  FILL_NONE: 0,
+  FILL_BODY: 1,
+  FILL_SOFT: 2,
+  FILL_DARK: 3,
+  FILL_WATER: 4,
+  FILL_GLASS: 5,
+  FILL_WOOD: 6,
+  FILL_GREEN: 7,
+  MAX: 160,
+  THIN: 1,
+  NORM: 2,
+  HEAVY: 3,
+  DASH: 4,
+  BODY: 10,
+  SOFT: 17,
+  WHITE: 9,
+  DARK: 24,
+  WATER: 33,
+  WOOD: 50,
+  GREEN: 57,
+  PANE: 41,
+  T_WH: 0,
+  T_DW: 1,
+  T_W: 2,
+  T_D: 3,
+  T_REF: 4,
+  T_F: 5,
+  T_HP: 6,
+  T_AH: 7,
+  T_B: 8,
+  T_MW: 9,
+  T_S: 10,
+  T_TV: 11,
+  T_WC: 12,
+  T_WD: 13,
+  Label(n) {
+    switch (n) {
+      case 0:
+        return "WH";
+      case 1:
+        return "DW";
+      case 2:
+        return "W";
+      case 3:
+        return "D";
+      case 4:
+        return "REF";
+      case 5:
+        return "F";
+      case 6:
+        return "HP";
+      case 7:
+        return "AH";
+      case 8:
+        return "B";
+      case 9:
+        return "MW";
+      case 10:
+        return "S";
+      case 11:
+        return "TV";
+      case 12:
+        return "WINE";
+      case 13:
+        return "W/D";
+      default:
+        return "";
+    }
+  },
+  Add(q, n, op, x0, y0, x1, y1, r, a0, a1, tone) {
+    let p = Math.imul(n, 9);
+    if (((p + 9 | 0) > q.length)) return n;
+    q[p] = op;
+    q[(p + 1 | 0)] = x0;
+    q[(p + 2 | 0)] = y0;
+    q[(p + 3 | 0)] = x1;
+    q[(p + 4 | 0)] = y1;
+    q[(p + 5 | 0)] = r;
+    q[(p + 6 | 0)] = a0;
+    q[(p + 7 | 0)] = a1;
+    q[(p + 8 | 0)] = tone;
+    return (n + 1 | 0);
+  },
+  Line(q, n, x0, y0, x1, y1, tone) {
+    return HBSymbol.Add(q, n, 1, x0, y0, x1, y1, 0, 0, 0, tone);
+  },
+  Rect(q, n, x0, y0, x1, y1, r, tone) {
+    return (((x1 <= x0) || (y1 <= y0)) ? n : HBSymbol.Add(q, n, 2, x0, y0, x1, y1, r, 0, 0, tone));
+  },
+  Oval(q, n, x, y, rx, ry, tone) {
+    return (((rx <= 0) || (ry <= 0)) ? n : HBSymbol.Add(q, n, 4, x, y, rx, ry, 0, 0, 0, tone));
+  },
+  Arc(q, n, x, y, r, a0, a1, tone) {
+    return HBSymbol.Add(q, n, 3, x, y, 0, 0, r, a0, a1, tone);
+  },
+  Text(q, n, x, y, high, label) {
+    return HBSymbol.Add(q, n, 6, x, y, 0, 0, high, label, 0, 1);
+  },
+  Point(q, n, x, y, last, tone) {
+    return HBSymbol.Add(q, n, 5, x, y, 0, 0, (last ? 1 : 0), 0, 0, tone);
+  },
+  Pair(q, n, x0, y0, x1, y1, r, tone) {
+    n = HBSymbol.Rect(q, n, x0, y0, x1, y1, r, tone);
+    return HBSymbol.Rect(q, n, x0, (-y1 | 0), x1, (-y0 | 0), r, tone);
+  },
+  Bar(q, n, x0, y0, x1, y1, half, tone) {
+    let dx = (x1 - x0), dy = (y1 - y0), len = Math.sqrt(((dx * dx) + (dy * dy)));
+    if ((len < 1)) return n;
+    let px = (((-dy) / len) * half), py = ((dx / len) * half);
+    n = HBSymbol.Point(q, n, HBGrid.Round((x0 + px)), HBGrid.Round((y0 + py)), false, tone);
+    n = HBSymbol.Point(q, n, HBGrid.Round((x1 + px)), HBGrid.Round((y1 + py)), false, tone);
+    n = HBSymbol.Point(q, n, HBGrid.Round((x1 - px)), HBGrid.Round((y1 - py)), false, tone);
+    return HBSymbol.Point(q, n, HBGrid.Round((x0 - px)), HBGrid.Round((y0 - py)), true, tone);
+  },
+  Draw(kind, type, style, w, d, extra, q) {
+    if ((kind === 3)) {
+      style = HBCatalog.Clamped(style, HBCatalog.OpeningStyles(type));
+      return ((type === 3) ? HBSymbol.Window(q, style, (extra & 3), (w / 2 | 0), (d / 2 | 0)) : ((type === 4) ? HBSymbol.Passage(q, style, (w / 2 | 0), (d / 2 | 0)) : HBSymbol.Door(q, type, style, (extra & 3), (w / 2 | 0), (d / 2 | 0))));
+    }
+    if ((kind === 7)) return HBSymbol.Device(q, type);
+    if ((kind !== 6)) return 0;
+    style = HBCatalog.Clamped(style, HBCatalog.Styles(type));
+    let W = (w / 2 | 0), D = (d / 2 | 0);
+    switch (type) {
+      case 0:
+      case 26:
+      case 25:
+        return HBSymbol.Bed(q, type, style, W, D);
+      case 3:
+      case 18:
+      case 29:
+      case 43:
+      case 19:
+      case 30:
+      case 31:
+      case 28:
+        return HBSymbol.Seat(q, type, style, W, D);
+      case 4:
+      case 20:
+      case 1:
+        return HBSymbol.Table(q, type, style, W, D);
+      case 7:
+      case 8:
+      case 9:
+      case 10:
+        return HBSymbol.Wet(q, type, style, W, D);
+      case 2:
+      case 6:
+      case 5:
+      case 33:
+      case 32:
+      case 34:
+      case 35:
+      case 15:
+        return HBSymbol.Kitchen(q, type, style, W, D);
+      case 12:
+      case 13:
+      case 14:
+      case 36:
+      case 37:
+      case 38:
+      case 39:
+      case 40:
+        return HBSymbol.Machine(q, type, style, W, D);
+      case 46:
+      case 47:
+      case 48:
+      case 49:
+      case 42:
+        return HBSymbol.Leisure(q, type, style, W, D);
+      default:
+        return HBSymbol.Storage(q, type, style, W, D);
+    }
+  },
+  Jambs(q, W, T) {
+    let n = HBSymbol.Rect(q, 0, (-T | 0), (-W | 0), T, W, 0, 8);
+    n = HBSymbol.Line(q, n, (-T | 0), (-W | 0), T, (-W | 0), 2);
+    return HBSymbol.Line(q, n, (-T | 0), W, T, W, 2);
+  },
+  Passage(q, style, W, T) {
+    let n = HBSymbol.Jambs(q, W, T);
+    n = HBSymbol.Line(q, n, (-T | 0), (-W | 0), (-T | 0), W, 4);
+    n = HBSymbol.Line(q, n, T, (-W | 0), T, W, 4);
+    if ((style === 2)) {
+      n = HBSymbol.Line(q, n, (-T | 0), (-W | 0), T, W, 4);
+      return HBSymbol.Line(q, n, (-T | 0), W, T, (-W | 0), 4);
+    }
+    return ((style === 0) ? HBSymbol.Pair(q, n, ((-T | 0) - 14 | 0), W, (T + 14 | 0), (W + 60 | 0), 0, 9) : n);
+  },
+  Swing(q, n, along, side, y, T, len, glass) {
+    let x = Math.imul(side, T), a = ((side > 0) ? x : (x - len | 0)), e = ((side > 0) ? (x + len | 0) : x);
+    n = HBSymbol.Rect(q, n, a, ((along > 0) ? y : (y - 40 | 0)), e, ((along > 0) ? (y + 40 | 0) : y), 0, (glass ? 42 : 10));
+    let from = ((side > 0) ? (((along > 0) ? 0 : 270)) : ((along > 0) ? 90 : 180));
+    return HBSymbol.Arc(q, n, x, y, len, from, (from + 90 | 0), 1);
+  },
+  Door(q, type, style, swing, W, T) {
+    let along = ((((swing & 1)) === 0) ? 1 : (-1)), side = ((((swing & 2)) === 0) ? (-1) : 1), n = HBSymbol.Jambs(q, W, T);
+    let inner = (type === 0), twin = (inner ? (style === 2) : ((type === 1) ? (style === 2) : (style === 2)));
+    if (!inner) {
+      n = HBSymbol.Line(q, n, (-T | 0), (-W | 0), (-T | 0), W, 1);
+      n = HBSymbol.Line(q, n, T, (-W | 0), T, W, 1);
+    }
+    if (twin) {
+      n = HBSymbol.Swing(q, n, 1, side, (-W | 0), T, W, true);
+      return HBSymbol.Swing(q, n, (-1), side, W, T, W, true);
+    }
+    if ((inner && (style === 3))) {
+      n = HBSymbol.Rect(q, n, (-32), (-W | 0), (-4), 40, 0, 10);
+      n = HBSymbol.Rect(q, n, 4, (Math.imul((-W | 0), 20) / 100 | 0), 32, (Math.imul(W, 80) / 100 | 0), 0, 10);
+      return HBSymbol.Arrow(q, n, (T + 90 | 0), (Math.imul(W, 70) / 100 | 0), (Math.imul((-W | 0), 10) / 100 | 0));
+    }
+    if ((inner && (style === 4))) {
+      let near = (Math.imul(Math.imul(along, W), 10) / 100 | 0), end = Math.imul((-along | 0), W), deep = (Math.imul(Math.imul((-along | 0), W), 290) / 100 | 0);
+      n = HBSymbol.Rect(q, n, (-20), ((along > 0) ? end : near), 20, ((along > 0) ? near : end), 0, 10);
+      n = HBSymbol.Line(q, n, (-32), end, (-32), deep, 4);
+      n = HBSymbol.Line(q, n, 32, end, 32, deep, 4);
+      return HBSymbol.Line(q, n, (-32), deep, 32, deep, 4);
+    }
+    if ((inner && (style === 5))) {
+      let two = (W >= 450);
+      let leaf = (((two ? W : (Math.imul(W, 2) - 20 | 0))) * 0.5), x = ((side * leaf) * 0.82), y = (leaf * 0.57);
+      for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+        if ((!two && (k > 0))) break;
+        n = HBSymbol.Bar(q, n, 0, Math.imul(k, W), x, (k * ((W - y))), 18, 10);
+        n = HBSymbol.Bar(q, n, x, (k * ((W - y))), 0, (k * ((W - (2 * y)))), 18, 10);
+      }
+      return n;
+    }
+    if ((inner && (style === 6))) {
+      let x = Math.imul(side, ((T + 62 | 0))), half = (W + 40 | 0), mid = Math.imul((-along | 0), W);
+      n = HBSymbol.Line(q, n, Math.imul(side, ((T + 30 | 0))), (mid - half | 0), Math.imul(side, ((T + 30 | 0))), ((along > 0) ? (W + 40 | 0) : (Math.imul(W, 3) + 40 | 0)), 1);
+      if ((along > 0)) n = HBSymbol.Line(q, n, Math.imul(side, ((T + 30 | 0))), (Math.imul((-W | 0), 3) - 40 | 0), Math.imul(side, ((T + 30 | 0))), (mid - half | 0), 1);
+      else n = HBSymbol.Line(q, n, Math.imul(side, ((T + 30 | 0))), ((-W | 0) - 40 | 0), Math.imul(side, ((T + 30 | 0))), (mid - half | 0), 1);
+      n = HBSymbol.Rect(q, n, (x - 20 | 0), (mid - half | 0), (x + 20 | 0), (mid + half | 0), 0, 50);
+      return HBSymbol.Arrow(q, n, Math.imul(side, ((T + 160 | 0))), mid, (mid + Math.imul(along, W) | 0));
+    }
+    if (((type === 2) && (style === 3))) {
+      let go = (Math.imul(Math.imul((-along | 0), W), 30) / 100 | 0);
+      n = HBSymbol.Rect(q, n, (-44), ((along > 0) ? (-W | 0) : (-30)), (-6), ((along > 0) ? 30 : W), 0, 42);
+      n = HBSymbol.Rect(q, n, 6, ((((along > 0) ? (-30) : (-W | 0))) + go | 0), 44, ((((along > 0) ? W : 30)) + go | 0), 0, 42);
+      return HBSymbol.Arrow(q, n, (T + 100 | 0), (Math.imul(Math.imul(along, W), 60) / 100 | 0), (Math.imul(Math.imul((-along | 0), W), 10) / 100 | 0));
+    }
+    if (((type === 2) && (style === 5))) {
+      n = HBSymbol.Rect(q, n, (-25), (-W | 0), 25, W, 0, 10);
+      let a = Math.imul(side, T), e = Math.imul(side, ((T + 2150 | 0)));
+      n = HBSymbol.Line(q, n, a, ((-W | 0) + 40 | 0), e, ((-W | 0) + 40 | 0), 4);
+      n = HBSymbol.Line(q, n, a, (W - 40 | 0), e, (W - 40 | 0), 4);
+      n = HBSymbol.Line(q, n, e, ((-W | 0) + 40 | 0), e, (W - 40 | 0), 4);
+      for (let i = 1; (i < 4); i++) n = HBSymbol.Line(q, n, (-25), ((-W | 0) + (Math.imul(Math.imul(W, 2), i) / 4 | 0) | 0), 25, ((-W | 0) + (Math.imul(Math.imul(W, 2), i) / 4 | 0) | 0), 1);
+      return n;
+    }
+    if (((type === 1) && (style === 3))) {
+      let half = HBOpenings.Between(W);
+      n = HBSymbol.Rect(q, n, (-15), (-W | 0), 15, (-half | 0), 0, 41);
+      n = HBSymbol.Rect(q, n, (-15), half, 15, W, 0, 41);
+      n = HBSymbol.Rect(q, n, (-45), ((-half | 0) - 45 | 0), 45, (-half | 0), 0, 10);
+      n = HBSymbol.Rect(q, n, (-45), half, 45, (half + 45 | 0), 0, 10);
+      return HBSymbol.Swing(q, n, along, side, Math.imul((-along | 0), half), T, Math.imul(half, 2), false);
+    }
+    return HBSymbol.Swing(q, n, along, side, Math.imul((-along | 0), W), T, Math.imul(W, 2), (((inner && (style === 1))) || (((type === 2) && (style <= 1)))));
+  },
+  Arrow(q, n, x, y0, y1) {
+    let s = ((y1 > y0) ? (-1) : 1);
+    n = HBSymbol.Line(q, n, x, y0, x, y1, 1);
+    n = HBSymbol.Line(q, n, x, y1, (x - 35 | 0), (y1 + Math.imul(s, 70) | 0), 1);
+    return HBSymbol.Line(q, n, x, y1, (x + 35 | 0), (y1 + Math.imul(s, 70) | 0), 1);
+  },
+  Window(q, style, swing, W, T) {
+    let n = HBSymbol.Jambs(q, W, T), side = ((((swing & 2)) === 0) ? 1 : (-1)), units;
+    if ((style === 5)) {
+      let far = Math.imul(side, ((T + HBOpenings.BayDepth(W) | 0))), face = Math.imul(side, T), flank = (Math.imul(W, 45) / 100 | 0);
+      n = HBSymbol.Point(q, n, face, (-W | 0), false, 8);
+      n = HBSymbol.Point(q, n, far, (-flank | 0), false, 8);
+      n = HBSymbol.Point(q, n, far, flank, false, 8);
+      n = HBSymbol.Point(q, n, face, W, true, 8);
+      n = HBSymbol.Bar(q, n, face, (-W | 0), far, (-flank | 0), 32, 42);
+      n = HBSymbol.Bar(q, n, face, W, far, flank, 32, 42);
+      n = HBSymbol.Bar(q, n, far, (-flank | 0), far, flank, 32, 42);
+      return HBSymbol.Line(q, n, Math.imul((-side | 0), T), (-W | 0), Math.imul((-side | 0), T), W, 1);
+    }
+    n = HBSymbol.Rect(q, n, (-T | 0), (-W | 0), T, W, 0, 10);
+    if ((style === 2)) {
+      n = HBSymbol.Rect(q, n, 4, (-W | 0), 34, 25, 0, 41);
+      n = HBSymbol.Rect(q, n, (-34), ((-25) - (Math.imul(W, 22) / 100 | 0) | 0), (-4), (W - (Math.imul(W, 22) / 100 | 0) | 0), 0, 41);
+      return HBSymbol.Arrow(q, n, ((-T | 0) - 90 | 0), (Math.imul(W, 60) / 100 | 0), (Math.imul((-W | 0), 5) / 100 | 0));
+    }
+    if ((style === 3)) return HBSymbol.Rect(q, n, (-14), (-W | 0), 14, W, 0, 41);
+    if ((style === 1)) {
+      units = (((Math.imul(W, 2) + 450 | 0)) / 750 | 0);
+      if ((units < 1)) units = 1;
+      for (let i = 0; (i < units); i++) {
+        let a = ((-W | 0) + (Math.imul(Math.imul(W, 2), i) / units | 0) | 0), e = ((-W | 0) + (Math.imul(Math.imul(W, 2), ((i + 1 | 0))) / units | 0) | 0), len = (e - a | 0);
+        let left = (Math.imul(i, 2) < units);
+        let hy = (left ? a : e);
+        n = HBSymbol.Bar(q, n, Math.imul(side, 25), hy, (Math.imul(side, 25) + ((side * 0.642787609686539) * len)), (hy + ((((left ? 1 : (-1))) * 0.766044443118978) * len)), 14, 41);
+        if ((i > 0)) n = HBSymbol.Line(q, n, (-T | 0), a, T, a, 2);
+      }
+      return HBSymbol.Line(q, n, 0, (-W | 0), 0, W, 1);
+    }
+    if ((style === 4)) {
+      n = HBSymbol.Rect(q, n, ((side > 0) ? 10 : ((-T | 0) - 130 | 0)), ((-W | 0) + 25 | 0), ((side > 0) ? (T + 130 | 0) : (-10)), (W - 25 | 0), 0, 41);
+      return HBSymbol.Line(q, n, 0, (-W | 0), 0, W, 1);
+    }
+    n = HBSymbol.Rect(q, n, 2, (-W | 0), 26, W, 0, 41);
+    n = HBSymbol.Rect(q, n, (-26), (-W | 0), (-2), W, 0, 41);
+    units = ((style === 6) ? HBGrid.Round((Math.imul(W, 2) / 330)) : (((Math.imul(W, 2) + 450 | 0)) / 1000 | 0));
+    for (let i = 1; (i < units); i++) n = HBSymbol.Line(q, n, ((style === 6) ? (-26) : (-T | 0)), ((-W | 0) + (Math.imul(Math.imul(W, 2), i) / units | 0) | 0), ((style === 6) ? 26 : T), ((-W | 0) + (Math.imul(Math.imul(W, 2), i) / units | 0) | 0), ((style === 6) ? 1 : 2));
+    return n;
+  },
+  Device(q, type) {
+    let n = 0;
+    if ((type === 1)) {
+      n = HBSymbol.Oval(q, n, 60, 0, 60, 60, 10);
+      n = HBSymbol.Line(q, n, 0, (-22), 150, (-22), 2);
+      return HBSymbol.Line(q, n, 0, 22, 150, 22, 2);
+    }
+    if ((type === 2)) return HBSymbol.Text(q, n, 90, 0, 170, 10);
+    if ((type === 3)) {
+      n = HBSymbol.Oval(q, n, 0, 0, 110, 110, 10);
+      n = HBSymbol.Line(q, n, (-150), 0, 150, 0, 2);
+      return HBSymbol.Line(q, n, 0, (-150), 0, 150, 2);
+    }
+    if ((type === 4)) {
+      n = HBSymbol.Rect(q, n, (-45), (-200), 45, 200, 0, 10);
+      n = HBSymbol.Point(q, n, (-45), (-200), false, 24);
+      n = HBSymbol.Point(q, n, 45, 200, false, 24);
+      return HBSymbol.Point(q, n, (-45), 200, true, 24);
+    }
+    return 0;
+  },
+  Bedding(q, n, x0, x1, W) {
+    let d = (x1 - x0 | 0), pillows = ((W < 620) ? 1 : 2), fold = (x0 + (Math.imul(d, 36) / 100 | 0) | 0);
+    n = HBSymbol.Rect(q, n, x0, (-W | 0), x1, W, 50, 9);
+    for (let i = 0; (i < pillows); i++) n = HBSymbol.Rect(q, n, (x0 + 50 | 0), (((-W | 0) + (Math.imul(Math.imul(W, 2), i) / pillows | 0) | 0) + 60 | 0), ((x0 + 50 | 0) + (Math.imul(d, 17) / 100 | 0) | 0), (((-W | 0) + (Math.imul(Math.imul(W, 2), ((i + 1 | 0))) / pillows | 0) | 0) - 60 | 0), 70, 9);
+    n = HBSymbol.Rect(q, n, fold, (-W | 0), x1, W, 40, 17);
+    n = HBSymbol.Rect(q, n, fold, (-W | 0), (fold + (Math.imul(d, 7) / 100 | 0) | 0), W, 0, 9);
+    n = HBSymbol.Point(q, n, fold, W, false, 9);
+    n = HBSymbol.Point(q, n, fold, (W - (((W < 400) ? W : 400)) | 0), false, 9);
+    return HBSymbol.Point(q, n, (fold + 330 | 0), W, true, 9);
+  },
+  Bed(q, type, style, W, D) {
+    let n = 0;
+    if ((type === 26)) {
+      n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 30, 10);
+      n = HBSymbol.Rect(q, n, ((-D | 0) + 45 | 0), ((-W | 0) + 45 | 0), (D - 45 | 0), (W - 45 | 0), 40, 17);
+      n = HBSymbol.Rect(q, n, ((-D | 0) + 80 | 0), ((-W | 0) + 120 | 0), ((-D | 0) + 290 | 0), (W - 120 | 0), 60, 9);
+      let bars = ((style === 0) ? (Math.imul(D, 2) / 120 | 0) : 0);
+      for (let i = 1; (i < bars); i++) {
+        let x = ((-D | 0) + (Math.imul(Math.imul(D, 2), i) / bars | 0) | 0);
+        n = HBSymbol.Line(q, n, x, (-W | 0), x, ((-W | 0) + 45 | 0), 1);
+        n = HBSymbol.Line(q, n, x, (W - 45 | 0), x, W, 1);
+      }
+      if ((style === 1)) n = HBSymbol.Pair(q, n, (-D | 0), (W - 45 | 0), 0, W, 0, 50);
+      return n;
+    }
+    if ((type === 25)) {
+      n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 50);
+      n = HBSymbol.Bedding(q, n, ((-D | 0) + 70 | 0), (D - 70 | 0), (W - 50 | 0));
+      for (let k = (-1); (k <= 1); k = (k + 2 | 0)) n = HBSymbol.Pair(q, n, (Math.imul(k, ((D - 35 | 0))) - 35 | 0), (W - 70 | 0), (Math.imul(k, ((D - 35 | 0))) + 35 | 0), W, 0, 24);
+      n = HBSymbol.Rect(q, n, (D - 25 | 0), 40, (D + 25 | 0), (W - 90 | 0), 0, 50);
+      for (let i = 1; (i < 4); i++) n = HBSymbol.Line(q, n, (D - 25 | 0), (40 + (Math.imul(((W - 130 | 0)), i) / 4 | 0) | 0), (D + 25 | 0), (40 + (Math.imul(((W - 130 | 0)), i) / 4 | 0) | 0), 1);
+      if ((style === 1)) {
+        n = HBSymbol.Rect(q, n, ((-D | 0) + 60 | 0), ((-W | 0) + 40 | 0), (Math.imul(D, 35) / 100 | 0), (Math.imul(W, 20) / 100 | 0), 0, 4);
+        return n;
+      }
+      n = HBSymbol.Line(q, n, ((-D | 0) + 70 | 0), ((-W | 0) + 50 | 0), (D - 70 | 0), (W - 50 | 0), 4);
+      return n;
+    }
+    if ((style === 4)) {
+      n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 30, 50);
+      n = HBSymbol.Rect(q, n, ((-D | 0) + 50 | 0), ((-W | 0) + 55 | 0), D, (W - 55 | 0), 40, 17);
+      let cushions = (Math.imul(W, 2) / 560 | 0);
+      for (let i = 0; (i < cushions); i++) n = HBSymbol.Rect(q, n, ((-D | 0) + 50 | 0), ((((-W | 0) + 65 | 0) + (Math.imul(((Math.imul(W, 2) - 130 | 0)), i) / cushions | 0) | 0) + 8 | 0), ((-D | 0) + 230 | 0), ((((-W | 0) + 65 | 0) + (Math.imul(((Math.imul(W, 2) - 130 | 0)), ((i + 1 | 0))) / cushions | 0) | 0) - 8 | 0), 50, 9);
+      return n;
+    }
+    let head = ((style === 1) ? 120 : ((style === 2) ? 60 : ((style === 3) ? 240 : ((style === 5) ? 40 : 70)))), side = ((style === 1) ? 45 : ((style === 2) ? 70 : 12));
+    n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, ((style === 1) ? 60 : 15), ((style === 1) ? 18 : 50));
+    n = HBSymbol.Bedding(q, n, ((-D | 0) + head | 0), (D - ((((style === 1) || (style === 5)) ? 40 : 15)) | 0), (W - side | 0));
+    n = HBSymbol.Line(q, n, ((-D | 0) + head | 0), (-W | 0), ((-D | 0) + head | 0), W, 2);
+    if ((style === 1)) {
+      let rolls = (Math.imul(W, 2) / 230 | 0);
+      for (let i = 1; (i < rolls); i++) n = HBSymbol.Line(q, n, (-D | 0), ((-W | 0) + (Math.imul(Math.imul(W, 2), i) / rolls | 0) | 0), ((-D | 0) + head | 0), ((-W | 0) + (Math.imul(Math.imul(W, 2), i) / rolls | 0) | 0), 1);
+    }
+    if ((style === 2)) {
+      for (let k = (-1); (k <= 1); k = (k + 2 | 0)) n = HBSymbol.Pair(q, n, (Math.imul(k, ((D - 40 | 0))) - 40 | 0), (W - 80 | 0), (Math.imul(k, ((D - 40 | 0))) + 40 | 0), W, 0, 24);
+      n = HBSymbol.Rect(q, n, ((-D | 0) + 40 | 0), ((-W | 0) + 40 | 0), (D - 40 | 0), (W - 40 | 0), 0, 4);
+    }
+    if ((style === 3)) {
+      n = HBSymbol.Line(q, n, 0, (-W | 0), 0, ((-W | 0) - 60 | 0), 1);
+      n = HBSymbol.Line(q, n, 0, W, 0, (W + 60 | 0), 1);
+      n = HBSymbol.Line(q, n, ((-D | 0) + 260 | 0), ((-W | 0) - 60 | 0), (D - 20 | 0), ((-W | 0) - 60 | 0), 4);
+      n = HBSymbol.Line(q, n, ((-D | 0) + 260 | 0), (W + 60 | 0), (D - 20 | 0), (W + 60 | 0), 4);
+    }
+    if ((style === 5)) for (let k = (-1); (k <= 1); k = (k + 2 | 0)) {
+      n = HBSymbol.Oval(q, n, Math.imul(k, ((D - 22 | 0))), (W - 22 | 0), 30, 30, 24);
+      n = HBSymbol.Oval(q, n, Math.imul(k, ((D - 22 | 0))), ((-W | 0) + 22 | 0), 30, 30, 24);
+    }
+    return n;
+  },
+  Chair(q, n, x, y, dx, dy) {
+    n = HBSymbol.Rect(q, n, (x - 210 | 0), (y - 210 | 0), (x + 210 | 0), (y + 210 | 0), 70, 17);
+    return ((dy === 0) ? HBSymbol.Rect(q, n, ((x - Math.imul(dx, 200) | 0) - 25 | 0), (y - 210 | 0), ((x - Math.imul(dx, 200) | 0) + 25 | 0), (y + 210 | 0), 20, 10) : HBSymbol.Rect(q, n, (x - 210 | 0), ((y - Math.imul(dy, 200) | 0) - 25 | 0), (x + 210 | 0), ((y - Math.imul(dy, 200) | 0) + 25 | 0), 20, 10));
+  },
+  SofaPart(q, n, x0, x1, y0, y1, back, seats) {
+    for (let i = 0; (i < seats); i++) {
+      let a = (y0 + (Math.imul(((y1 - y0 | 0)), i) / seats | 0) | 0), e = (y0 + (Math.imul(((y1 - y0 | 0)), ((i + 1 | 0))) / seats | 0) | 0);
+      n = HBSymbol.Rect(q, n, (x0 + back | 0), (a + 6 | 0), (x1 - 8 | 0), (e - 6 | 0), 50, 17);
+      n = HBSymbol.Rect(q, n, ((x0 + back | 0) - 30 | 0), (a + 15 | 0), ((x0 + back | 0) + 140 | 0), (e - 15 | 0), 45, 9);
+    }
+    return n;
+  },
+  Seat(q, type, style, W, D) {
+    let n = 0, seats, arm = 170;
+    switch (type) {
+      case 3:
+        seats = ((style === 1) ? 2 : ((style === 3) ? 1 : ((Math.imul(W, 2) < 1500) ? 2 : HBGrid.Round((((Math.imul(W, 2) - 340 | 0)) / 640)))));
+        if ((style === 3)) {
+          n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 50);
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 40 | 0), ((-W | 0) + 80 | 0), D, (W - 80 | 0), 40, 17);
+          n = HBSymbol.Line(q, n, ((-D | 0) + 230 | 0), ((-W | 0) + 80 | 0), ((-D | 0) + 230 | 0), (W - 80 | 0), 1);
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 250 | 0), ((-W | 0) + 110 | 0), ((-D | 0) + 400 | 0), ((-W | 0) + 560 | 0), 50, 9);
+          return HBSymbol.Rect(q, n, ((-D | 0) + 250 | 0), (W - 520 | 0), (D - 60 | 0), (W - 110 | 0), 30, 9);
+        }
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, ((style === 1) ? 40 : 110), 10);
+        if ((style === 2)) {
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 20 | 0), ((-W | 0) + 5 | 0), D, ((-W | 0) + 185 | 0), 85, 10);
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 20 | 0), (W - 185 | 0), D, (W - 5 | 0), 85, 10);
+          n = HBSymbol.Rect(q, n, (-D | 0), ((-W | 0) + 30 | 0), ((-D | 0) + 200 | 0), (W - 30 | 0), 85, 10);
+          for (let i = 0; (i < seats); i++) n = HBSymbol.Rect(q, n, ((-D | 0) + 210 | 0), ((((-W | 0) + 190 | 0) + (Math.imul(((Math.imul(W, 2) - 380 | 0)), i) / seats | 0) | 0) + 5 | 0), (D - 20 | 0), ((((-W | 0) + 190 | 0) + (Math.imul(((Math.imul(W, 2) - 380 | 0)), ((i + 1 | 0))) / seats | 0) | 0) - 5 | 0), 30, 17);
+          let dots = (Math.imul(W, 2) / 230 | 0);
+          for (let i = 0; (i < dots); i++) n = HBSymbol.Oval(q, n, ((-D | 0) + 160 | 0), (((-W | 0) + 200 | 0) + (Math.imul(((Math.imul(W, 2) - 400 | 0)), ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(dots, 2)) | 0) | 0), 16, 16, 24);
+          return n;
+        }
+        arm = ((style === 1) ? 200 : 170);
+        n = HBSymbol.SofaPart(q, n, (-D | 0), D, ((-W | 0) + arm | 0), (W - arm | 0), 200, seats);
+        n = HBSymbol.Line(q, n, ((-D | 0) + 60 | 0), ((-W | 0) + arm | 0), D, ((-W | 0) + arm | 0), 2);
+        n = HBSymbol.Line(q, n, ((-D | 0) + 60 | 0), (W - arm | 0), D, (W - arm | 0), 2);
+        return ((style === 1) ? HBSymbol.Rect(q, n, (D - 330 | 0), (((-W | 0) + arm | 0) + 30 | 0), (D - 60 | 0), (((-W | 0) + arm | 0) + 420 | 0), 30, 9) : n);
+      case 29:
+        return HBSymbol.Corner(q, style, W, D);
+      case 18:
+        if ((style === 4)) {
+          n = HBSymbol.Oval(q, n, 0, 0, D, W, 10);
+          return HBSymbol.Oval(q, n, 60, 0, (D - 90 | 0), (W - 140 | 0), 17);
+        }
+        if ((style === 3)) {
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 40 | 0), (-W | 0), D, ((-W | 0) + 70 | 0), 25, 50);
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 40 | 0), (W - 70 | 0), D, W, 25, 50);
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 60 | 0), ((-W | 0) + 50 | 0), (D - 10 | 0), (W - 50 | 0), 40, 17);
+          return HBSymbol.Rect(q, n, (-D | 0), ((-W | 0) + 45 | 0), ((-D | 0) + 170 | 0), (W - 45 | 0), 40, 10);
+        }
+        if ((style === 2)) {
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 100 | 0), (-W | 0), (D - 260 | 0), W, 90, 10);
+          n = HBSymbol.Rect(q, n, (-D | 0), ((-W | 0) + 170 | 0), (D - 260 | 0), (W - 170 | 0), 80, 17);
+          n = HBSymbol.Line(q, n, ((-D | 0) + 330 | 0), ((-W | 0) + 180 | 0), ((-D | 0) + 330 | 0), (W - 180 | 0), 1);
+          return HBSymbol.Rect(q, n, (D - 250 | 0), ((-W | 0) + 195 | 0), D, (W - 195 | 0), 60, 17);
+        }
+        if ((style === 1)) {
+          n = HBSymbol.Rect(q, n, (-D | 0), ((-W | 0) + 30 | 0), D, (W - 30 | 0), 90, 10);
+          n = HBSymbol.Pair(q, n, ((-D | 0) + 50 | 0), (W - 130 | 0), ((-D | 0) + 390 | 0), W, 60, 10);
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 170 | 0), ((-W | 0) + 140 | 0), (D - 5 | 0), (W - 140 | 0), 60, 17);
+          return HBSymbol.Rect(q, n, ((-D | 0) + 160 | 0), (-170), ((-D | 0) + 290 | 0), 170, 50, 9);
+        }
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 110, 10);
+        n = HBSymbol.SofaPart(q, n, (-D | 0), D, ((-W | 0) + 170 | 0), (W - 170 | 0), 200, 1);
+        return n;
+      case 19:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, ((style === 2) ? 200 : 60), 17);
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), ((-D | 0) + 60 | 0), W, 25, 10);
+        return ((style === 1) ? HBSymbol.Line(q, n, ((-D | 0) + 30 | 0), (-W | 0), ((-D | 0) + 30 | 0), W, 1) : n);
+      case 43:
+        for (let i = 0; (i < 5); i++) n = HBSymbol.Line(q, n, 0, 0, HBGrid.Round((HBStore.Cos(Math.imul(i, 75)) * ((D - 20 | 0)))), HBGrid.Round((HBStore.Sin(Math.imul(i, 75)) * ((W - 20 | 0)))), 2);
+        n = HBSymbol.Rect(q, n, ((-D | 0) + 90 | 0), ((-W | 0) + 80 | 0), (D - 50 | 0), (W - 80 | 0), 110, 17);
+        n = HBSymbol.Pair(q, n, (-130), (W - 85 | 0), 150, (W - 20 | 0), 30, 10);
+        return HBSymbol.Rect(q, n, ((-D | 0) + (((style === 1) ? 20 : 45)) | 0), ((-W | 0) + 85 | 0), ((-D | 0) + (((style === 1) ? 170 : 110)) | 0), (W - 85 | 0), 40, 10);
+      case 30:
+        if ((style === 0)) {
+          n = HBSymbol.Oval(q, n, 0, 0, D, W, 10);
+          return HBSymbol.Oval(q, n, 0, 0, (D - 30 | 0), (W - 30 | 0), 17);
+        }
+        if ((style === 2)) {
+          n = HBSymbol.Rect(q, n, (Math.imul((-D | 0), 72) / 100 | 0), (-W | 0), (Math.imul(D, 72) / 100 | 0), W, 60, 50);
+          n = HBSymbol.Line(q, n, (Math.imul((-D | 0), 72) / 100 | 0), (Math.imul((-W | 0), 45) / 100 | 0), (Math.imul(D, 72) / 100 | 0), (Math.imul((-W | 0), 45) / 100 | 0), 1);
+          return HBSymbol.Line(q, n, (Math.imul((-D | 0), 72) / 100 | 0), (Math.imul(W, 45) / 100 | 0), (Math.imul(D, 72) / 100 | 0), (Math.imul(W, 45) / 100 | 0), 1);
+        }
+        n = HBSymbol.Rect(q, n, (Math.imul((-D | 0), 88) / 100 | 0), (Math.imul((-W | 0), 90) / 100 | 0), (Math.imul(D, 88) / 100 | 0), (Math.imul(W, 90) / 100 | 0), 60, 17);
+        return HBSymbol.Rect(q, n, (-D | 0), (Math.imul((-W | 0), 90) / 100 | 0), (Math.imul((-D | 0), 72) / 100 | 0), (Math.imul(W, 90) / 100 | 0), 25, 10);
+      case 31:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, ((style === 0) ? 0 : 40), ((style === 0) ? 50 : 18));
+        if ((style === 0)) return HBSymbol.Line(q, n, 0, (-W | 0), 0, W, 1);
+        seats = ((style === 1) ? (Math.imul(W, 2) / 200 | 0) : HBGrid.Round((Math.imul(W, 2) / 380)));
+        if ((style === 2)) {
+          for (let i = 1; (i < seats); i++) n = HBSymbol.Line(q, n, (-D | 0), ((-W | 0) + (Math.imul(Math.imul(W, 2), i) / seats | 0) | 0), D, ((-W | 0) + (Math.imul(Math.imul(W, 2), i) / seats | 0) | 0), 4);
+          return n;
+        }
+        for (let i = 0; (i < seats); i++) {
+          let y = ((-W | 0) + (Math.imul(Math.imul(W, 2), ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(seats, 2)) | 0) | 0);
+          n = HBSymbol.Oval(q, n, (Math.imul((-D | 0), 40) / 100 | 0), y, 14, 14, 24);
+          n = HBSymbol.Oval(q, n, (Math.imul(D, 40) / 100 | 0), y, 14, 14, 24);
+        }
+        return n;
+      default:
+        if ((style === 1)) {
+          n = HBSymbol.Oval(q, n, 0, 0, D, W, 18);
+          for (let i = 0; (i < 4); i++) {
+            let x = HBGrid.Round((HBStore.Cos(Math.imul(i, 45)) * D)), y = HBGrid.Round((HBStore.Sin(Math.imul(i, 45)) * W));
+            n = HBSymbol.Line(q, n, (-x | 0), (-y | 0), x, y, 1);
+          }
+          return HBSymbol.Oval(q, n, 0, 0, 40, 40, 9);
+        }
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 60, 18);
+        if ((style === 2)) return HBSymbol.Rect(q, n, ((-D | 0) + 40 | 0), ((-W | 0) + 40 | 0), (D - 40 | 0), (W - 40 | 0), 40, 1);
+        seats = (Math.imul(W, 2) / 180 | 0);
+        for (let i = 0; (i < seats); i++) {
+          let y = ((-W | 0) + (Math.imul(Math.imul(W, 2), ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(seats, 2)) | 0) | 0);
+          n = HBSymbol.Oval(q, n, (Math.imul((-D | 0), 42) / 100 | 0), y, 14, 14, 24);
+          n = HBSymbol.Oval(q, n, (Math.imul(D, 42) / 100 | 0), y, 14, 14, 24);
+        }
+        return n;
+    }
+  },
+  Corner(q, look, W, D) {
+    let d = Math.imul(D, 2), w = Math.imul(W, 2), deep = ((d < 1500) ? (Math.imul(d, 62) / 100 | 0) : 950), n = 0;
+    if ((look === 2)) deep = ((950 < (Math.imul(d, 45) / 100 | 0)) ? 950 : (Math.imul(d, 45) / 100 | 0));
+    let wide = ((look === 2) ? deep : ((look === 3) ? (Math.imul(w, 27) / 100 | 0) : (Math.imul(w, 38) / 100 | 0))), front = ((-D | 0) + deep | 0);
+    if (((look !== 2) && (wide > 1050))) wide = 1050;
+    let left = ((look === 1) || (look === 3)), right = (look !== 1);
+    n = HBSymbol.Point(q, n, (-D | 0), (-W | 0), false, 10);
+    if (left) {
+      n = HBSymbol.Point(q, n, D, (-W | 0), false, 10);
+      n = HBSymbol.Point(q, n, D, ((-W | 0) + wide | 0), false, 10);
+      n = HBSymbol.Point(q, n, front, ((-W | 0) + wide | 0), false, 10);
+    }
+    else n = HBSymbol.Point(q, n, front, (-W | 0), false, 10);
+    if (right) {
+      n = HBSymbol.Point(q, n, front, (W - wide | 0), false, 10);
+      n = HBSymbol.Point(q, n, D, (W - wide | 0), false, 10);
+      n = HBSymbol.Point(q, n, D, W, false, 10);
+    }
+    else n = HBSymbol.Point(q, n, front, W, false, 10);
+    n = HBSymbol.Point(q, n, (-D | 0), W, true, 10);
+    let y0 = (left ? ((-W | 0) + wide | 0) : ((-W | 0) + 180 | 0)), y2 = (right ? (W - wide | 0) : (W - 180 | 0)), seats = (((y2 - y0 | 0)) / 600 | 0);
+    if ((seats < 1)) seats = 1;
+    n = HBSymbol.SofaPart(q, n, (-D | 0), front, y0, y2, 200, seats);
+    if ((look === 2)) {
+      let count = (((((d - deep | 0)) / 620 | 0) < 1) ? 1 : (((d - deep | 0)) / 620 | 0));
+      n = HBSymbol.Rect(q, n, ((-D | 0) + 200 | 0), ((W - wide | 0) + 6 | 0), front, (W - 200 | 0), 50, 17);
+      for (let i = 0; (i < count); i++) {
+        let a = (front + (Math.imul((((D - 185 | 0) - front | 0)), i) / count | 0) | 0), e = (front + (Math.imul((((D - 185 | 0) - front | 0)), ((i + 1 | 0))) / count | 0) | 0);
+        n = HBSymbol.Rect(q, n, (a + 6 | 0), ((W - wide | 0) + 8 | 0), (e - 6 | 0), (W - 200 | 0), 50, 17);
+        n = HBSymbol.Rect(q, n, (a + 15 | 0), (W - 340 | 0), (e - 15 | 0), (W - 170 | 0), 45, 9);
+      }
+      return HBSymbol.Line(q, n, (D - 180 | 0), (W - wide | 0), (D - 180 | 0), W, 2);
+    }
+    if (left) {
+      n = HBSymbol.Rect(q, n, ((-D | 0) + 200 | 0), ((-W | 0) + 180 | 0), (D - 8 | 0), (((-W | 0) + wide | 0) - 6 | 0), 60, 17);
+      n = HBSymbol.Rect(q, n, ((-D | 0) + 170 | 0), ((-W | 0) + 195 | 0), ((-D | 0) + 340 | 0), (((-W | 0) + wide | 0) - 15 | 0), 45, 9);
+      n = HBSymbol.Line(q, n, (front - 15 | 0), (-W | 0), (front - 15 | 0), ((-W | 0) + 175 | 0), 2);
+    }
+    if (right) {
+      n = HBSymbol.Rect(q, n, ((-D | 0) + 200 | 0), ((W - wide | 0) + 6 | 0), (D - 8 | 0), (W - 180 | 0), 60, 17);
+      n = HBSymbol.Rect(q, n, ((-D | 0) + 170 | 0), ((W - wide | 0) + 15 | 0), ((-D | 0) + 340 | 0), (W - 195 | 0), 45, 9);
+      n = HBSymbol.Line(q, n, (front - 15 | 0), (W - 175 | 0), (front - 15 | 0), W, 2);
+    }
+    return n;
+  },
+  Table(q, type, style, W, D) {
+    let n = 0, w = Math.imul(W, 2), d = Math.imul(D, 2);
+    if ((type === 20)) {
+      if ((style === 1)) {
+        n = HBSymbol.Oval(q, n, 0, 0, D, W, 50);
+        return HBSymbol.Oval(q, n, 0, 0, (D - 60 | 0), (W - 60 | 0), 1);
+      }
+      if ((style === 2)) {
+        let r = (((Math.imul(W, 62) / 100 | 0) < D) ? (Math.imul(W, 62) / 100 | 0) : D), s = (Math.imul(r, 72) / 100 | 0);
+        n = HBSymbol.Oval(q, n, (D - s | 0), (W - s | 0), s, s, 50);
+        return HBSymbol.Oval(q, n, 0, ((-W | 0) + r | 0), r, r, 10);
+      }
+      n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 20, ((style === 3) ? 42 : 50));
+      if ((style === 3)) {
+        n = HBSymbol.Line(q, n, ((-D | 0) / 3 | 0), ((-W | 0) / 3 | 0), (D / 3 | 0), ((-W | 0) / 8 | 0), 1);
+        return HBSymbol.Line(q, n, ((-D | 0) / 3 | 0), ((-W | 0) / 8 | 0), (D / 3 | 0), (W / 10 | 0), 1);
+      }
+      return HBSymbol.Rect(q, n, ((-D | 0) + 40 | 0), ((-W | 0) + 40 | 0), (D - 40 | 0), (W - 40 | 0), 0, 1);
+    }
+    if ((type === 1)) {
+      let chairX = ((style === 1) ? ((-D | 0) - 130 | 0) : ((-D | 0) - 240 | 0)), chairY = 0;
+      if ((style === 2)) {
+        let arm = (((Math.imul(w, 36) / 100 | 0) < 650) ? (Math.imul(w, 36) / 100 | 0) : 650), x0 = (D - ((((Math.imul(d, 45) / 100 | 0) < 700) ? (Math.imul(d, 45) / 100 | 0) : 700)) | 0);
+        chairX = (x0 - 220 | 0);
+        chairY = (Math.imul((-W | 0), 30) / 100 | 0);
+        n = HBSymbol.Point(q, n, D, (-W | 0), false, 50);
+        n = HBSymbol.Point(q, n, D, W, false, 50);
+        n = HBSymbol.Point(q, n, (-D | 0), W, false, 50);
+        n = HBSymbol.Point(q, n, (-D | 0), (W - arm | 0), false, 50);
+        n = HBSymbol.Point(q, n, x0, (W - arm | 0), false, 50);
+        n = HBSymbol.Point(q, n, x0, (-W | 0), true, 50);
+        n = HBSymbol.Rect(q, n, (D - 190 | 0), (chairY - 300 | 0), (D - 155 | 0), (chairY + 300 | 0), 0, 24);
+      }
+      else {
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 50);
+        if ((style === 1)) n = HBSymbol.Rect(q, n, (-120), (-170), 115, 170, 10, 9);
+        else n = HBSymbol.Rect(q, n, ((D / 3 | 0) - 15 | 0), (-300), ((D / 3 | 0) + 15 | 0), 300, 0, 24);
+      }
+      if ((style === 3)) {
+        n = HBSymbol.Rect(q, n, ((D / 3 | 0) - 330 | 0), (-210), ((D / 3 | 0) - 200 | 0), 210, 10, 9);
+        return HBSymbol.Rect(q, n, ((-D | 0) - 480 | 0), (-330), ((-D | 0) - 30 | 0), 330, 60, 4);
+      }
+      n = HBSymbol.Rect(q, n, (chairX - 210 | 0), (chairY - 220 | 0), (chairX + 230 | 0), (chairY + 220 | 0), 90, 17);
+      return HBSymbol.Rect(q, n, (chairX - 230 | 0), (chairY - 210 | 0), (chairX - 170 | 0), (chairY + 210 | 0), 30, 10);
+    }
+    if (((style === 1) || (style === 2))) {
+      if ((d < 900)) {
+        n = HBSymbol.Chair(q, n, ((-D | 0) - 60 | 0), 0, 1, 0);
+        n = HBSymbol.Chair(q, n, (D + 60 | 0), 0, (-1), 0);
+      }
+      else {
+        let sides = ((style === 2) ? (((w - 300 | 0)) / 560 | 0) : ((w > 1350) ? 2 : 1));
+        for (let i = 0; (i < sides); i++) {
+          let y = ((Math.imul((-W | 0), 62) / 100 | 0) + (Math.imul((Math.imul(W, 124) / 100 | 0), ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(sides, 2)) | 0) | 0);
+          let u = (y / W);
+          let x = (HBGrid.Round((D * Math.sqrt((1 - (u * u))))) + 60 | 0);
+          n = HBSymbol.Chair(q, n, (-x | 0), y, 1, 0);
+          n = HBSymbol.Chair(q, n, x, y, (-1), 0);
+        }
+        n = HBSymbol.Chair(q, n, 0, ((-W | 0) - 60 | 0), 0, 1);
+        n = HBSymbol.Chair(q, n, 0, (W + 60 | 0), 0, (-1));
+      }
+      n = HBSymbol.Oval(q, n, 0, 0, D, W, 50);
+      return HBSymbol.Oval(q, n, 0, 0, 70, 70, 1);
+    }
+    if ((style === 3)) {
+      n = HBSymbol.Rect(q, n, ((-D | 0) - 220 | 0), ((-W | 0) + 120 | 0), ((-D | 0) + 80 | 0), (W - 120 | 0), 0, 50);
+      n = HBSymbol.Rect(q, n, (D - 80 | 0), ((-W | 0) + 120 | 0), (D + 220 | 0), (W - 120 | 0), 0, 50);
+      n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 50);
+      for (let i = 1; (i < 4); i++) n = HBSymbol.Line(q, n, ((-D | 0) + (Math.imul(d, i) / 4 | 0) | 0), (-W | 0), ((-D | 0) + (Math.imul(d, i) / 4 | 0) | 0), W, 1);
+      return n;
+    }
+    if ((d >= 700)) {
+      let chairs = (((w - 100 | 0)) / (((style === 4) ? 600 : 560)) | 0);
+      if ((chairs > 5)) chairs = 5;
+      for (let i = 0; (i < chairs); i++) {
+        let y = ((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(chairs, 2)) | 0) | 0);
+        n = HBSymbol.Chair(q, n, ((-D | 0) - 60 | 0), y, 1, 0);
+        n = HBSymbol.Chair(q, n, (D + 60 | 0), y, (-1), 0);
+      }
+    }
+    n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 15, ((style === 4) ? 42 : 50));
+    if ((style === 4)) {
+      n = HBSymbol.Line(q, n, ((-D | 0) / 3 | 0), ((-W | 0) / 4 | 0), (D / 3 | 0), ((-W | 0) / 12 | 0), 1);
+      return HBSymbol.Line(q, n, ((-D | 0) / 3 | 0), ((-W | 0) / 12 | 0), (D / 3 | 0), (W / 12 | 0), 1);
+    }
+    return HBSymbol.Oval(q, n, 0, 0, 130, 130, 1);
+  },
+  Tap(q, n, x, y, reach) {
+    n = HBSymbol.Line(q, n, x, y, (x + reach | 0), y, 2);
+    return HBSymbol.Oval(q, n, x, y, 24, 24, 24);
+  },
+  Bowl(q, n, x0, x1, y, half, round, tap) {
+    n = (round ? HBSymbol.Oval(q, n, (((x0 + x1 | 0)) / 2 | 0), y, (((x1 - x0 | 0)) / 2 | 0), half, 33) : HBSymbol.Rect(q, n, x0, (y - half | 0), x1, (y + half | 0), 60, 33));
+    n = HBSymbol.Oval(q, n, (((x0 + x1 | 0)) / 2 | 0), y, 20, 20, 24);
+    return HBSymbol.Tap(q, n, tap, y, (((((x0 + x1 | 0)) / 2 | 0) - tap | 0) - 50 | 0));
+  },
+  Wet(q, type, style, W, D) {
+    let n = 0, w = Math.imul(W, 2);
+    if ((type === 7)) {
+      let x0 = ((-D | 0) + 130 | 0), x1 = (D - 70 | 0), half = (((w - 160 | 0) < 560) ? (((w - 160 | 0)) / 2 | 0) : 280);
+      if ((style === 5)) {
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), ((-D | 0) + 200 | 0), W, 40, 10);
+        n = HBSymbol.Oval(q, n, 30, 0, (D - 30 | 0), (W - 20 | 0), 10);
+        return HBSymbol.Bowl(q, n, ((-D | 0) + 125 | 0), (D - 45 | 0), 0, (W - 80 | 0), true, ((-D | 0) + 65 | 0));
+      }
+      n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, ((style === 6) ? 40 : 0), 10);
+      if ((style === 6)) return HBSymbol.Bowl(q, n, ((-D | 0) + 80 | 0), (D - 35 | 0), 0, (W - 35 | 0), false, ((-D | 0) + 40 | 0));
+      if ((style === 3)) return HBSymbol.Bowl(q, n, (-120), 180, 0, 200, true, ((-D | 0) + 70 | 0));
+      if ((style === 4)) {
+        n = HBSymbol.Bowl(q, n, (-120), 180, ((-W | 0) / 2 | 0), 200, true, ((-D | 0) + 70 | 0));
+        return HBSymbol.Bowl(q, n, (-120), 180, (W / 2 | 0), 200, true, ((-D | 0) + 70 | 0));
+      }
+      if ((style === 1)) {
+        half = (((((w - 170 | 0)) / 2 | 0) < 370) ? (((w - 170 | 0)) / 2 | 0) : 370);
+        n = HBSymbol.Rect(q, n, x0, (-half | 0), x1, (-14), 50, 33);
+        n = HBSymbol.Rect(q, n, x0, 14, x1, half, 50, 33);
+        n = HBSymbol.Oval(q, n, (((x0 + x1 | 0)) / 2 | 0), ((-half | 0) / 2 | 0), 20, 20, 24);
+        n = HBSymbol.Oval(q, n, (((x0 + x1 | 0)) / 2 | 0), (half / 2 | 0), 20, 20, 24);
+        return HBSymbol.Tap(q, n, ((-D | 0) + 60 | 0), 0, 230);
+      }
+      if ((style === 2)) {
+        half = (((w - 90 | 0)) / 2 | 0);
+        n = HBSymbol.Rect(q, n, (x0 - 20 | 0), ((-half | 0) - 14 | 0), (D + 14 | 0), (half + 14 | 0), 20, 10);
+        return HBSymbol.Bowl(q, n, x0, (D - 40 | 0), 0, half, false, ((-D | 0) + 60 | 0));
+      }
+      if ((w <= 700)) return HBSymbol.Bowl(q, n, x0, x1, 0, half, true, ((-D | 0) + 60 | 0));
+      return HBSymbol.Bowl(q, n, x0, x1, 0, half, false, ((-D | 0) + 60 | 0));
+    }
+    if ((type === 8)) {
+      let bowl = (Math.imul(W, 80) / 100 | 0), back = ((-D | 0) + 170 | 0);
+      if ((style === 3)) {
+        n = HBSymbol.Rect(q, n, (-D | 0), ((-W | 0) + 10 | 0), ((-D | 0) + 260 | 0), (W - 10 | 0), 50, 10);
+        n = HBSymbol.Oval(q, n, 20, 0, (D - 20 | 0), W, 10);
+        return HBSymbol.Bowl(q, n, ((-D | 0) + 150 | 0), (D - 45 | 0), 0, (W - 45 | 0), true, ((-D | 0) + 70 | 0));
+      }
+      if ((style === 2)) {
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), ((-D | 0) + 40 | 0), W, 0, 10);
+        back = ((-D | 0) + 25 | 0);
+        bowl = (Math.imul(W, 95) / 100 | 0);
+      }
+      else if ((style === 1)) {
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), ((-D | 0) + 215 | 0), W, 70, 10);
+        n = HBSymbol.Rect(q, n, ((-D | 0) + 120 | 0), (Math.imul((-W | 0), 85) / 100 | 0), 0, (Math.imul(W, 85) / 100 | 0), 70, 10);
+      }
+      else {
+        n = HBSymbol.Rect(q, n, ((-D | 0) + 60 | 0), (Math.imul((-bowl | 0), 50) / 100 | 0), (-40), (Math.imul(bowl, 50) / 100 | 0), 0, 10);
+      }
+      n = HBSymbol.Oval(q, n, (((back + D | 0)) / 2 | 0), 0, (((D - back | 0)) / 2 | 0), bowl, 10);
+      n = HBSymbol.Oval(q, n, ((((back + D | 0)) / 2 | 0) - 5 | 0), 0, ((((D - back | 0)) / 2 | 0) - 75 | 0), (Math.imul(bowl, 58) / 100 | 0), 33);
+      if ((style !== 0)) return ((style === 1) ? HBSymbol.Oval(q, n, ((-D | 0) + 108 | 0), 0, 28, 28, 9) : n);
+      n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), ((-D | 0) + 200 | 0), W, 30, 10);
+      return HBSymbol.Oval(q, n, ((-D | 0) + 95 | 0), 0, 28, 28, 9);
+    }
+    if ((type === 9)) {
+      if ((style === 2)) {
+        let cut = ((w < Math.imul(D, 2)) ? (w / 2 | 0) : D);
+        n = HBSymbol.Point(q, n, (-D | 0), (-W | 0), false, 34);
+        n = HBSymbol.Point(q, n, D, (-W | 0), false, 34);
+        n = HBSymbol.Point(q, n, D, (W - cut | 0), false, 34);
+        n = HBSymbol.Point(q, n, (D - cut | 0), W, false, 34);
+        n = HBSymbol.Point(q, n, (-D | 0), W, true, 34);
+        n = HBSymbol.Bar(q, n, ((D - cut | 0) + 30 | 0), (W - 30 | 0), (D - 30 | 0), ((W - cut | 0) + 30 | 0), 12, 41);
+        return HBSymbol.Head(q, n, (-45), (-45), (-D | 0), ((-W | 0) / 3 | 0));
+      }
+      n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 34);
+      if ((style === 4)) {
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), (D - 60 | 0), ((((-W | 0) + 390 | 0) < 0) ? ((-W | 0) + 390 | 0) : 0), 0, 10);
+        n = HBSymbol.Rect(q, n, (D - 24 | 0), (-W | 0), (D - 6 | 0), W, 0, 41);
+        n = HBSymbol.Rect(q, n, (-D | 0), (W - 20 | 0), D, W, 0, 41);
+        return HBSymbol.Head(q, n, 0, (Math.imul(W, 35) / 100 | 0), (-D | 0), (Math.imul(W, 35) / 100 | 0));
+      }
+      if ((style === 1)) {
+        n = HBSymbol.Rect(q, n, ((-D | 0) + 60 | 0), ((-W | 0) + 60 | 0), ((-D | 0) + 120 | 0), (W - 60 | 0), 0, 9);
+        n = HBSymbol.Rect(q, n, (D - 25 | 0), (-W | 0), D, (Math.imul(W, 20) / 100 | 0), 0, 42);
+        return HBSymbol.Head(q, n, 0, ((-W | 0) / 2 | 0), (-D | 0), ((-W | 0) / 2 | 0));
+      }
+      if ((style === 3)) {
+        let folds = 7;
+        for (let i = 0; (i < folds); i++) n = HBSymbol.Arc(q, n, (D - 30 | 0), ((-W | 0) + (Math.imul(Math.imul(w, ((Math.imul(i, 2) + 1 | 0))), 5) / 100 | 0) | 0), (Math.imul(w, 5) / 100 | 0), (((i % 2 | 0) === 0) ? 270 : 90), (((i % 2 | 0) === 0) ? 450 : 270), 2);
+        n = HBSymbol.Line(q, n, (D - 30 | 0), (-W | 0), (D - 30 | 0), W, 4);
+        n = HBSymbol.Rect(q, n, ((-D | 0) + 70 | 0), ((-W | 0) + 70 | 0), (D - 100 | 0), (W - 70 | 0), 60, 1);
+        return HBSymbol.Head(q, n, 0, 0, (-D | 0), 0);
+      }
+      n = HBSymbol.Line(q, n, (-D | 0), (-W | 0), D, W, 1);
+      n = HBSymbol.Line(q, n, (-D | 0), W, D, (-W | 0), 1);
+      n = HBSymbol.Rect(q, n, (D - 24 | 0), (-W | 0), D, W, 0, 41);
+      n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, ((-W | 0) + 24 | 0), 0, 41);
+      n = HBSymbol.Rect(q, n, (-D | 0), (W - 24 | 0), D, W, 0, 41);
+      return HBSymbol.Head(q, n, 0, 0, (-D | 0), 0);
+    }
+    if ((style === 3)) {
+      let r = ((W < D) ? W : D);
+      n = HBSymbol.Point(q, n, (-D | 0), (-W | 0), false, 10);
+      n = HBSymbol.Point(q, n, D, (-W | 0), false, 10);
+      for (let i = 0; (i <= 6); i++) n = HBSymbol.Point(q, n, ((D - r | 0) + HBGrid.Round((HBStore.Cos(Math.imul(i, 15)) * r)) | 0), ((W - r | 0) + HBGrid.Round((HBStore.Sin(Math.imul(i, 15)) * r)) | 0), false, 10);
+      n = HBSymbol.Point(q, n, (-D | 0), W, true, 10);
+      n = HBSymbol.Oval(q, n, 50, 50, (D - 160 | 0), (W - 160 | 0), 33);
+      for (let i = 0; (i < 6); i++) n = HBSymbol.Oval(q, n, HBGrid.Round((50 + (HBStore.Cos((Math.imul(i, 60) + 15 | 0)) * ((D - 190 | 0))))), HBGrid.Round((50 + (HBStore.Sin((Math.imul(i, 60) + 15 | 0)) * ((W - 190 | 0))))), 18, 18, 24);
+      n = HBSymbol.Line(q, n, ((-D | 0) + 100 | 0), ((-W | 0) + 100 | 0), ((-D | 0) + 230 | 0), ((-W | 0) + 230 | 0), 2);
+      return HBSymbol.Oval(q, n, ((-D | 0) + 100 | 0), ((-W | 0) + 100 | 0), 26, 26, 24);
+    }
+    if (((style === 1) || (style === 2))) {
+      n = HBSymbol.Oval(q, n, 0, 0, D, W, 10);
+      n = HBSymbol.Oval(q, n, 0, 0, (D - 65 | 0), (W - 65 | 0), 33);
+      n = HBSymbol.Oval(q, n, ((style === 2) ? (Math.imul((-D | 0), 45) / 100 | 0) : 0), 0, 20, 20, 24);
+      if ((style === 2)) {
+        n = HBSymbol.Pair(q, n, ((Math.imul((-D | 0), 62) / 100 | 0) - 45 | 0), (Math.imul(W, 80) / 100 | 0), ((Math.imul((-D | 0), 62) / 100 | 0) + 45 | 0), (W + 10 | 0), 30, 24);
+        n = HBSymbol.Pair(q, n, ((Math.imul(D, 62) / 100 | 0) - 45 | 0), (Math.imul(W, 80) / 100 | 0), ((Math.imul(D, 62) / 100 | 0) + 45 | 0), (W + 10 | 0), 30, 24);
+        return HBSymbol.Tap(q, n, ((-D | 0) + 30 | 0), 0, 200);
+      }
+      n = HBSymbol.Line(q, n, 40, ((-W | 0) + 25 | 0), 40, ((-W | 0) + 235 | 0), 2);
+      return HBSymbol.Oval(q, n, 40, ((-W | 0) + 25 | 0), 28, 28, 24);
+    }
+    n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 10);
+    n = HBSymbol.Rect(q, n, ((-D | 0) + 120 | 0), ((-W | 0) + 70 | 0), (D - 80 | 0), (W - 70 | 0), 140, 33);
+    n = HBSymbol.Oval(q, n, ((-D | 0) + 230 | 0), 0, 24, 24, 24);
+    if ((style === 4)) {
+      n = HBSymbol.Rect(q, n, ((-D | 0) + 20 | 0), (W - 34 | 0), (Math.imul(D, 5) / 100 | 0), (W - 14 | 0), 0, 42);
+      return HBSymbol.Head(q, n, ((-D | 0) + 420 | 0), 0, (-D | 0), 0);
+    }
+    return HBSymbol.Tap(q, n, ((-D | 0) + 60 | 0), 0, 120);
+  },
+  Head(q, n, x, y, wx, wy) {
+    n = HBSymbol.Line(q, n, wx, wy, x, y, 2);
+    n = HBSymbol.Oval(q, n, x, y, 75, 75, 9);
+    return HBSymbol.Oval(q, n, x, y, 22, 22, 24);
+  },
+  Hob(q, n, style, x, y, r) {
+    n = HBSymbol.Oval(q, n, x, y, r, r, 9);
+    if (((style === 1) || (style === 4))) {
+      n = HBSymbol.Line(q, n, ((x - r | 0) - 15 | 0), y, ((x + r | 0) + 15 | 0), y, 1);
+      n = HBSymbol.Line(q, n, x, ((y - r | 0) - 15 | 0), x, ((y + r | 0) + 15 | 0), 1);
+      return HBSymbol.Oval(q, n, x, y, (Math.imul(r, 4) / 10 | 0), (Math.imul(r, 4) / 10 | 0), 24);
+    }
+    if ((style === 2)) return HBSymbol.Oval(q, n, x, y, (Math.imul(r, 85) / 100 | 0), (Math.imul(r, 85) / 100 | 0), 1);
+    n = HBSymbol.Oval(q, n, x, y, (Math.imul(r, 7) / 10 | 0), (Math.imul(r, 7) / 10 | 0), 1);
+    return HBSymbol.Oval(q, n, x, y, (Math.imul(r, 4) / 10 | 0), (Math.imul(r, 4) / 10 | 0), 1);
+  },
+  Kitchen(q, type, style, W, D) {
+    let n = 0, w = Math.imul(W, 2), count;
+    switch (type) {
+      case 2:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 10);
+        if ((style === 4)) {
+          count = ((w > 1100) ? 4 : 3);
+          for (let i = 0; (i < Math.imul(count, 2)); i++) n = HBSymbol.Hob(q, n, 1, (((i % 2 | 0) === 0) ? (((-D | 0) / 2 | 0) + 30 | 0) : ((D / 2 | 0) - 30 | 0)), ((-W | 0) + (Math.imul(w, ((Math.imul((i / 2 | 0), 2) + 1 | 0))) / (Math.imul(count, 2)) | 0) | 0), 95);
+          return HBSymbol.Line(q, n, (D - 40 | 0), (-W | 0), (D - 40 | 0), W, 2);
+        }
+        if ((style === 2)) n = HBSymbol.Rect(q, n, ((-D | 0) + 15 | 0), ((-W | 0) + 15 | 0), (D - 60 | 0), (W - 15 | 0), 25, 1);
+        else n = HBSymbol.Line(q, n, ((-D | 0) + 50 | 0), (-W | 0), ((-D | 0) + 50 | 0), W, 2);
+        for (let i = 0; (i < 4); i++) n = HBSymbol.Hob(q, n, style, ((i < 2) ? (((-D | 0) / 2 | 0) + 50 | 0) : ((D / 2 | 0) - 40 | 0)), (((i % 2 | 0) === 0) ? ((-W | 0) / 2 | 0) : (W / 2 | 0)), (((i === 0) || (i === 3)) ? 95 : 120));
+        n = HBSymbol.Line(q, n, (D - 30 | 0), (-W | 0), (D - 30 | 0), W, 1);
+        return ((style === 3) ? HBSymbol.Line(q, n, (D - 55 | 0), (-W | 0), (D - 55 | 0), W, 1) : n);
+      case 6:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 10);
+        n = HBSymbol.Line(q, n, (D - 64 | 0), (-W | 0), (D - 64 | 0), W, 2);
+        if ((style === 0)) n = HBSymbol.Line(q, n, (D - 64 | 0), 0, D, 0, 2);
+        if ((style === 1)) n = HBSymbol.Line(q, n, (D - 64 | 0), (Math.imul((-w | 0), 8) / 100 | 0), D, (Math.imul((-w | 0), 8) / 100 | 0), 2);
+        if ((style === 0)) n = HBSymbol.Rect(q, n, D, (-40), (D + 40 | 0), 40, 0, 9);
+        else n = HBSymbol.Rect(q, n, D, ((style === 1) ? ((Math.imul((-w | 0), 8) / 100 | 0) - 40 | 0) : ((-W | 0) + 40 | 0)), (D + 40 | 0), ((style === 1) ? ((Math.imul((-w | 0), 8) / 100 | 0) + 40 | 0) : ((-W | 0) + 100 | 0)), 0, 9);
+        if ((style === 4)) return HBSymbol.Text(q, n, (-30), 0, 130, 12);
+        if ((style === 2)) n = HBSymbol.Line(q, n, (D - 90 | 0), (-W | 0), (D - 90 | 0), W, 1);
+        if ((style === 3)) n = HBSymbol.Rect(q, n, ((-D | 0) + 50 | 0), ((-W | 0) + 50 | 0), (D - 110 | 0), (W - 50 | 0), 0, 4);
+        return HBSymbol.Text(q, n, (-30), 0, 170, 4);
+      case 15:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 10);
+        n = HBSymbol.Line(q, n, (D - 30 | 0), (-W | 0), (D - 30 | 0), W, ((style === 1) ? 4 : 2));
+        if ((style === 2)) n = HBSymbol.Rect(q, n, D, ((-W | 0) + 60 | 0), (D + 20 | 0), (W - 60 | 0), 0, 9);
+        return HBSymbol.Text(q, n, (-10), 0, 170, 1);
+      case 34:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, ((style === 1) ? 4 : 10));
+        n = HBSymbol.Line(q, n, (D - 25 | 0), (-W | 0), (D - 25 | 0), W, 1);
+        n = HBSymbol.Line(q, n, (D - 25 | 0), (Math.imul(W, 45) / 100 | 0), D, (Math.imul(W, 45) / 100 | 0), 1);
+        return HBSymbol.Text(q, n, (-10), 0, 120, 9);
+      case 35:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 4);
+        if ((style === 1)) {
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 60 | 0), ((-W | 0) + 60 | 0), (D - 80 | 0), (-20), 0, 4);
+          return HBSymbol.Rect(q, n, ((-D | 0) + 60 | 0), 20, (D - 80 | 0), (W - 60 | 0), 0, 4);
+        }
+        if ((style === 2)) {
+          n = HBSymbol.Line(q, n, (-D | 0), (Math.imul((-W | 0), 55) / 100 | 0), (D - (Math.imul(D, 60) / 100 | 0) | 0), (Math.imul((-W | 0), 55) / 100 | 0), 4);
+          n = HBSymbol.Line(q, n, (-D | 0), (Math.imul(W, 55) / 100 | 0), (D - (Math.imul(D, 60) / 100 | 0) | 0), (Math.imul(W, 55) / 100 | 0), 4);
+          return HBSymbol.Line(q, n, (D - (Math.imul(D, 60) / 100 | 0) | 0), (Math.imul((-W | 0), 55) / 100 | 0), (D - (Math.imul(D, 60) / 100 | 0) | 0), (Math.imul(W, 55) / 100 | 0), 4);
+        }
+        n = HBSymbol.Rect(q, n, (-D | 0), (-160), ((-D | 0) + 300 | 0), 160, 0, 4);
+        n = HBSymbol.Line(q, n, D, (-W | 0), ((-D | 0) + 300 | 0), (-160), 4);
+        return HBSymbol.Line(q, n, D, W, ((-D | 0) + 300 | 0), 160, 4);
+      case 33:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 4);
+        if ((style === 2)) {
+          n = HBSymbol.Line(q, n, (-D | 0), ((-W | 0) + 140 | 0), D, ((-W | 0) + 140 | 0), 4);
+          return HBSymbol.Line(q, n, (-D | 0), (W - 140 | 0), D, (W - 140 | 0), 4);
+        }
+        count = HBGrid.Round((w / 480));
+        for (let i = 1; (i < count); i++) n = HBSymbol.Line(q, n, (-D | 0), ((-W | 0) + (Math.imul(w, i) / count | 0) | 0), D, ((-W | 0) + (Math.imul(w, i) / count | 0) | 0), 4);
+        return ((style === 1) ? HBSymbol.Line(q, n, (D - 25 | 0), (-W | 0), (D - 25 | 0), W, 4) : n);
+      case 32:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 10);
+        n = HBSymbol.Line(q, n, ((-D | 0) + (((D > 425) ? 280 : 60)) | 0), ((-W | 0) + 30 | 0), ((-D | 0) + (((D > 425) ? 280 : 60)) | 0), (W - 30 | 0), 4);
+        if ((style === 1)) return HBSymbol.Bowl(q, n, (D - 480 | 0), (D - 110 | 0), 0, 330, false, (D - 550 | 0));
+        if ((style === 2)) {
+          n = HBSymbol.Rect(q, n, (D - 590 | 0), (-380), (D - 80 | 0), 380, 25, 9);
+          for (let i = 0; (i < 4); i++) n = HBSymbol.Hob(q, n, 2, ((i < 2) ? (D - 450 | 0) : (D - 210 | 0)), (((i % 2 | 0) === 0) ? (-200) : 200), (((i === 0) || (i === 3)) ? 85 : 110));
+          return n;
+        }
+        return HBSymbol.Line(q, n, (D - 45 | 0), ((-W | 0) + 30 | 0), (D - 45 | 0), (W - 30 | 0), 4);
+      default:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 10);
+        n = HBSymbol.Line(q, n, (D - 40 | 0), (-W | 0), (D - 40 | 0), W, ((style === 3) ? 4 : 1));
+        count = HBGrid.Round((w / (((style === 3) ? 900 : 480))));
+        for (let i = 1; (i < count); i++) n = HBSymbol.Line(q, n, (D - 40 | 0), ((-W | 0) + (Math.imul(w, i) / count | 0) | 0), D, ((-W | 0) + (Math.imul(w, i) / count | 0) | 0), 1);
+        if ((count < 1)) count = 1;
+        if ((style === 1)) for (let i = 0; (i < count); i++) n = HBSymbol.Line(q, n, (D + 12 | 0), (((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(count, 2)) | 0) | 0) - 100 | 0), (D + 12 | 0), (((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(count, 2)) | 0) | 0) + 100 | 0), 2);
+        if ((style === 0)) for (let i = 0; (i < count); i++) n = HBSymbol.Oval(q, n, (D + 12 | 0), ((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(count, 2)) | 0) | 0), 12, 12, 24);
+        return n;
+    }
+  },
+  Machine(q, type, style, W, D) {
+    let n = 0;
+    switch (type) {
+      case 12:
+        if ((style === 2)) {
+          n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 30, 10);
+          return HBSymbol.Text(q, n, 0, 0, 130, 0);
+        }
+        n = HBSymbol.Oval(q, n, 0, 0, D, W, 10);
+        if ((style === 3)) n = HBSymbol.Oval(q, n, 0, 0, (D - 45 | 0), (W - 45 | 0), 1);
+        n = HBSymbol.Oval(q, n, 0, (Math.imul((-W | 0), 72) / 100 | 0), 28, 28, 1);
+        n = HBSymbol.Oval(q, n, 0, (Math.imul(W, 72) / 100 | 0), 28, 28, 1);
+        if ((style === 0)) n = HBSymbol.Oval(q, n, (Math.imul((-D | 0), 60) / 100 | 0), 0, 51, 51, 9);
+        if ((style === 1)) {
+          n = HBSymbol.Line(q, n, (Math.imul(D, 94) / 100 | 0), (-72), D, (-72), 1);
+          n = HBSymbol.Rect(q, n, (D - 25 | 0), (-70), (D + 8 | 0), 70, 0, 9);
+        }
+        return HBSymbol.Text(q, n, 40, 0, (Math.imul(W, 60) / 100 | 0), 0);
+      case 13:
+      case 14:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 30, 10);
+        n = HBSymbol.Oval(q, n, 20, 0, (Math.imul(D, 68) / 100 | 0), (Math.imul(W, 68) / 100 | 0), 9);
+        n = HBSymbol.Line(q, n, ((style === 1) ? ((-D | 0) + 110 | 0) : (D - 40 | 0)), (-W | 0), ((style === 1) ? ((-D | 0) + 110 | 0) : (D - 40 | 0)), W, 1);
+        if (((type === 14) && (style !== 2))) n = HBSymbol.Oval(q, n, ((-D | 0) + 75 | 0), (Math.imul(W, 72) / 100 | 0), 50, 50, 4);
+        return HBSymbol.Text(q, n, 20, 0, 210, ((type === 14) ? 3 : ((style === 2) ? 13 : 2)));
+      case 36:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 10);
+        n = HBSymbol.Rect(q, n, ((-D | 0) + 25 | 0), ((-W | 0) + 25 | 0), (D - 60 | 0), (W - 25 | 0), 0, 1);
+        n = HBSymbol.Line(q, n, (D - 16 | 0), (-W | 0), (D - 16 | 0), W, 1);
+        if ((style !== 1)) n = HBSymbol.Oval(q, n, ((-D | 0) + 120 | 0), (Math.imul(W, 50) / 100 | 0), 45, 45, 9);
+        return HBSymbol.Text(q, n, 0, 0, 190, ((style === 0) ? 5 : ((style === 1) ? 7 : 8)));
+      case 37:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, ((style === 2) ? 40 : 10), ((style === 2) ? 12 : 10));
+        if ((style === 1)) {
+          let r = (Math.imul((((W < D) ? W : D)), 80) / 100 | 0);
+          n = HBSymbol.Oval(q, n, 0, 0, r, r, 9);
+          n = HBSymbol.Oval(q, n, 0, 0, (Math.imul(r, 65) / 100 | 0), (Math.imul(r, 65) / 100 | 0), 1);
+          for (let i = 0; (i < 4); i++) {
+            let x = HBGrid.Round((HBStore.Cos(Math.imul(i, 45)) * r)), y = HBGrid.Round((HBStore.Sin(Math.imul(i, 45)) * r));
+            n = HBSymbol.Line(q, n, (-x | 0), (-y | 0), x, y, 1);
+          }
+          n = HBSymbol.Oval(q, n, 0, 0, 130, 130, 9);
+          return HBSymbol.Text(q, n, 0, 0, 140, 6);
+        }
+        if ((style === 0)) {
+          n = HBSymbol.Line(q, n, (D - 25 | 0), (-W | 0), (D - 25 | 0), W, 1);
+          n = HBSymbol.Arc(q, n, (D - 25 | 0), (Math.imul((-W | 0), 20) / 100 | 0), (((Math.imul(D, 2) - 80 | 0) < (Math.imul(W, 70) / 100 | 0)) ? (Math.imul(D, 2) - 80 | 0) : (Math.imul(W, 70) / 100 | 0)), 90, 270, 1);
+        }
+        else n = HBSymbol.Line(q, n, (D - 45 | 0), ((-W | 0) + 40 | 0), (D - 45 | 0), (W - 40 | 0), 1);
+        return HBSymbol.Text(q, n, (-20), ((style === 0) ? (Math.imul(W, 74) / 100 | 0) : 0), 130, 6);
+      case 38:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 10);
+        if ((style === 2)) return HBSymbol.Line(q, n, 0, (-W | 0), 0, W, 1);
+        if ((style === 3)) {
+          n = HBSymbol.Oval(q, n, 0, ((-W | 0) + 15 | 0), 16, 16, 24);
+          n = HBSymbol.Oval(q, n, 0, (W - 15 | 0), 16, 16, 24);
+          return HBSymbol.Line(q, n, 0, (-W | 0), 0, W, 2);
+        }
+        let ribs = HBGrid.Round((Math.imul(W, 2) / (((style === 1) ? 150 : 75))));
+        if ((ribs > 40)) ribs = 40;
+        for (let i = 1; (i < ribs); i++) n = HBSymbol.Line(q, n, ((style === 1) ? (D - 30 | 0) : (-D | 0)), ((-W | 0) + (Math.imul(Math.imul(W, 2), i) / ribs | 0) | 0), D, ((-W | 0) + (Math.imul(Math.imul(W, 2), i) / ribs | 0) | 0), 1);
+        return ((style === 1) ? HBSymbol.Line(q, n, (D - 30 | 0), (-W | 0), (D - 30 | 0), W, 2) : n);
+      case 39:
+        if ((style === 2)) {
+          n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 9);
+          n = HBSymbol.Rect(q, n, (Math.imul((-D | 0), 72) / 100 | 0), (Math.imul((-W | 0), 80) / 100 | 0), (Math.imul(D, 78) / 100 | 0), (Math.imul(W, 80) / 100 | 0), 20, 10);
+          n = HBSymbol.Oval(q, n, (Math.imul((-D | 0), 25) / 100 | 0), 0, 75, 75, 24);
+          return HBSymbol.Line(q, n, (Math.imul(D, 60) / 100 | 0), (Math.imul((-W | 0), 60) / 100 | 0), (Math.imul(D, 60) / 100 | 0), (Math.imul(W, 60) / 100 | 0), 2);
+        }
+        if ((style === 1)) {
+          n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), (D - 20 | 0), W, 0, 10);
+          n = HBSymbol.Rect(q, n, (D - 100 | 0), ((-W | 0) + 130 | 0), (D - 20 | 0), (W - 130 | 0), 0, 41);
+          for (let i = 0; (i < 5); i++) {
+            let y = (((-W | 0) + 160 | 0) + (Math.imul(((Math.imul(W, 2) - 320 | 0)), ((Math.imul(i, 2) + 1 | 0))) / 10 | 0) | 0);
+            n = HBSymbol.Line(q, n, (D - 85 | 0), (y - 40 | 0), (D - 40 | 0), y, 1);
+            n = HBSymbol.Line(q, n, (D - 40 | 0), y, (D - 85 | 0), (y + 40 | 0), 1);
+          }
+          return n;
+        }
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 9);
+        n = HBSymbol.Rect(q, n, (-D | 0), ((-W | 0) + 40 | 0), (D - 120 | 0), (W - 40 | 0), 0, 10);
+        let wide = (Math.imul(W, 52) / 100 | 0);
+        n = HBSymbol.Point(q, n, (D - 120 | 0), (-wide | 0), false, 25);
+        n = HBSymbol.Point(q, n, (D - 120 | 0), wide, false, 25);
+        n = HBSymbol.Point(q, n, ((-D | 0) + 60 | 0), (Math.imul(wide, 65) / 100 | 0), false, 25);
+        return HBSymbol.Point(q, n, ((-D | 0) + 60 | 0), (Math.imul((-wide | 0), 65) / 100 | 0), true, 25);
+      default:
+        let blades = ((style === 0) ? 5 : 3);
+        for (let i = 0; (i < blades); i++) {
+          let a = ((style === 0) ? Math.imul(i, 72) : Math.imul(i, 120));
+          n = HBSymbol.Bar(q, n, (90 * HBStore.Cos(a)), (90 * HBStore.Sin(a)), (((D - 12 | 0)) * HBStore.Cos(a)), (((W - 12 | 0)) * HBStore.Sin(a)), ((style === 0) ? 65 : 50), 4);
+        }
+        return HBSymbol.Oval(q, n, 0, 0, 130, 130, 4);
+    }
+  },
+  Storage(q, type, style, W, D) {
+    let n = 0, w = Math.imul(W, 2), count, r;
+    switch (type) {
+      case 11:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, ((style === 2) ? 4 : 10));
+        n = HBSymbol.Line(q, n, 0, ((-W | 0) + 30 | 0), 0, (W - 30 | 0), 2);
+        count = (w / 95 | 0);
+        for (let i = 1; ((i < count) && (i < 45)); i++) {
+          let y = ((-W | 0) + (Math.imul(w, i) / count | 0) | 0), lean = (((Math.imul(i, 37)) % 30 | 0) - 15 | 0);
+          n = HBSymbol.Line(q, n, ((-D | 0) + 75 | 0), (y - lean | 0), (D - 90 | 0), (y + lean | 0), 1);
+        }
+        if (((style === 0) || (style === 3))) {
+          count = ((style === 3) ? 2 : ((HBGrid.Round((w / 500)) < 2) ? 2 : HBGrid.Round((w / 500))));
+          for (let i = 1; (i < count); i++) n = HBSymbol.Line(q, n, (D - 25 | 0), ((-W | 0) + (Math.imul(w, i) / count | 0) | 0), D, ((-W | 0) + (Math.imul(w, i) / count | 0) | 0), 2);
+          n = HBSymbol.Line(q, n, (D - 25 | 0), (-W | 0), (D - 25 | 0), W, 1);
+          if ((style === 3)) n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 3);
+        }
+        if ((style === 1)) {
+          n = HBSymbol.Rect(q, n, (D - 30 | 0), (-W | 0), (D - 5 | 0), (Math.imul(W, 5) / 100 | 0), 0, 41);
+          n = HBSymbol.Rect(q, n, (D - 55 | 0), (Math.imul((-W | 0), 5) / 100 | 0), (D - 30 | 0), W, 0, 41);
+        }
+        return n;
+      case 27:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 50);
+        n = HBSymbol.Line(q, n, (D - 25 | 0), (-W | 0), (D - 25 | 0), W, 1);
+        count = ((w > 1100) ? 2 : 1);
+        if ((count === 2)) n = HBSymbol.Line(q, n, (D - 25 | 0), 0, D, 0, 1);
+        for (let i = 0; (i < count); i++) {
+          let y = ((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(count, 2)) | 0) | 0);
+          n = HBSymbol.Oval(q, n, (D + 10 | 0), (y - ((w / count | 0) / 4 | 0) | 0), 12, 12, 24);
+          n = HBSymbol.Oval(q, n, (D + 10 | 0), (y + ((w / count | 0) / 4 | 0) | 0), 12, 12, 24);
+        }
+        if ((style === 1)) return HBSymbol.Rect(q, n, ((-D | 0) + 40 | 0), ((-W | 0) + 40 | 0), (D - 65 | 0), (W - 40 | 0), 0, 1);
+        if ((style === 2)) return HBSymbol.Rect(q, n, ((-D | 0) + 10 | 0), (Math.imul((-W | 0), 70) / 100 | 0), ((-D | 0) + 50 | 0), (Math.imul(W, 70) / 100 | 0), 0, 41);
+        if ((style === 3)) {
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 30 | 0), ((-W | 0) + 30 | 0), (D - 40 | 0), (Math.imul(W, 45) / 100 | 0), 60, 17);
+          return HBSymbol.Rect(q, n, ((-D | 0) + 60 | 0), (Math.imul(W, 52) / 100 | 0), (D - 90 | 0), (W - 50 | 0), 20, 9);
+        }
+        return HBSymbol.Oval(q, n, 0, ((-W | 0) + 200 | 0), 110, 110, 9);
+      case 16:
+        if ((style === 2)) n = HBSymbol.Oval(q, n, 0, 0, D, W, 50);
+        else {
+          n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 50);
+          if ((style === 0)) n = HBSymbol.Line(q, n, (D - 25 | 0), (-W | 0), (D - 25 | 0), W, 1);
+        }
+        n = HBSymbol.Oval(q, n, (-20), 0, 120, 120, 9);
+        return HBSymbol.Oval(q, n, (-20), 0, 30, 30, 1);
+      case 17:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 50);
+        if ((style === 1)) {
+          n = HBSymbol.Line(q, n, ((-D | 0) / 3 | 0), (-W | 0), ((-D | 0) / 3 | 0), W, 1);
+          n = HBSymbol.Line(q, n, (D / 3 | 0), (-W | 0), (D / 3 | 0), W, 1);
+          n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, ((-W | 0) + 40 | 0), 0, 50);
+          return HBSymbol.Rect(q, n, (-D | 0), (W - 40 | 0), D, W, 0, 50);
+        }
+        if ((style === 2)) {
+          count = HBGrid.Round((w / 370));
+          for (let i = 1; (i < count); i++) n = HBSymbol.Line(q, n, (-D | 0), ((-W | 0) + (Math.imul(w, i) / count | 0) | 0), D, ((-W | 0) + (Math.imul(w, i) / count | 0) | 0), 2);
+          return n;
+        }
+        count = (w / 60 | 0);
+        for (let i = 1; ((i < count) && (i < 80)); i++) n = HBSymbol.Line(q, n, ((-D | 0) + 20 | 0), ((-W | 0) + (Math.imul(w, i) / count | 0) | 0), ((D - 60 | 0) - ((Math.imul(i, 29)) % 45 | 0) | 0), ((-W | 0) + (Math.imul(w, i) / count | 0) | 0), 1);
+        n = HBSymbol.Line(q, n, (D - 40 | 0), (-W | 0), (D - 40 | 0), W, 1);
+        return ((style === 3) ? HBSymbol.Rect(q, n, (D - 14 | 0), (-W | 0), D, W, 0, 41) : n);
+      case 44:
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, ((style === 1) ? 42 : 50));
+        n = HBSymbol.Oval(q, n, 0, ((-W | 0) / 2 | 0), 80, 80, 9);
+        n = HBSymbol.Oval(q, n, 0, (W / 2 | 0), 55, 55, 57);
+        return ((style === 0) ? HBSymbol.Line(q, n, (D - 20 | 0), ((-W | 0) + 40 | 0), (D - 20 | 0), (W - 40 | 0), 1) : n);
+      case 45:
+        if ((style === 1)) {
+          n = HBSymbol.Oval(q, n, 0, 0, D, W, 1);
+          for (let i = 0; (i < 4); i++) n = HBSymbol.Line(q, n, 0, 0, HBGrid.Round((((HBStore.Cos((Math.imul(i, 90) + 45 | 0)) * D) * 90) / 100)), HBGrid.Round((((HBStore.Sin((Math.imul(i, 90) + 45 | 0)) * W) * 90) / 100)), 2);
+          return HBSymbol.Oval(q, n, 0, 0, 40, 40, 24);
+        }
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), ((style === 2) ? ((-D | 0) + 25 | 0) : D), W, 0, 50);
+        count = (((w / 150 | 0) < 2) ? 2 : (w / 150 | 0));
+        r = ((style === 2) ? ((-D | 0) + 25 | 0) : ((-D | 0) + 40 | 0));
+        if ((style === 0)) n = HBSymbol.Line(q, n, r, (-W | 0), r, W, 1);
+        for (let i = 0; (i < count); i++) {
+          let y = ((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(count, 2)) | 0) | 0);
+          n = HBSymbol.Line(q, n, r, y, (r + 60 | 0), y, 2);
+          n = HBSymbol.Oval(q, n, (r + 60 | 0), y, 14, 14, 24);
+        }
+        return n;
+      case 21:
+        if ((style === 0)) {
+          n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 50);
+          r = (Math.imul(W, 88) / 100 | 0);
+          n = HBSymbol.Rect(q, n, (-30), (-r | 0), 20, r, 0, 26);
+        }
+        else n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 26);
+        n = HBSymbol.Line(q, n, ((45 > D) ? (D + 10 | 0) : 45), (Math.imul((-W | 0), 50) / 100 | 0), ((((45 > D) ? D : 45)) + 110 | 0), (Math.imul((-W | 0), 62) / 100 | 0), 1);
+        return HBSymbol.Line(q, n, ((45 > D) ? (D + 10 | 0) : 45), (Math.imul(W, 50) / 100 | 0), ((((45 > D) ? D : 45)) + 110 | 0), (Math.imul(W, 62) / 100 | 0), 1);
+      case 22:
+        if ((style === 1)) {
+          n = HBSymbol.Oval(q, n, ((-D | 0) + (Math.imul(W, 70) / 100 | 0) | 0), 0, (Math.imul(W, 70) / 100 | 0), (Math.imul(W, 70) / 100 | 0), 10);
+          n = HBSymbol.Line(q, n, ((-D | 0) + (Math.imul(W, 70) / 100 | 0) | 0), 0, (D - 170 | 0), 0, 2);
+          n = HBSymbol.Oval(q, n, (D - 170 | 0), 0, 170, 170, 9);
+          n = HBSymbol.Line(q, n, (D - 290 | 0), (-120), (D - 50 | 0), 120, 1);
+          return HBSymbol.Line(q, n, (D - 290 | 0), 120, (D - 50 | 0), (-120), 1);
+        }
+        if ((style === 2)) for (let i = 0; (i < 3); i++) n = HBSymbol.Line(q, n, 0, 0, HBGrid.Round((((HBStore.Cos(Math.imul(i, 120)) * D) * 95) / 100)), HBGrid.Round((((HBStore.Sin(Math.imul(i, 120)) * W) * 95) / 100)), 2);
+        r = ((style === 2) ? (Math.imul(D, 70) / 100 | 0) : D);
+        n = HBSymbol.Oval(q, n, 0, 0, r, ((style === 2) ? (Math.imul(W, 70) / 100 | 0) : W), 10);
+        if ((style === 3)) n = HBSymbol.Oval(q, n, 0, 0, (Math.imul(D, 60) / 100 | 0), (Math.imul(W, 60) / 100 | 0), 41);
+        n = HBSymbol.Line(q, n, (Math.imul((-r | 0), 70) / 100 | 0), (Math.imul((-r | 0), 70) / 100 | 0), (Math.imul(r, 70) / 100 | 0), (Math.imul(r, 70) / 100 | 0), 1);
+        return HBSymbol.Line(q, n, (Math.imul((-r | 0), 70) / 100 | 0), (Math.imul(r, 70) / 100 | 0), (Math.imul(r, 70) / 100 | 0), (Math.imul((-r | 0), 70) / 100 | 0), 1);
+      case 23:
+        if ((style === 1)) {
+          r = (Math.imul(W, 62) / 100 | 0);
+          n = HBSymbol.Rect(q, n, (-r | 0), (-r | 0), r, r, 0, 10);
+          for (let i = 0; (i < 8); i++) n = HBSymbol.Bar(q, n, 0, 0, (((HBStore.Cos((Math.imul(i, 45) + 15 | 0)) * D) * 90) / 100), (((HBStore.Sin((Math.imul(i, 45) + 15 | 0)) * W) * 90) / 100), 16, 57);
+          return n;
+        }
+        if ((style === 3)) {
+          n = HBSymbol.Oval(q, n, 0, 0, (Math.imul(D, 75) / 100 | 0), (Math.imul(W, 75) / 100 | 0), 10);
+          n = HBSymbol.Rect(q, n, (Math.imul((-W | 0), 18) / 100 | 0), (-W | 0), (Math.imul(W, 18) / 100 | 0), W, (Math.imul(W, 18) / 100 | 0), 57);
+          return HBSymbol.Oval(q, n, 0, 0, (Math.imul(W, 32) / 100 | 0), (Math.imul(W, 32) / 100 | 0), 57);
+        }
+        count = ((style === 2) ? 8 : 6);
+        if ((style === 2)) {
+          for (let i = 0; (i < count); i++) {
+            let c = HBStore.Cos(Math.imul(i, 45)), s = HBStore.Sin(Math.imul(i, 45));
+            n = HBSymbol.Bar(q, n, 0, 0, (c * ((D - 15 | 0))), (s * ((W - 15 | 0))), 26, 57);
+          }
+          return HBSymbol.Oval(q, n, 0, 0, 45, 45, 50);
+        }
+        for (let i = 0; (i < count); i++) n = HBSymbol.Oval(q, n, HBGrid.Round((((HBStore.Cos(Math.imul(i, 60)) * D) * 52) / 100)), HBGrid.Round((((HBStore.Sin(Math.imul(i, 60)) * W) * 52) / 100)), (Math.imul(D, 46) / 100 | 0), (Math.imul(W, 46) / 100 | 0), 57);
+        n = HBSymbol.Oval(q, n, 0, 0, (Math.imul(D, 50) / 100 | 0), (Math.imul(W, 50) / 100 | 0), 57);
+        return HBSymbol.Oval(q, n, 0, 0, 25, 25, 24);
+      case 24:
+        if ((style === 1)) {
+          n = HBSymbol.Oval(q, n, 0, 0, D, W, 17);
+          n = HBSymbol.Oval(q, n, 0, 0, (Math.imul(D, 80) / 100 | 0), (Math.imul(W, 80) / 100 | 0), 1);
+          return HBSymbol.Oval(q, n, 0, 0, (Math.imul(D, 45) / 100 | 0), (Math.imul(W, 45) / 100 | 0), 1);
+        }
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 17);
+        if ((style === 2)) {
+          count = (w / 200 | 0);
+          for (let i = 1; ((i < count) && (i < 30)); i++) n = HBSymbol.Line(q, n, (-D | 0), ((-W | 0) + (Math.imul(w, i) / count | 0) | 0), D, ((-W | 0) + (Math.imul(w, i) / count | 0) | 0), 1);
+        }
+        else {
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 110 | 0), ((-W | 0) + 110 | 0), (D - 110 | 0), (W - 110 | 0), 0, 1);
+          n = HBSymbol.Oval(q, n, 0, 0, (D / 2 | 0), (W / 2 | 0), 1);
+        }
+        count = (Math.imul(D, 2) / 90 | 0);
+        for (let i = 0; ((i <= count) && (i < 36)); i++) {
+          let x = ((-D | 0) + (Math.imul(Math.imul(D, 2), i) / count | 0) | 0);
+          n = HBSymbol.Line(q, n, x, (-W | 0), x, ((-W | 0) - 45 | 0), 1);
+          n = HBSymbol.Line(q, n, x, W, x, (W + 45 | 0), 1);
+        }
+        return n;
+      case 41:
+        r = ((style === 3) ? ((-D | 0) + 60 | 0) : D);
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), r, W, 0, 42);
+        if ((style === 3)) return HBSymbol.Line(q, n, (D - 45 | 0), (-W | 0), (D - 45 | 0), W, 2);
+        if ((style === 2)) {
+          count = (w / 260 | 0);
+          for (let i = 0; (i < count); i++) n = HBSymbol.Oval(q, n, (D + 20 | 0), ((Math.imul((-W | 0), 80) / 100 | 0) + (Math.imul((Math.imul(W, 160) / 100 | 0), ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(count, 2)) | 0) | 0), 35, 35, 9);
+          return n;
+        }
+        count = (w / 90 | 0);
+        for (let i = 0; ((i < count) && (i < 20)); i++) n = HBSymbol.Line(q, n, (D + 5 | 0), (((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(count, 2)) | 0) | 0) - 15 | 0), (D + 40 | 0), (((-W | 0) + (Math.imul(w, ((Math.imul(i, 2) + 1 | 0))) / (Math.imul(count, 2)) | 0) | 0) + 15 | 0), 1);
+        return n;
+      default:
+        return HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 10);
+    }
+  },
+  Leisure(q, type, style, W, D) {
+    let n = 0, w = Math.imul(W, 2), count;
+    switch (type) {
+      case 42:
+        if ((style === 1)) {
+          let deep = (Math.imul(D, 2) - 330 | 0);
+          n = HBSymbol.Point(q, n, D, (-W | 0), false, 10);
+          n = HBSymbol.Point(q, n, D, W, false, 10);
+          n = HBSymbol.Point(q, n, (D - 330 | 0), W, false, 10);
+          n = HBSymbol.Point(q, n, ((D - 330 | 0) - (Math.imul(deep, 35) / 100 | 0) | 0), (Math.imul(W, 96) / 100 | 0), false, 10);
+          n = HBSymbol.Point(q, n, ((D - 330 | 0) - (Math.imul(deep, 55) / 100 | 0) | 0), (Math.imul(W, 66) / 100 | 0), false, 10);
+          n = HBSymbol.Point(q, n, ((D - 330 | 0) - (Math.imul(deep, 70) / 100 | 0) | 0), (Math.imul(W, 32) / 100 | 0), false, 10);
+          n = HBSymbol.Point(q, n, ((D - 330 | 0) - (Math.imul(deep, 85) / 100 | 0) | 0), (Math.imul(W, 8) / 100 | 0), false, 10);
+          n = HBSymbol.Point(q, n, ((D - 330 | 0) - (Math.imul(deep, 96) / 100 | 0) | 0), (Math.imul((-W | 0), 18) / 100 | 0), false, 10);
+          n = HBSymbol.Point(q, n, (-D | 0), (Math.imul((-W | 0), 45) / 100 | 0), false, 10);
+          n = HBSymbol.Point(q, n, (-D | 0), (Math.imul((-W | 0), 75) / 100 | 0), false, 10);
+          n = HBSymbol.Point(q, n, ((D - 330 | 0) - (Math.imul(deep, 92) / 100 | 0) | 0), (Math.imul((-W | 0), 95) / 100 | 0), false, 10);
+          n = HBSymbol.Point(q, n, ((D - 330 | 0) - (Math.imul(deep, 80) / 100 | 0) | 0), (-W | 0), true, 10);
+          n = HBSymbol.Line(q, n, (D - 330 | 0), (-W | 0), (D - 330 | 0), W, 1);
+        }
+        else {
+          n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 10);
+          n = HBSymbol.Line(q, n, ((style === 2) ? (D - 155 | 0) : (D - 335 | 0)), (-W | 0), ((style === 2) ? (D - 155 | 0) : (D - 335 | 0)), W, 2);
+        }
+        let side = ((style === 1) ? 90 : ((style === 2) ? 40 : 75));
+        n = HBSymbol.Rect(q, n, (D - 175 | 0), ((-W | 0) + side | 0), (D - 30 | 0), (W - side | 0), 0, 9);
+        count = 21;
+        for (let i = 1; (i < count); i++) {
+          let y = (((-W | 0) + side | 0) + (Math.imul(((w - Math.imul(side, 2) | 0)), i) / count | 0) | 0);
+          n = ((((i % 7 | 0) === 3) || ((i % 7 | 0) === 0)) ? HBSymbol.Line(q, n, (D - 175 | 0), y, (D - 30 | 0), y, 1) : HBSymbol.Rect(q, n, (D - 175 | 0), (y - 10 | 0), (D - 90 | 0), (y + 10 | 0), 0, 24));
+        }
+        return n;
+      case 46:
+        n = HBSymbol.Pair(q, n, ((Math.imul(D, 60) / 100 | 0) - 330 | 0), (W - 90 | 0), ((Math.imul(D, 60) / 100 | 0) + 330 | 0), (W - 5 | 0), 30, 24);
+        n = HBSymbol.Pair(q, n, ((Math.imul((-D | 0), 60) / 100 | 0) - 330 | 0), (W - 90 | 0), ((Math.imul((-D | 0), 60) / 100 | 0) + 330 | 0), (W - 5 | 0), 30, 24);
+        n = HBSymbol.Rect(q, n, (-D | 0), ((-W | 0) + 30 | 0), D, (W - 30 | 0), ((style === 2) ? 180 : 320), 10);
+        let bonnet = (Math.imul(Math.imul(D, 2), (((style === 3) ? 23 : 25))) / 100 | 0), c1 = ((D - bonnet | 0) - 40 | 0), c0 = ((style === 0) ? ((-D | 0) + (Math.imul(D, 34) / 100 | 0) | 0) : ((style === 2) ? (Math.imul((-D | 0), 14) / 100 | 0) : ((-D | 0) + (Math.imul(D, 6) / 100 | 0) | 0))), slope = (((style === 0) || (style === 3)) ? 560 : 420), bk = ((style === 0) ? 480 : ((style === 2) ? 60 : 230));
+        n = HBSymbol.Point(q, n, c1, ((-W | 0) + 110 | 0), false, 41);
+        n = HBSymbol.Point(q, n, c1, (W - 110 | 0), false, 41);
+        n = HBSymbol.Point(q, n, (c1 - slope | 0), (W - 230 | 0), false, 41);
+        n = HBSymbol.Point(q, n, (c1 - slope | 0), ((-W | 0) + 230 | 0), true, 41);
+        n = HBSymbol.Point(q, n, c0, ((-W | 0) + 110 | 0), false, 41);
+        n = HBSymbol.Point(q, n, c0, (W - 110 | 0), false, 41);
+        n = HBSymbol.Point(q, n, (c0 + bk | 0), (W - 230 | 0), false, 41);
+        n = HBSymbol.Point(q, n, (c0 + bk | 0), ((-W | 0) + 230 | 0), true, 41);
+        n = HBSymbol.Rect(q, n, (c0 + bk | 0), ((-W | 0) + 230 | 0), (c1 - slope | 0), (W - 230 | 0), 60, 9);
+        n = HBSymbol.Line(q, n, (D - 120 | 0), ((-W | 0) + 260 | 0), (c1 + 40 | 0), ((-W | 0) + 200 | 0), 1);
+        n = HBSymbol.Line(q, n, (D - 120 | 0), (W - 260 | 0), (c1 + 40 | 0), (W - 200 | 0), 1);
+        n = HBSymbol.Pair(q, n, (D - 160 | 0), (W - 330 | 0), (D - 25 | 0), (W - 90 | 0), 50, 17);
+        n = HBSymbol.Pair(q, n, (c1 - 160 | 0), (W - 60 | 0), (c1 - 40 | 0), (W + 60 | 0), 30, 10);
+        if ((style === 1)) {
+          n = HBSymbol.Line(q, n, ((c0 + bk | 0) + 120 | 0), ((-W | 0) + 280 | 0), ((c1 - slope | 0) - 80 | 0), ((-W | 0) + 280 | 0), 2);
+          n = HBSymbol.Line(q, n, ((c0 + bk | 0) + 120 | 0), (W - 280 | 0), ((c1 - slope | 0) - 80 | 0), (W - 280 | 0), 2);
+        }
+        if ((style === 2)) {
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 100 | 0), ((-W | 0) + 130 | 0), (c0 - 60 | 0), (W - 130 | 0), 40, 1);
+          for (let i = 1; (i < 6); i++) n = HBSymbol.Line(q, n, ((-D | 0) + 100 | 0), (((-W | 0) + 130 | 0) + (Math.imul(((w - 260 | 0)), i) / 6 | 0) | 0), (c0 - 60 | 0), (((-W | 0) + 130 | 0) + (Math.imul(((w - 260 | 0)), i) / 6 | 0) | 0), 1);
+        }
+        return n;
+      case 47:
+        if ((style === 1)) {
+          n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 20, 10);
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 40 | 0), ((-W | 0) + 40 | 0), (D - 40 | 0), (W - 40 | 0), 0, 1);
+          n = HBSymbol.Rect(q, n, D, ((-W | 0) + 30 | 0), (D + 12 | 0), (W - 30 | 0), 0, 24);
+          return HBSymbol.Line(q, n, ((-D | 0) + 80 | 0), (W + 45 | 0), (D - 80 | 0), (W + 45 | 0), 3);
+        }
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 50);
+        n = HBSymbol.Line(q, n, ((-D | 0) + 25 | 0), (-W | 0), ((-D | 0) + 25 | 0), W, 2);
+        for (let i = 1; (i < 4); i++) n = HBSymbol.Line(q, n, (((-D | 0) + 25 | 0) + (Math.imul(((Math.imul(D, 2) - 25 | 0)), i) / 4 | 0) | 0), (-W | 0), (((-D | 0) + 25 | 0) + (Math.imul(((Math.imul(D, 2) - 25 | 0)), i) / 4 | 0) | 0), W, 1);
+        n = HBSymbol.Rect(q, n, (D - 170 | 0), (W - 420 | 0), (D + 30 | 0), (W - 260 | 0), 0, 10);
+        return HBSymbol.Line(q, n, (D + 30 | 0), (W - 340 | 0), (D + 100 | 0), (W - 340 | 0), 2);
+      case 48:
+        if ((style === 0)) {
+          n = HBSymbol.Rect(q, n, (-D | 0), ((-W | 0) + 40 | 0), D, (W - 40 | 0), 60, 10);
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 15 | 0), ((-W | 0) + 130 | 0), (D - 300 | 0), (W - 130 | 0), 0, 17);
+          for (let i = 1; (i < 7); i++) n = HBSymbol.Line(q, n, (((-D | 0) + 15 | 0) + (Math.imul(((Math.imul(D, 2) - 315 | 0)), i) / 7 | 0) | 0), ((-W | 0) + 130 | 0), (((-D | 0) + 15 | 0) + (Math.imul(((Math.imul(D, 2) - 315 | 0)), i) / 7 | 0) | 0), (W - 130 | 0), 1);
+          n = HBSymbol.Rect(q, n, (D - 400 | 0), ((-W | 0) + 30 | 0), (D - 280 | 0), (W - 30 | 0), 30, 10);
+          return HBSymbol.Pair(q, n, (D - 780 | 0), (W - 80 | 0), (D - 330 | 0), (W - 35 | 0), 20, 10);
+        }
+        if ((style === 1)) {
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 30 | 0), ((-W | 0) + 20 | 0), ((-D | 0) + 90 | 0), (W - 20 | 0), 25, 10);
+          n = HBSymbol.Rect(q, n, (D - 90 | 0), ((-W | 0) + 20 | 0), (D - 30 | 0), (W - 20 | 0), 25, 10);
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 60 | 0), (-35), (D - 60 | 0), 35, 0, 10);
+          n = HBSymbol.Rect(q, n, (D - 560 | 0), (-30), (D - 100 | 0), 30, 10, 17);
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 190 | 0), (-95), ((-D | 0) + 460 | 0), 95, 80, 17);
+          n = HBSymbol.Line(q, n, (D - 440 | 0), (-210), (D - 440 | 0), 210, 3);
+          n = HBSymbol.Line(q, n, (D - 440 | 0), (-205), (D - 270 | 0), (-190), 3);
+          return HBSymbol.Line(q, n, (D - 440 | 0), 205, (D - 270 | 0), 190, 3);
+        }
+        if ((style === 2)) {
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 40 | 0), (-35), (D - 520 | 0), 35, 0, 10);
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 32 | 0), ((-W | 0) + 60 | 0), ((-D | 0) + 88 | 0), (W - 60 | 0), 20, 10);
+          n = HBSymbol.Rect(q, n, (D - 148 | 0), ((-W | 0) + 30 | 0), (D - 92 | 0), (W - 30 | 0), 20, 10);
+          n = HBSymbol.Rect(q, n, (D - 610 | 0), (-90), (D - 50 | 0), 90, 40, 10);
+          n = HBSymbol.Rect(q, n, ((Math.imul((-D | 0), 45) / 100 | 0) - 160 | 0), (-170), ((Math.imul((-D | 0), 45) / 100 | 0) + 160 | 0), 170, 60, 17);
+          n = HBSymbol.Pair(q, n, (D - 760 | 0), 90, (D - 560 | 0), 210, 20, 17);
+          return HBSymbol.Line(q, n, (D - 640 | 0), (-230), (D - 640 | 0), 230, 3);
+        }
+        n = HBSymbol.Rect(q, n, ((-D | 0) + 40 | 0), (-150), (D - 40 | 0), 150, 40, 17);
+        n = HBSymbol.Line(q, n, (D - 240 | 0), (-W | 0), (D - 240 | 0), W, 3);
+        return HBSymbol.Pair(q, n, (D - 440 | 0), (Math.imul(W, 76) / 100 | 0), (D - 40 | 0), ((Math.imul(W, 76) / 100 | 0) + 85 | 0), 10, 24);
+      default:
+        if ((style === 1)) {
+          n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 0, 10);
+          n = HBSymbol.Rect(q, n, ((-D | 0) + 25 | 0), ((-W | 0) + 25 | 0), (D - 25 | 0), (W - 25 | 0), 0, 1);
+          n = HBSymbol.Line(q, n, (-D | 0), 0, D, 0, 1);
+          n = HBSymbol.Line(q, n, 0, ((-W | 0) - 100 | 0), 0, (W + 100 | 0), 3);
+          n = HBSymbol.Oval(q, n, (Math.imul((-D | 0), 70) / 100 | 0), (-250), 80, 75, 17);
+          return HBSymbol.Oval(q, n, (Math.imul(D, 70) / 100 | 0), 250, 80, 75, 17);
+        }
+        n = HBSymbol.Rect(q, n, (-D | 0), (-W | 0), D, W, 60, 50);
+        n = HBSymbol.Rect(q, n, ((-D | 0) + 120 | 0), ((-W | 0) + 120 | 0), (D - 120 | 0), (W - 120 | 0), 0, 58);
+        for (let k = (-1); (k <= 1); k++) {
+          let y = (W - (((k === 0) ? 83 : 118)) | 0);
+          n = HBSymbol.Oval(q, n, Math.imul(k, ((D - 118 | 0))), y, 62, 62, 24);
+          n = HBSymbol.Oval(q, n, Math.imul(k, ((D - 118 | 0))), (-y | 0), 62, 62, 24);
+        }
+        for (let i = 0; (i < 4); i++) for (let j = 0; (j <= i); j++) n = HBSymbol.Oval(q, n, ((Math.imul((-D | 0), 42) / 100 | 0) - Math.imul(i, 56) | 0), (Math.imul(j, 64) - Math.imul(i, 32) | 0), 28, 28, 9);
+        n = HBSymbol.Oval(q, n, (Math.imul(D, 45) / 100 | 0), 40, 28, 28, 9);
+        return HBSymbol.Line(q, n, (Math.imul(D, 50) / 100 | 0), 45, (D - 60 | 0), (Math.imul(W, 40) / 100 | 0), 3);
+    }
+  },
+};
+
 export const HBSync = {
   IGNORE: 0,
   APPLIED: 1,
@@ -10461,5 +19729,1534 @@ export const HBTools = {
     let d = ((((dy * ((t[(o + 5 | 0)] - t[(o + 3 | 0)] | 0))) - (dx * ((t[(o + 6 | 0)] - t[(o + 4 | 0)] | 0))))) / len);
     let code = HBRoom.MoveWall(t, ops, id, HBGrid.Round(d));
     return ((code === 0) || (code === 19));
+  },
+};
+
+export const HBTopo = {
+  MAX_LEVELS: 8,
+  MAX_NODES: 80,
+  MAX_EDGES: 240,
+  G_PHASE: 0,
+  G_LEVELS: 1,
+  G_NODES: 2,
+  G_EDGES: 3,
+  G_MAIN: 4,
+  G_FULL: 5,
+  G_MOUTHS: 6,
+  G_PAINT: 7,
+  G_CURSOR: 8,
+  G_SUB: 9,
+  G_TIME: 10,
+  G_AT: 11,
+  G_FIRST: 12,
+  G_GATHER: 13,
+  G_DONE: 14,
+  LEVEL_AT: 32,
+  MAP_AT: 40,
+  MAP_ROW: 61,
+  NODE_AT: 528,
+  NS: 12,
+  N_LEVEL: 0,
+  N_ROOM: 1,
+  N_ROLE: 2,
+  N_FLAGS: 3,
+  N_WAYS: 4,
+  N_USES: 5,
+  N_VIA: 6,
+  N_SEEN: 7,
+  N_LOW: 8,
+  N_PARENT: 9,
+  N_CURSOR: 10,
+  EDGE_AT: 1500,
+  ES: 20,
+  E_KIND: 0,
+  E_ID: 1,
+  E_A: 2,
+  E_B: 3,
+  E_TYPE: 4,
+  E_X: 5,
+  E_Y: 6,
+  E_NX: 7,
+  E_NY: 8,
+  E_WIDTH: 9,
+  E_FLAGS: 10,
+  E_LEVEL: 11,
+  E_X1: 12,
+  E_Y1: 13,
+  E_HALF: 14,
+  E_JOB: 15,
+  E_SEEN: 16,
+  E_LINE: 17,
+  E_RUN: 18,
+  E_SILL: 19,
+  ORDER_AT: 6300,
+  GRAPH: 6384,
+  Q_TOTAL: 0,
+  Q_KEPT: 1,
+  Q_RUN: 2,
+  Q_DOORS: 3,
+  Q_WINDOWS: 4,
+  Q_DRAINS: 5,
+  Q_MEAN: 6,
+  Q_TOP: 7,
+  Q_AREA: 8,
+  Q_CUT: 9,
+  Q_STALE: 10,
+  LEVELMEAN_AT: 16,
+  LEVELAREA_AT: 24,
+  QNODE_AT: 32,
+  QN: 12,
+  N_AREA: 0,
+  N_X: 1,
+  N_Y: 2,
+  N_P: 3,
+  N_IN: 4,
+  N_STAY: 5,
+  N_LEAK: 6,
+  N_LINGER: 7,
+  N_BEHIND: 8,
+  N_SUM: 9,
+  N_RIGHT: 10,
+  N_REACHED: 11,
+  QEDGE_AT: 1004,
+  QE: 4,
+  E_FLOW: 0,
+  E_G: 1,
+  E_OPEN: 2,
+  E_FAR: 3,
+  MATRIX_AT: 1964,
+  ROW: 81,
+  VALUES: 8525,
+  MOUTH: 1,
+  INNER: 2,
+  STAIR: 3,
+  EXIT: 4,
+  WINDOW: 5,
+  DRAIN: 6,
+  CHIMNEY: 7,
+  CUT_OFF: 0,
+  GATHERING: 1,
+  STAGNANT: 2,
+  PASS_THROUGH: 3,
+  LOOP: 4,
+  LEAKING: 5,
+  EF_RUN: 1,
+  EF_LOOP: 2,
+  EF_BLOCKED: 4,
+  NF_ENTRANCE: 1,
+  NF_LOOP: 2,
+  NF_RUN: 4,
+  MAIN: 3,
+  SIDE: 1,
+  DOORWAY: 1.2,
+  STAIRS: 0.8,
+  RUNNING: 3,
+  OUT_AHEAD: 2,
+  OUT: 0.15,
+  OUT_OPEN: 0.5,
+  GLASS_AHEAD: 0.35,
+  GLASS_LOW: 0.6,
+  GLASS: 0.0025,
+  TOILET: 0.03,
+  BATH: 0.02,
+  SINK: 0.01,
+  FIRE: 0.02,
+  PER_METRE: 0.05,
+  STALE: 0.35,
+  LEAKY: 0.15,
+  NewGraph() {
+    return new Int32Array(6384);
+  },
+  NewValues() {
+    return new Float64Array(8525);
+  },
+  Levels(g) {
+    return g[1];
+  },
+  LevelId(g, i) {
+    return g[(32 + i | 0)];
+  },
+  LevelIndex(g, level) {
+    for (let i = 0; (i < g[1]); i++) if ((g[(32 + i | 0)] === level)) return i;
+    return (-1);
+  },
+  NodeOf(g, level, room) {
+    let i = HBTopo.LevelIndex(g, level);
+    return ((((i < 0) || (room < 1)) || (room >= 61)) ? 0 : g[((40 + Math.imul(i, 61) | 0) + room | 0)]);
+  },
+  Node(g, n, what) {
+    return g[((528 + Math.imul(n, 12) | 0) + what | 0)];
+  },
+  Value(q, n, what) {
+    return q[((32 + Math.imul(n, 12) | 0) + what | 0)];
+  },
+  Edge(g, e, what) {
+    return g[((1500 + Math.imul(e, 20) | 0) + what | 0)];
+  },
+  Flow(q, e) {
+    return q[((1004 + Math.imul(e, 4) | 0) + 0 | 0)];
+  },
+  OneWay(g, q, e, from) {
+    return (q[((1004 + Math.imul(e, 4) | 0) + 1 | 0)] * HBTopo.Strength(g, q, e, from));
+  },
+  Strength(g, q, e, node) {
+    return ((node > 0) ? q[((32 + Math.imul(node, 12) | 0) + 3 | 0)] : ((g[((1500 + Math.imul(e, 20) | 0) + 0 | 0)] === 1) ? 1 : 0));
+  },
+  Begin(t, g) {
+    for (let i = 0; (i < 528); i++) g[i] = 0;
+    g[4] = (-1);
+    let level = HBGeom.LowestLevel(t);
+    while ((level > 0)) {
+      if ((g[1] === 8)) {
+        g[5] = 1;
+        break;
+      }
+      g[(32 + g[1] | 0)] = level;
+      g[1] = (g[1] + 1 | 0);
+      let up = HBGeom.LevelAbove(t, level);
+      level = ((up < 0) ? 0 : t[up]);
+    }
+  },
+  Gather(t, m, f, pull, fix, job, tmp, g, q) {
+    let ph = g[13], li = HBTopo.LevelIndex(g, m[5]);
+    if (((li < 0) || (m[0] === 0))) return true;
+    if ((ph === 0)) HBTopo.Rooms(m, f, job, g, q, li);
+    else if ((ph === 1)) HBTopo.Openings(m, fix, job, g, q, li);
+    else if ((ph === 2)) HBTopo.Lines(job, tmp, g);
+    else if ((ph === 3)) HBTopo.Stairs(t, m, f, pull, g, q, li);
+    else if ((ph === 4)) HBTopo.Drains(m, f, pull, job, g, li);
+    if ((g[13] < 5)) return false;
+    g[13] = 0;
+    g[8] = 0;
+    return true;
+  },
+  NextPart(g, at) {
+    g[13] = (g[13] + 1 | 0);
+    g[8] = at;
+  },
+  Rooms(m, f, job, g, q, li) {
+    let cell = (m[4] * 0.001);
+    for (let r = 1; (r <= m[18]); r++) {
+      let p = Math.imul(r, 7);
+      if (((f[(p + 1 | 0)] > 0) || (f[p] < 4))) continue;
+      if ((g[2] === 80)) {
+        g[5] = 1;
+        break;
+      }
+      let n = (g[2] + 1 | 0), a = (528 + Math.imul(n, 12) | 0), b = (32 + Math.imul(n, 12) | 0);
+      g[2] = n;
+      g[((40 + Math.imul(li, 61) | 0) + r | 0)] = n;
+      for (let i = 0; (i < 12); i++) g[(a + i | 0)] = 0;
+      for (let i = 0; (i < 12); i++) q[(b + i | 0)] = 0;
+      g[(a + 0 | 0)] = m[5];
+      g[(a + 1 | 0)] = r;
+      g[(a + 5 | 0)] = HBAdvice.Uses(job, r);
+      g[(a + 6 | 0)] = (-1);
+      q[(b + 0 | 0)] = ((f[p] * cell) * cell);
+      q[(b + 1 | 0)] = (m[2] + ((((f[(p + 2 | 0)] / f[p]) + 0.5)) * m[4]));
+      q[(b + 2 | 0)] = (m[3] + ((((f[(p + 3 | 0)] / f[p]) + 0.5)) * m[4]));
+    }
+    g[12] = g[3];
+    HBTopo.NextPart(g, 0);
+  },
+  Add(g, kind, id, a, b, type, level, x, y, width) {
+    let e = g[3], p = (1500 + Math.imul(e, 20) | 0);
+    if ((e === 240)) {
+      g[5] = 1;
+      return (-1);
+    }
+    g[3] = (e + 1 | 0);
+    for (let i = 0; (i < 20); i++) g[(p + i | 0)] = 0;
+    g[(p + 0 | 0)] = kind;
+    g[(p + 1 | 0)] = id;
+    g[(p + 2 | 0)] = a;
+    g[(p + 3 | 0)] = b;
+    g[(p + 4 | 0)] = type;
+    g[(p + 11 | 0)] = level;
+    g[(p + 5 | 0)] = HBGrid.Round(x);
+    g[(p + 6 | 0)] = HBGrid.Round(y);
+    g[(p + 9 | 0)] = width;
+    return e;
+  },
+  Openings(m, fix, job, g, q, li) {
+    let i = g[8];
+    if ((i >= HBAdvice.Openings(job))) {
+      HBTopo.NextPart(g, 0);
+      return;
+    }
+    g[8] = (i + 1 | 0);
+    let o = (904 + Math.imul(i, 12) | 0), w = job[(o + 2 | 0)], type = job[(o + 5 | 0)];
+    let l = g[((40 + Math.imul(li, 61) | 0) + job[(o + 8 | 0)] | 0)], r = g[((40 + Math.imul(li, 61) | 0) + job[(o + 9 | 0)] | 0)];
+    if (((l === r) || (((type === 3) && (l > 0)) && (r > 0)))) return;
+    let kind = (((l > 0) && (r > 0)) ? 2 : ((type === 1) ? 1 : ((type === 3) ? 5 : 4)));
+    let fromLeft = ((kind === 2) || (((kind === 1) ? (l === 0) : (l > 0))));
+    let e = HBTopo.Add(g, kind, job[(o + 6 | 0)], (fromLeft ? l : r), (fromLeft ? r : l), type, m[5], job[o], job[(o + 1 | 0)], (job[(o + 4 | 0)] - job[(o + 3 | 0)] | 0));
+    if ((e < 0)) return;
+    let p = (1500 + Math.imul(e, 20) | 0);
+    let len = job[(w + 5 | 0)], ux = (job[(w + 2 | 0)] / len), uy = (job[(w + 3 | 0)] / len), s = (fromLeft ? 1 : (-1));
+    g[(p + 7 | 0)] = HBGrid.Round(((uy * s) * 1000));
+    g[(p + 8 | 0)] = HBGrid.Round((((-ux) * s) * 1000));
+    g[(p + 14 | 0)] = job[(w + 4 | 0)];
+    g[(p + 15 | 0)] = o;
+    g[(p + 19 | 0)] = job[(o + 10 | 0)];
+    let open = 1;
+    if ((type !== 3)) for (let side = (-1); (side <= 1); side = (side + 2 | 0)) {
+      let hits = 0;
+      for (let k = (-1); (k <= 1); k++) {
+        let off = (((g[(p + 14 | 0)] + (m[4] * 0.6))) * side), at = ((g[(p + 9 | 0)] * 0.3) * k);
+        let c = HBFlow.CellAt(m, ((job[o] - (uy * off)) + (ux * at)), ((job[(o + 1 | 0)] + (ux * off)) + (uy * at)));
+        if (((c >= 0) && (fix[c] < 0))) hits++;
+      }
+      open = Math.min(open, (1 - (0.3 * hits)));
+    }
+    q[((1004 + Math.imul(e, 4) | 0) + 2 | 0)] = open;
+    if ((open < 0.5)) g[(p + 10 | 0)] = 4;
+  },
+  Lines(job, tmp, g) {
+    let e = Math.max(g[8], g[12]), n = g[3];
+    while (((e < n) && (g[((1500 + Math.imul(e, 20) | 0) + 0 | 0)] !== 1))) e++;
+    if ((e >= n)) {
+      HBTopo.NextPart(g, 8);
+      return;
+    }
+    g[8] = (e + 1 | 0);
+    let pe = (1500 + Math.imul(e, 20) | 0);
+    for (let o = g[12]; (o < n); o++) {
+      let po = (1500 + Math.imul(o, 20) | 0), kind = g[(po + 0 | 0)];
+      if ((((o === e) || (kind === 2)) || !HBAdvice.InLine(job, g[(pe + 15 | 0)], g[(po + 15 | 0)], tmp))) continue;
+      let had = (g[(po + 16 | 0)] - 1 | 0);
+      if (((had >= 0) && !HBTopo.Before(g, e, had))) continue;
+      g[(po + 16 | 0)] = (e + 1 | 0);
+      g[(po + 17 | 0)] = HBGrid.Round(tmp[4]);
+      let dx = (((tmp[2] - tmp[0])) / tmp[4]), dy = (((tmp[3] - tmp[1])) / tmp[4]);
+      for (let k = g[12]; (k < n); k++) {
+        let pk = (1500 + Math.imul(k, 20) | 0);
+        if ((g[(pk + 0 | 0)] !== 2)) continue;
+        let vx = (g[(pk + 5 | 0)] - tmp[0]), vy = (g[(pk + 6 | 0)] - tmp[1]), along = ((vx * dx) + (vy * dy));
+        if (((((along > 0) && (along < tmp[4])) && (Math.abs(((vx * dy) - (vy * dx))) < (g[(pk + 9 | 0)] * 0.5))) && (Math.abs(((g[(pk + 7 | 0)] * dx) + (g[(pk + 8 | 0)] * dy))) > 500))) g[(pk + 18 | 0)] = 1;
+      }
+    }
+  },
+  Before(g, a, b) {
+    let pa = (1500 + Math.imul(a, 20) | 0), pb = (1500 + Math.imul(b, 20) | 0);
+    if ((g[(pa + 9 | 0)] !== g[(pb + 9 | 0)])) return (g[(pa + 9 | 0)] > g[(pb + 9 | 0)]);
+    let la = HBTopo.LevelIndex(g, g[(pa + 11 | 0)]), lb = HBTopo.LevelIndex(g, g[(pb + 11 | 0)]);
+    return ((la !== lb) ? (la < lb) : (g[(pa + 1 | 0)] < g[(pb + 1 | 0)]));
+  },
+  Stairs(t, m, f, pull, g, q, li) {
+    let end = HBStore.At(t[0]), o = g[8], level = m[5], below = ((li > 0) ? g[((32 + li | 0) - 1 | 0)] : 0);
+    for (let k = 0; ((k < 40) && (o < end)); k++) {
+      let r = o;
+      o = (o + 12 | 0);
+      if (((t[(r + 1 | 0)] !== 5) || ((t[(r + 2 | 0)] !== level) && (t[(r + 2 | 0)] !== below)))) continue;
+      k = (k + 10 | 0);
+      let foot = (t[(r + 2 | 0)] === level);
+      let c = HBStore.Cos(t[(r + 5 | 0)]), s = HBStore.Sin(t[(r + 5 | 0)]), x = t[(r + 3 | 0)], y = t[(r + 4 | 0)], run = t[(r + 7 | 0)], size = m[4];
+      let room = 0;
+      for (let j = 1; ((j <= 4) && (room === 0)); j++) {
+        let at = (foot ? ((-size) * j) : (run + (size * j)));
+        room = HBFlow.RoomAt(m, f, pull, (x + (c * at)), (y + (s * at)));
+      }
+      let node = ((room < 61) ? g[((40 + Math.imul(li, 61) | 0) + room | 0)] : 0), e = 0;
+      while (((e < g[3]) && !(((g[((1500 + Math.imul(e, 20) | 0) + 0 | 0)] === 3) && (g[((1500 + Math.imul(e, 20) | 0) + 1 | 0)] === t[r]))))) e++;
+      if (((e === g[3]) && (HBTopo.Add(g, 3, t[r], 0, 0, 0, t[(r + 2 | 0)], x, y, t[(r + 6 | 0)]) < 0))) continue;
+      let p = (1500 + Math.imul(e, 20) | 0);
+      g[(p + ((foot ? 2 : 3)) | 0)] = node;
+      g[(p + 12 | 0)] = HBGrid.Round((x + (c * run)));
+      g[(p + 13 | 0)] = HBGrid.Round((y + (s * run)));
+      g[(p + 7 | 0)] = HBGrid.Round((c * 1000));
+      g[(p + 8 | 0)] = HBGrid.Round((s * 1000));
+      q[((1004 + Math.imul(e, 4) | 0) + 2 | 0)] = 1;
+    }
+    g[8] = o;
+    if ((o >= end)) HBTopo.NextPart(g, 0);
+  },
+  Drains(m, f, pull, job, g, li) {
+    let n = HBAdvice.Things(job), i = g[8];
+    for (let k = 0; ((k < 40) && (i < n)); k++) {
+      let p = (2824 + Math.imul(i, 8) | 0), type = job[(p + 1 | 0)];
+      i++;
+      if ((HBTopo.Runs(type) === 0)) continue;
+      k = (k + 5 | 0);
+      let room = HBFlow.RoomAt(m, f, pull, job[(p + 2 | 0)], job[(p + 3 | 0)]), node = g[((40 + Math.imul(li, 61) | 0) + room | 0)];
+      if ((node > 0)) HBTopo.Add(g, ((type === 39) ? 7 : 6), job[p], node, 0, type, m[5], job[(p + 2 | 0)], job[(p + 3 | 0)], 0);
+    }
+    g[8] = i;
+    if ((i >= n)) HBTopo.NextPart(g, 0);
+  },
+  Runs(type) {
+    return ((type === 8) ? 0.03 : (((type === 10) || (type === 9)) ? 0.02 : ((type === 7) ? 0.01 : ((type === 39) ? 0.02 : 0))));
+  },
+  P_MAIN: 0,
+  P_REACH: 1,
+  P_EDGES: 2,
+  P_ROOMS: 3,
+  P_PIVOT: 4,
+  P_BACK: 5,
+  P_FLOWS: 6,
+  P_ROLES: 7,
+  P_DONE: 8,
+  Step(g, q, budget) {
+    while (((budget > 0) && (g[0] < 8))) {
+      let ph = g[0];
+      if ((ph === 0)) budget = (budget - HBTopo.FindMain(g, q) | 0);
+      else if ((ph === 1)) budget = (budget - HBTopo.Walk(g, q) | 0);
+      else if ((ph === 2)) budget = (budget - HBTopo.Conduct(g, q) | 0);
+      else if ((ph === 3)) budget = (budget - HBTopo.TakeIn(g, q) | 0);
+      else if ((ph === 4)) budget = (budget - HBTopo.Pivot(g, q) | 0);
+      else if ((ph === 5)) budget = (budget - HBTopo.Back(g, q) | 0);
+      else if ((ph === 6)) budget = (budget - HBTopo.Streams(g, q) | 0);
+      else budget = (budget - HBTopo.Roles(g, q) | 0);
+    }
+    return (g[0] === 8);
+  },
+  Ready(g) {
+    return (g[0] === 8);
+  },
+  NextPhase(g) {
+    g[0] = (g[0] + 1 | 0);
+    g[8] = 0;
+    g[9] = 0;
+  },
+  FindMain(g, q) {
+    let main = (-1), n = g[3];
+    for (let e = 0; (e < n); e++) if (((g[((1500 + Math.imul(e, 20) | 0) + 0 | 0)] === 1) && (((main < 0) || HBTopo.Before(g, e, main))))) main = e;
+    g[4] = main;
+    g[6] = 0;
+    g[10] = 0;
+    g[11] = 0;
+    g[14] = 0;
+    for (let i = 0; (i < 32); i++) q[i] = 0;
+    for (let e = 0; (e < n); e++) {
+      let p = (1500 + Math.imul(e, 20) | 0);
+      if ((g[(p + 0 | 0)] !== 1)) continue;
+      if (((e === main) || (g[(p + 16 | 0)] !== (main + 1 | 0)))) {
+        g[6] = (g[6] + 1 | 0);
+        g[((528 + Math.imul(g[(p + 3 | 0)], 12) | 0) + 3 | 0)] = 1;
+        continue;
+      }
+      g[(p + 0 | 0)] = 4;
+      g[(p + 2 | 0)] = g[(p + 3 | 0)];
+      g[(p + 3 | 0)] = 0;
+      g[(p + 7 | 0)] = (-g[(p + 7 | 0)] | 0);
+      g[(p + 8 | 0)] = (-g[(p + 8 | 0)] | 0);
+    }
+    HBTopo.NextPhase(g);
+    return (n + 10 | 0);
+  },
+  Walk(g, q) {
+    let at = g[11], n = g[3];
+    if ((at === 0)) {
+      let e = g[8];
+      while (((e < n) && !(((g[((1500 + Math.imul(e, 20) | 0) + 0 | 0)] === 1) && (g[((528 + Math.imul(g[((1500 + Math.imul(e, 20) | 0) + 3 | 0)], 12) | 0) + 7 | 0)] === 0))))) e++;
+      g[8] = e;
+      if ((e >= n)) HBTopo.NextPhase(g);
+      else HBTopo.Enter(g, q, g[((1500 + Math.imul(e, 20) | 0) + 3 | 0)], (-1));
+      return 5;
+    }
+    let v = (528 + Math.imul(at, 12) | 0), k = g[(v + 10 | 0)], used = 5;
+    for (; (k < n); k++) {
+      used++;
+      let p = (1500 + Math.imul(k, 20) | 0), a = g[(p + 2 | 0)], b = g[(p + 3 | 0)];
+      if (((((((a !== at) && (b !== at)) || (a === 0)) || (b === 0)) || ((g[(p + 0 | 0)] !== 2) && (g[(p + 0 | 0)] !== 3))) || (g[(v + 9 | 0)] === (k + 1 | 0)))) continue;
+      let other = ((a === at) ? b : a), o = (528 + Math.imul(other, 12) | 0);
+      if ((g[(o + 7 | 0)] > 0)) {
+        g[(v + 8 | 0)] = Math.min(g[(v + 8 | 0)], g[(o + 7 | 0)]);
+        g[(p + 10 | 0)] = (g[(p + 10 | 0)] | 2);
+        continue;
+      }
+      g[(v + 10 | 0)] = (k + 1 | 0);
+      HBTopo.Enter(g, q, other, k);
+      return used;
+    }
+    let via = (g[(v + 9 | 0)] - 1 | 0);
+    if ((via < 0)) {
+      g[11] = 0;
+      return used;
+    }
+    let pe = (1500 + Math.imul(via, 20) | 0), up = ((g[(pe + 2 | 0)] === at) ? g[(pe + 3 | 0)] : g[(pe + 2 | 0)]), u = (528 + Math.imul(up, 12) | 0);
+    let sum = q[((32 + Math.imul(at, 12) | 0) + 9 | 0)];
+    q[((32 + Math.imul(up, 12) | 0) + 9 | 0)] = (q[((32 + Math.imul(up, 12) | 0) + 9 | 0)] + sum);
+    if ((g[(v + 8 | 0)] >= g[(u + 7 | 0)])) q[((32 + Math.imul(up, 12) | 0) + 8 | 0)] = (q[((32 + Math.imul(up, 12) | 0) + 8 | 0)] + sum);
+    if ((g[(v + 8 | 0)] <= g[(u + 7 | 0)])) g[(pe + 10 | 0)] = (g[(pe + 10 | 0)] | 2);
+    g[(u + 8 | 0)] = Math.min(g[(u + 8 | 0)], g[(v + 8 | 0)]);
+    g[11] = up;
+    return used;
+  },
+  Enter(g, q, node, via) {
+    let p = (528 + Math.imul(node, 12) | 0);
+    g[10] = (g[10] + 1 | 0);
+    g[11] = node;
+    g[(p + 7 | 0)] = g[10];
+    g[(p + 8 | 0)] = g[10];
+    g[(p + 9 | 0)] = (via + 1 | 0);
+    g[(p + 10 | 0)] = 0;
+    let area = q[((32 + Math.imul(node, 12) | 0) + 0 | 0)];
+    q[((32 + Math.imul(node, 12) | 0) + 9 | 0)] = area;
+    q[8] = (q[8] + area);
+  },
+  Conduct(g, q) {
+    let e = g[8];
+    if ((e === 0)) for (let i = 0; (i <= g[2]); i++) g[(6300 + i | 0)] = 0;
+    if ((e >= g[3])) {
+      HBTopo.NextPhase(g);
+      return 5;
+    }
+    g[8] = (e + 1 | 0);
+    let p = (1500 + Math.imul(e, 20) | 0), d = (1004 + Math.imul(e, 4) | 0), kind = g[(p + 0 | 0)], seen = (g[(p + 16 | 0)] - 1 | 0), a = g[(p + 2 | 0)], b = g[(p + 3 | 0)];
+    q[(d + 0 | 0)] = 0;
+    q[(d + 1 | 0)] = 0;
+    if (((kind === 3) && (((a === 0) || (b === 0))))) return 5;
+    if (((seen >= 0) && (kind !== 1))) g[(p + 10 | 0)] = (g[(p + 10 | 0)] | 1);
+    if ((g[(p + 18 | 0)] === 1)) g[(p + 10 | 0)] = (g[(p + 10 | 0)] | 1);
+    if ((kind >= 6)) {
+      q[(d + 1 | 0)] = HBTopo.Runs(g[(p + 4 | 0)]);
+      return 5;
+    }
+    let ahead = ((seen < 0) ? 0 : ((seen === g[4]) ? 1 : 0.5)), k;
+    if ((kind === 1)) k = ((e === g[4]) ? 3 : 1);
+    else if ((kind === 2)) k = ((((g[(p + 4 | 0)] === 4) ? 1.2 : 1)) * (((g[(p + 18 | 0)] === 1) ? 3 : 1)));
+    else if ((kind === 3)) k = 0.8;
+    else if ((kind === 4)) k = Math.max(((g[(p + 4 | 0)] === 4) ? 0.5 : 0.15), ((2 * ahead) * (((g[(p + 17 | 0)] <= 12000) ? 1 : 0.5))));
+    else k = Math.max(0.0025, ((((g[(p + 19 | 0)] < 300) ? 0.6 : 0.35)) * ahead));
+    let far = (HBTopo.Off(g, q, p, a, false) + HBTopo.Off(g, q, p, b, (kind === 3)));
+    if ((kind === 3)) {
+      let dx = (g[(p + 12 | 0)] - g[(p + 5 | 0)] | 0), dy = (g[(p + 13 | 0)] - g[(p + 6 | 0)] | 0);
+      far = (far + (Math.sqrt(((dx * dx) + (dy * dy))) * 0.001));
+    }
+    q[(d + 3 | 0)] = far;
+    q[(d + 1 | 0)] = (1 / (((1 / ((((g[(p + 9 | 0)] * 0.001) * k) * q[(d + 2 | 0)]))) + ((0.05 * far) * (((((g[(p + 10 | 0)] & 1)) !== 0) ? 0.25 : 1))))));
+    return 10;
+  },
+  Off(g, q, p, node, top) {
+    if ((node === 0)) return 0;
+    let dx = (q[((32 + Math.imul(node, 12) | 0) + 1 | 0)] - g[(p + ((top ? 12 : 5)) | 0)]), dy = (q[((32 + Math.imul(node, 12) | 0) + 2 | 0)] - g[(p + ((top ? 13 : 6)) | 0)]);
+    return (Math.sqrt(((dx * dx) + (dy * dy))) * 0.001);
+  },
+  TakeIn(g, q) {
+    let n = (g[8] + 1 | 0), nodes = g[2], at = (1964 + Math.imul(n, 81) | 0);
+    if ((n > nodes)) {
+      HBTopo.NextPhase(g);
+      return 5;
+    }
+    g[8] = n;
+    for (let i = 1; (i <= nodes); i++) q[(at + i | 0)] = 0;
+    let reached = (g[((528 + Math.imul(n, 12) | 0) + 7 | 0)] > 0);
+    let own = (reached ? (q[((32 + Math.imul(n, 12) | 0) + 0 | 0)] / q[8]) : 1), right = 0;
+    if (reached) for (let e = 0; (e < g[3]); e++) {
+      let p = (1500 + Math.imul(e, 20) | 0), a = g[(p + 2 | 0)], b = g[(p + 3 | 0)];
+      if (((a !== n) && (b !== n))) continue;
+      let c = q[((1004 + Math.imul(e, 4) | 0) + 1 | 0)];
+      let other = ((a === n) ? b : a);
+      if ((c === 0)) continue;
+      own = (own + c);
+      if ((other > 0)) q[(at + other | 0)] = (q[(at + other | 0)] - c);
+      else if ((g[(p + 0 | 0)] === 1)) right = (right + c);
+    }
+    q[(at + n | 0)] = own;
+    q[((32 + Math.imul(n, 12) | 0) + 10 | 0)] = right;
+    return ((nodes + g[3] | 0) + 10 | 0);
+  },
+  Pivot(g, q) {
+    let n = g[2], best = 0, few = 999, used = Math.imul(n, 2);
+    for (let i = 1; (i <= n); i++) {
+      if ((g[(6300 + i | 0)] < 0)) continue;
+      let count = 0, at = (1964 + Math.imul(i, 81) | 0);
+      for (let j = 1; (j <= n); j++) if (((q[(at + j | 0)] !== 0) && (g[(6300 + j | 0)] >= 0))) count++;
+      used = (used + n | 0);
+      if ((count < few)) {
+        few = count;
+        best = i;
+      }
+      if ((few <= 2)) break;
+    }
+    if ((best === 0)) {
+      HBTopo.NextPhase(g);
+      return used;
+    }
+    g[14] = (g[14] + 1 | 0);
+    g[(6300 + best | 0)] = (-g[14] | 0);
+    let row = (1964 + Math.imul(best, 81) | 0);
+    for (let i = 1; (i <= n); i++) {
+      if (((q[(row + i | 0)] === 0) || (g[(6300 + i | 0)] < 0))) continue;
+      let at = (1964 + Math.imul(i, 81) | 0);
+      let k = (q[(at + best | 0)] / q[(row + best | 0)]);
+      for (let j = 1; (j <= n); j++) if (((q[(row + j | 0)] !== 0) && (g[(6300 + j | 0)] >= 0))) q[(at + j | 0)] = (q[(at + j | 0)] - (k * q[(row + j | 0)]));
+      q[((32 + Math.imul(i, 12) | 0) + 10 | 0)] = (q[((32 + Math.imul(i, 12) | 0) + 10 | 0)] - (k * q[((32 + Math.imul(best, 12) | 0) + 10 | 0)]));
+      used = (used + n | 0);
+    }
+    return used;
+  },
+  Back(g, q) {
+    let n = g[2], k = g[14], i = 1;
+    if ((k === 0)) {
+      HBTopo.NextPhase(g);
+      return 5;
+    }
+    g[14] = (k - 1 | 0);
+    while ((g[(6300 + i | 0)] !== (-k | 0))) i++;
+    let row = (1964 + Math.imul(i, 81) | 0);
+    let v = q[((32 + Math.imul(i, 12) | 0) + 10 | 0)];
+    for (let j = 1; (j <= n); j++) if (((g[(6300 + j | 0)] < (-k | 0)) && (q[(row + j | 0)] !== 0))) v = (v - (q[(row + j | 0)] * q[((32 + Math.imul(j, 12) | 0) + 3 | 0)]));
+    q[((32 + Math.imul(i, 12) | 0) + 3 | 0)] = (v / q[(row + i | 0)]);
+    return Math.imul(n, 2);
+  },
+  Streams(g, q) {
+    let n = g[3], e = g[8];
+    if ((g[9] === 0)) {
+      for (let stop = Math.min(n, (e + 20 | 0)); (e < stop); e++) {
+        let p = (1500 + Math.imul(e, 20) | 0), d = (1004 + Math.imul(e, 4) | 0);
+        q[(d + 0 | 0)] = (q[(d + 1 | 0)] * ((HBTopo.Strength(g, q, e, g[(p + 2 | 0)]) - HBTopo.Strength(g, q, e, g[(p + 3 | 0)]))));
+        if ((g[(p + 0 | 0)] === 1)) q[0] = (q[0] + q[(d + 0 | 0)]);
+      }
+      g[8] = e;
+      if ((e >= n)) {
+        g[8] = 0;
+        g[9] = 1;
+      }
+      return 100;
+    }
+    let total = q[0];
+    for (let stop = Math.min(n, (e + 6 | 0)); (e < stop); e++) {
+      let p = (1500 + Math.imul(e, 20) | 0), d = (1004 + Math.imul(e, 4) | 0), kind = g[(p + 0 | 0)], a = g[(p + 2 | 0)], b = g[(p + 3 | 0)];
+      if (((kind === 3) && (((a === 0) || (b === 0))))) continue;
+      let v = ((total === 0) ? 0 : (q[(d + 0 | 0)] / total));
+      q[(d + 0 | 0)] = v;
+      q[(d + 1 | 0)] = ((total === 0) ? 0 : (q[(d + 1 | 0)] / total));
+      let to = ((v > 0) ? b : ((v < 0) ? a : 0)), flags = ((((((g[(p + 10 | 0)] & 2)) !== 0) ? 2 : 0)) | (((((g[(p + 10 | 0)] & 1)) !== 0) ? 4 : 0)));
+      if ((to > 0)) q[((32 + Math.imul(to, 12) | 0) + 4 | 0)] = (q[((32 + Math.imul(to, 12) | 0) + 4 | 0)] + Math.abs(v));
+      if (((to > 0) && (kind <= 3))) {
+        let had = g[((528 + Math.imul(to, 12) | 0) + 6 | 0)];
+        if (((had < 0) || (Math.abs(v) > Math.abs(HBTopo.Flow(q, had))))) g[((528 + Math.imul(to, 12) | 0) + 6 | 0)] = e;
+      }
+      let way = ((kind <= 4) ? 1 : 0);
+      if ((a > 0)) {
+        g[((528 + Math.imul(a, 12) | 0) + 3 | 0)] = (g[((528 + Math.imul(a, 12) | 0) + 3 | 0)] | flags);
+        g[((528 + Math.imul(a, 12) | 0) + 4 | 0)] = (g[((528 + Math.imul(a, 12) | 0) + 4 | 0)] + way | 0);
+      }
+      if ((b > 0)) {
+        g[((528 + Math.imul(b, 12) | 0) + 3 | 0)] = (g[((528 + Math.imul(b, 12) | 0) + 3 | 0)] | flags);
+        g[((528 + Math.imul(b, 12) | 0) + 4 | 0)] = (g[((528 + Math.imul(b, 12) | 0) + 4 | 0)] + way | 0);
+      }
+      if ((kind < 4)) continue;
+      q[((32 + Math.imul(a, 12) | 0) + 6 | 0)] = (q[((32 + Math.imul(a, 12) | 0) + 6 | 0)] + v);
+      let sum = ((((g[(p + 10 | 0)] & 1)) !== 0) ? 2 : ((kind === 4) ? 3 : ((kind === 5) ? 4 : 5)));
+      q[sum] = (q[sum] + v);
+    }
+    g[8] = e;
+    if ((e < n)) return 100;
+    for (let i = 1; (i <= g[2]); i++) q[7] = Math.max(q[7], q[((32 + Math.imul(i, 12) | 0) + 3 | 0)]);
+    HBTopo.NextPhase(g);
+    return 100;
+  },
+  Roles(g, q) {
+    let n = (g[8] + 1 | 0);
+    if ((n > g[2])) {
+      let floor = Math.max(1E-06, q[8]);
+      q[6] = (q[6] / floor);
+      for (let i = 0; (i < g[1]); i++) if ((q[(24 + i | 0)] > 0)) q[(16 + i | 0)] = (q[(16 + i | 0)] / q[(24 + i | 0)]);
+      HBTopo.NextPhase(g);
+      return 5;
+    }
+    g[8] = n;
+    let p = (528 + Math.imul(n, 12) | 0), d = (32 + Math.imul(n, 12) | 0), li = HBTopo.LevelIndex(g, g[(p + 0 | 0)]);
+    let area = q[(d + 0 | 0)], s = q[(d + 3 | 0)];
+    if ((g[(p + 7 | 0)] === 0)) {
+      g[(p + 2 | 0)] = 0;
+      q[9] = (q[9] + area);
+      return 10;
+    }
+    let share = (area / q[8]), stay = ((share * s) / q[0]);
+    q[(d + 5 | 0)] = stay;
+    q[1] = (q[1] + stay);
+    q[(d + 7 | 0)] = (share / q[(d + 4 | 0)]);
+    q[6] = (q[6] + (area * s));
+    q[(16 + li | 0)] = (q[(16 + li | 0)] + (area * s));
+    q[(24 + li | 0)] = (q[(24 + li | 0)] + area);
+    let role = ((q[(d + 6 | 0)] >= 0.15) ? 5 : ((((g[(p + 3 | 0)] & 2)) !== 0) ? 4 : ((g[(p + 4 | 0)] > 1) ? 3 : ((s < (0.35 * q[7])) ? 2 : 1))));
+    g[(p + 2 | 0)] = role;
+    if ((role === 2)) q[10] = (q[10] + area);
+    return 20;
+  },
+  Paint(g, q, m, cls, right, up, pull, phi, speed, budget) {
+    let at = g[7], cells = Math.imul(m[0], m[1]), level = m[5], li = HBTopo.LevelIndex(g, level);
+    if ((li < 0)) return true;
+    while (((budget > 0) && (at < cells))) {
+      let c = at;
+      at++;
+      budget--;
+      if ((cls[c] < 3)) continue;
+      let node = g[((40 + Math.imul(li, 61) | 0) + HBFlow.RoomOf(pull, c) | 0)];
+      if ((node === 0)) continue;
+      let s = ((q[7] === 0) ? 0 : (q[((32 + Math.imul(node, 12) | 0) + 3 | 0)] / q[7]));
+      if ((s === 0)) {
+        cls[c] = 1;
+        speed[c] = 0;
+      }
+      else if ((cls[c] === 3)) speed[c] = (0.2 + (((speed[c] - 0.2)) * s));
+      budget--;
+    }
+    while (((budget > 0) && (at < (cells + g[3] | 0)))) {
+      let e = (at - cells | 0);
+      at++;
+      budget = (budget - 30 | 0);
+      let c = HBTopo.LeavesFrom(g, q, m, e);
+      if ((c >= 0)) HBFlow.PaintWay(m, cls, right, up, pull, phi, speed, c);
+    }
+    g[7] = at;
+    return (at >= (cells + g[3] | 0));
+  },
+  LeavesFrom(g, q, m, e) {
+    let p = (1500 + Math.imul(e, 20) | 0), kind = g[(p + 0 | 0)];
+    let v = HBTopo.Flow(q, e), off = (g[(p + 14 | 0)] + (m[4] * 0.6));
+    if ((Math.abs(v) < 0.02)) return (-1);
+    if ((kind === 3)) {
+      let from = ((v > 0) ? g[(p + 2 | 0)] : g[(p + 3 | 0)]);
+      if ((g[((528 + Math.imul(from, 12) | 0) + 0 | 0)] !== m[5])) return (-1);
+      off = m[4];
+      return ((v > 0) ? HBFlow.CellAt(m, (g[(p + 5 | 0)] - ((g[(p + 7 | 0)] * 0.001) * off)), (g[(p + 6 | 0)] - ((g[(p + 8 | 0)] * 0.001) * off))) : HBFlow.CellAt(m, (g[(p + 12 | 0)] + ((g[(p + 7 | 0)] * 0.001) * off)), (g[(p + 13 | 0)] + ((g[(p + 8 | 0)] * 0.001) * off))));
+    }
+    if ((((kind !== 4) && (kind !== 5)) || (g[(p + 11 | 0)] !== m[5]))) return (-1);
+    return HBFlow.CellAt(m, (g[(p + 5 | 0)] - ((g[(p + 7 | 0)] * 0.001) * off)), (g[(p + 6 | 0)] - ((g[(p + 8 | 0)] * 0.001) * off)));
+  },
+  Way(g, q, m, pull, phi, e, path) {
+    let c = HBTopo.LeavesFrom(g, q, m, e), p = (1500 + Math.imul(e, 20) | 0);
+    if ((c < 0)) return 0;
+    let stair = (g[(p + 0 | 0)] === 3), down = (stair && (HBTopo.Flow(q, e) < 0));
+    let x = g[(p + ((down ? 12 : 5)) | 0)], y = g[(p + ((down ? 13 : 6)) | 0)], k = (down ? (-1) : 1);
+    return HBFlow.WayTo(m, pull, phi, c, (x + (g[(p + 7 | 0)] * k)), (y + (g[(p + 8 | 0)] * k)), path);
+  },
+  PARTS: 4,
+  PartMost(part) {
+    return ((part === 0) ? 30 : ((part === 1) ? 25 : ((part === 2) ? 15 : 30)));
+  },
+  PartName(part) {
+    return ((part === 0) ? "Qi reaches the rooms" : ((part === 1) ? "Qi stays in the house" : ((part === 2) ? "No stale rooms" : "The rules")));
+  },
+  PartPoints(q, part, serious, fix, minor) {
+    if ((part === 3)) return Math.max(0, (((30 - Math.imul(8, serious) | 0) - Math.imul(3, fix) | 0) - minor | 0));
+    if ((q[0] === 0)) return 0;
+    let v = ((part === 0) ? (q[6] / 0.6) : ((part === 1) ? (((q[1] - 0.3)) / 0.6) : (1 - ((2 * ((q[9] + q[10]))) / ((q[9] + q[8]))))));
+    return HBGrid.Round((HBTopo.PartMost(part) * Math.max(0, Math.min(1, v))));
+  },
+  Score(q, serious, fix, minor) {
+    if ((q[0] === 0)) return 0;
+    let sum = 0;
+    for (let i = 0; (i < 4); i++) sum = (sum + HBTopo.PartPoints(q, i, serious, fix, minor) | 0);
+    return sum;
+  },
+  RoleName(role) {
+    switch (role) {
+      case 0:
+        return "cut off";
+      case 1:
+        return "gathering";
+      case 2:
+        return "stagnant";
+      case 3:
+        return "pass-through";
+      case 4:
+        return "on a loop";
+      case 5:
+        return "leaking";
+      default:
+        return "";
+    }
+  },
+  RoleMeans(role) {
+    switch (role) {
+      case 0:
+        return "No way in from the front door.";
+      case 1:
+        return "One way in. Qi turns round here and settles.";
+      case 2:
+        return "One way in, and little qi gets this far.";
+      case 3:
+        return "Qi goes in one way and out another.";
+      case 4:
+        return "On a ring of rooms: qi can go round.";
+      case 5:
+        return "Much of the house\u0027s qi leaves from here.";
+      default:
+        return "";
+    }
+  },
+};
+
+export const HBWiring = {
+  CIRCUITS: 0,
+  CABLE: 1,
+  DRAWN: 2,
+  BOXES: 3,
+  SPLICES: 4,
+  OUTLETS: 5,
+  LIGHTS: 6,
+  SWITCHES: 7,
+  UNWIRED: 8,
+  HOUSE_VA: 9,
+  SERVICE_A: 10,
+  COLD_PIPE: 11,
+  HOT_PIPE: 12,
+  DRAIN_PIPE: 13,
+  VENT_PIPE: 14,
+  WARNINGS: 15,
+  TAPS: 16,
+  AREA: 17,
+  GFCI: 18,
+  PANEL_ID: 19,
+  LONGEST_WAIT: 20,
+  CS: 20,
+  C_CABLE: 0,
+  C_DRAWN: 1,
+  C_HOME: 2,
+  C_FAR: 3,
+  C_OUTLETS: 4,
+  C_LIGHTS: 5,
+  C_SWITCHES: 6,
+  C_VA: 7,
+  C_VOLTS: 8,
+  C_AMPS: 9,
+  C_BREAKER: 10,
+  C_GAUGE: 11,
+  C_DROP: 12,
+  C_LOAD: 13,
+  C_AFCI: 14,
+  C_GFCI: 15,
+  C_PIECE: 16,
+  C_LINES: 17,
+  C_SPLICES: 18,
+  C_WET: 19,
+  WS: 6,
+  W_CODE: 0,
+  W_ID: 1,
+  W_LEVEL: 2,
+  W_X: 3,
+  W_Y: 4,
+  W_VALUE: 5,
+  MAXW: 150,
+  NO_PANEL: 1,
+  LOOSE_BOX: 2,
+  NO_OUTLET: 3,
+  FAR_WALL: 4,
+  NO_LIGHT: 5,
+  NO_SWITCH: 6,
+  OVERLOAD: 7,
+  LONG_RUN: 8,
+  MANY: 9,
+  SLOW_HOT: 10,
+  TS: 3,
+  MAXT: 60,
+  DS: 6,
+  D_REC: 0,
+  D_CIRCUIT: 1,
+  D_ROOM: 2,
+  D_VA: 3,
+  D_PIECE: 4,
+  D_GFCI: 5,
+  MAXD: 500,
+  LMAX: 400,
+  LS: 8,
+  PMAX: 1000,
+  PS: 8,
+  EMAX: 1500,
+  ES: 4,
+  HOT_NET: 100,
+  PH: 24,
+  I: 25,
+  J: 26,
+  NDEV: 27,
+  NLINE: 28,
+  NPT: 29,
+  NEDGE: 30,
+  NET: 31,
+  ROOMS: 32,
+  PANELX: 33,
+  PANELY: 34,
+  PANELZ: 35,
+  HEATER: 36,
+  STATE: 37,
+  REV: 38,
+  MORE: 40,
+  CR: 48,
+  WN: 2048,
+  TP: 2948,
+  DV: 3128,
+  LN: 6128,
+  PT: 9328,
+  EG: 17328,
+  SIZE: 23328,
+  FAR: 1000000000,
+  P_NEAR: 3,
+  P_DIST: 4,
+  P_ML: 5,
+  P_DEG: 6,
+  P_BOX: 7,
+  New() {
+    return new Int32Array(23328);
+  },
+  Begin(t, w, m) {
+    for (let i = 0; (i < 3128); i++) m[i] = 0;
+    HBServices.Begin(t, w, 1, 2);
+    m[38] = t[2];
+  },
+  Step(t, w, m, budget) {
+    if ((m[37] !== 0)) return m[37];
+    if ((m[38] !== t[2])) {
+      m[37] = 2;
+      return 2;
+    }
+    if ((m[24] === 0)) {
+      let r = HBServices.Step(t, w, budget);
+      if ((r === 0)) return 0;
+      m[32] = ((r === 1) ? HBServices.RoomCount(w) : 0);
+      m[24] = 1;
+      return 0;
+    }
+    let used = 0;
+    while (((used < budget) && (m[37] === 0))) used = (used + HBWiring.Work(t, w, m) | 0);
+    return m[37];
+  },
+  Next(m, phase) {
+    m[24] = phase;
+    m[25] = 0;
+    m[26] = 0;
+    return 1;
+  },
+  Work(t, w, m) {
+    let ph = m[24], i = m[25];
+    if ((ph === 1)) {
+      if ((i >= t[0])) {
+        if (((m[19] === 0) && (m[27] > 0))) HBWiring.Warn(m, 1, 0, 0, 0, 0, 0);
+        return HBWiring.Next(m, 2);
+      }
+      m[25] = (i + 1 | 0);
+      return HBWiring.Read(t, w, m, HBStore.At(i));
+    }
+    if ((ph === 2)) {
+      if ((i >= t[0])) {
+        m[31] = 0;
+        return HBWiring.Next(m, 3);
+      }
+      m[25] = (i + 1 | 0);
+      return HBWiring.Appliance(t, m, HBStore.At(i));
+    }
+    if ((ph === 3)) {
+      if ((m[31] > 100)) return HBWiring.Next(m, 4);
+      return HBWiring.Network(t, m);
+    }
+    if ((ph === 4)) {
+      if ((i >= m[27])) return HBWiring.Next(m, 5);
+      m[25] = (i + 1 | 0);
+      return HBWiring.Count(t, w, m, i);
+    }
+    if ((ph === 5)) {
+      if ((i >= 100)) return HBWiring.Next(m, 6);
+      m[25] = (i + 1 | 0);
+      return HBWiring.Schedule(m, i);
+    }
+    if (((i < m[32]) && (m[27] > 0))) {
+      m[25] = (i + 1 | 0);
+      return HBWiring.Room(t, w, m, i);
+    }
+    HBWiring.House(m);
+    m[37] = 1;
+    return 20;
+  },
+  Warn(m, code, id, level, x, y, value) {
+    if ((m[15] >= 150)) return;
+    let q = (2048 + Math.imul(m[15], 6) | 0);
+    m[q] = code;
+    m[(q + 1 | 0)] = id;
+    m[(q + 2 | 0)] = level;
+    m[(q + 3 | 0)] = x;
+    m[(q + 4 | 0)] = y;
+    m[(q + 5 | 0)] = value;
+    m[15] = (m[15] + 1 | 0);
+  },
+  Takes(type, style) {
+    let needs = HBCatalog.Needs(type, style);
+    if ((((needs & 48)) === 0)) return 0;
+    let big = (((needs & 32)) !== 0);
+    switch (type) {
+      case 2:
+        return (big ? 8000 : 100);
+      case 14:
+        return 5000;
+      case 12:
+        return (big ? 4500 : 150);
+      case 37:
+        return 4000;
+      case 36:
+        return (big ? 10000 : 600);
+      case 38:
+        return 1500;
+      case 34:
+        return 1500;
+      case 48:
+        return 1500;
+      case 15:
+        return 1200;
+      case 13:
+        return (big ? 5000 : 1200);
+      case 6:
+        return 700;
+      case 47:
+        return 800;
+      case 35:
+        return 300;
+      case 1:
+        return 300;
+      case 21:
+        return 200;
+      default:
+        return 0;
+    }
+  },
+  Volts(type, style) {
+    return ((((HBCatalog.Needs(type, style) & 32)) !== 0) ? 240 : 120);
+  },
+  Piece(type, style) {
+    return ((1 + type | 0) + Math.imul(64, style) | 0);
+  },
+  PieceType(piece) {
+    return ((piece === 0) ? (-1) : (((piece - 1 | 0)) % 64 | 0));
+  },
+  PieceStyle(piece) {
+    return ((piece === 0) ? 0 : (((piece - 1 | 0)) / 64 | 0));
+  },
+  EACH_OUTLET: 180,
+  EACH_LIGHT: 100,
+  Gauge(breaker) {
+    return ((breaker <= 15) ? 14 : ((breaker <= 20) ? 12 : ((breaker <= 30) ? 10 : ((breaker <= 40) ? 8 : ((breaker <= 50) ? 6 : 4)))));
+  },
+  Ohms(gauge) {
+    return ((gauge === 14) ? 10.1 : ((gauge === 12) ? 6.33 : ((gauge === 10) ? 3.97 : ((gauge === 8) ? 2.51 : ((gauge === 6) ? 1.61 : 1.01)))));
+  },
+  Elevation(t, o) {
+    let l = HBStore.Find(t, t[(o + 2 | 0)]);
+    return ((l < 0) ? 0 : t[(l + 3 | 0)]);
+  },
+  Read(t, w, m, o) {
+    let kind = t[(o + 1 | 0)], type = t[(o + 9 | 0)];
+    if ((kind === 8)) {
+      let dx = (t[(o + 6 | 0)] - t[(o + 3 | 0)] | 0), dy = (t[(o + 7 | 0)] - t[(o + 4 | 0)] | 0), dz = (t[(o + 8 | 0)] - t[(o + 5 | 0)] | 0);
+      let to = ((type === 0) ? 11 : ((type === 1) ? 12 : ((type === 2) ? 13 : 14)));
+      m[to] = (m[to] + HBGrid.Round(Math.sqrt((((dx * dx) + (dy * dy)) + (dz * dz)))) | 0);
+      return 6;
+    }
+    if ((((kind === 6) && (t[(o + 6 | 0)] === 12)) && (m[36] === 0))) m[36] = o;
+    if (((kind !== 7) || (type === 0))) return 2;
+    if ((m[27] >= 500)) return 2;
+    let q = (3128 + Math.imul(m[27], 6) | 0);
+    m[(q + 0 | 0)] = o;
+    m[(q + 1 | 0)] = (-1);
+    m[(q + 2 | 0)] = ((m[32] > 0) ? HBServices.DeviceRoom(w, m[27]) : (-1));
+    m[(q + 3 | 0)] = 0;
+    m[(q + 4 | 0)] = 0;
+    m[(q + 5 | 0)] = 0;
+    m[27] = (m[27] + 1 | 0);
+    if (((type === 4) && (m[19] === 0))) {
+      m[19] = t[o];
+      m[33] = t[(o + 6 | 0)];
+      m[34] = t[(o + 7 | 0)];
+      m[35] = (t[(o + 8 | 0)] + HBWiring.Elevation(t, o) | 0);
+    }
+    return 6;
+  },
+  Off(t, o, x, y) {
+    let c = HBStore.Cos(t[(o + 5 | 0)]), s = HBStore.Sin(t[(o + 5 | 0)]), dx = (x - t[(o + 3 | 0)]), dy = (y - t[(o + 4 | 0)]);
+    let a = Math.max(0, (Math.abs(((dx * c) + (dy * s))) - (t[(o + 8 | 0)] * 0.5))), b = Math.max(0, (Math.abs(((dy * c) - (dx * s))) - (t[(o + 7 | 0)] * 0.5)));
+    return Math.sqrt(((a * a) + (b * b)));
+  },
+  Appliance(t, m, o) {
+    if ((t[(o + 1 | 0)] !== 6)) return 1;
+    let type = t[(o + 6 | 0)], style = t[(o + 10 | 0)], va = HBWiring.Takes(type, style), best = (-1);
+    let water = ((((type === 7) || (((type === 32) && (((HBCatalog.Needs(type, style) & 4)) !== 0)))) || (type === 9)) || (type === 10));
+    if (((va === 0) && !water)) return 2;
+    let least = 1200;
+    for (let d = 0; (d < m[27]); d++) {
+      let q = (3128 + Math.imul(d, 6) | 0), r = m[(q + 0 | 0)];
+      if (((t[(r + 9 | 0)] !== 1) || (t[(r + 2 | 0)] !== t[(o + 2 | 0)]))) continue;
+      let off = HBWiring.Off(t, o, t[(r + 3 | 0)], t[(r + 4 | 0)]);
+      if (water) {
+        if ((off < 1829)) m[(q + 5 | 0)] = 1;
+        continue;
+      }
+      if ((m[(q + 4 | 0)] !== 0)) continue;
+      let z = t[(r + 5 | 0)], want = ((HBProps.MountAt(t, o) > 0) ? (HBProps.MountAt(t, o) + (t[(o + 9 | 0)] / 2 | 0) | 0) : ((type === 2) ? 200 : ((((type === 15) || (type === 14)) || (type === 6)) ? 400 : (((((type === 13) || (type === 12)) || (type === 36)) || (type === 34)) ? 1120 : z))));
+      off = (off + ((((z > want) ? (z - want | 0) : (want - z | 0))) * 0.5));
+      if ((off < least)) {
+        least = off;
+        best = d;
+      }
+    }
+    if (water) return (5 + Math.imul(4, m[27]) | 0);
+    if ((best >= 0)) {
+      m[((3128 + Math.imul(best, 6) | 0) + 4 | 0)] = HBWiring.Piece(type, style);
+      m[((3128 + Math.imul(best, 6) | 0) + 3 | 0)] = va;
+    }
+    else if ((((va >= 600) && (m[27] > 0)) && (m[32] > 0))) HBWiring.Warn(m, 3, t[o], t[(o + 2 | 0)], t[(o + 3 | 0)], t[(o + 4 | 0)], type);
+    return (5 + Math.imul(6, m[27]) | 0);
+  },
+  Point(m, x, y, z) {
+    for (let k = 0; (k < m[29]); k++) {
+      let p = (9328 + Math.imul(k, 8) | 0);
+      let dx = (m[p] - x | 0), dy = (m[(p + 1 | 0)] - y | 0), dz = (m[(p + 2 | 0)] - z | 0);
+      if (((((dx * dx) + (dy * dy)) + (dz * dz)) < 25)) return k;
+    }
+    if ((m[29] >= 1000)) return 0;
+    let q = (9328 + Math.imul(m[29], 8) | 0);
+    m[q] = x;
+    m[(q + 1 | 0)] = y;
+    m[(q + 2 | 0)] = z;
+    m[(q + 3 | 0)] = 1000000000;
+    m[(q + 4 | 0)] = 1000000000;
+    m[(q + 5 | 0)] = 0;
+    m[(q + 6 | 0)] = 0;
+    m[(q + 7 | 0)] = 0;
+    m[29] = (m[29] + 1 | 0);
+    return (m[29] - 1 | 0);
+  },
+  On(m, l, x, y, z, within) {
+    let q = (6128 + Math.imul(l, 8) | 0);
+    let ux = (m[(q + 3 | 0)] - m[q] | 0), uy = (m[(q + 4 | 0)] - m[(q + 1 | 0)] | 0), uz = (m[(q + 5 | 0)] - m[(q + 2 | 0)] | 0), vx = (x - m[q]), vy = (y - m[(q + 1 | 0)]), vz = (z - m[(q + 2 | 0)]), l2 = (((ux * ux) + (uy * uy)) + (uz * uz));
+    if ((l2 === 0)) return (-1);
+    let k = (((((ux * vx) + (uy * vy)) + (uz * vz))) / l2);
+    if ((k < 0)) k = 0;
+    if ((k > 1)) k = 1;
+    vx = (vx - (k * ux));
+    vy = (vy - (k * uy));
+    vz = (vz - (k * uz));
+    return (((((vx * vx) + (vy * vy)) + (vz * vz)) <= (within * within)) ? k : (-1));
+  },
+  Network(t, m) {
+    let net = m[31], i = m[25], sub = m[26];
+    if ((sub === 0)) {
+      if ((i === 0)) {
+        m[28] = 0;
+        m[29] = 0;
+        m[30] = 0;
+      }
+      let end = Math.min(t[0], (i + 40 | 0));
+      for (; (i < end); i++) {
+        let o = HBStore.At(i);
+        if (((net === 100) ? ((t[(o + 1 | 0)] !== 8) || (t[(o + 9 | 0)] !== 1)) : (((t[(o + 1 | 0)] !== 7) || (t[(o + 9 | 0)] !== 0)) || (t[(o + 10 | 0)] !== net)))) continue;
+        if ((m[28] >= 400)) continue;
+        let q = (6128 + Math.imul(m[28], 8) | 0), z = HBWiring.Elevation(t, o);
+        m[q] = t[(o + 3 | 0)];
+        m[(q + 1 | 0)] = t[(o + 4 | 0)];
+        m[(q + 2 | 0)] = (t[(o + 5 | 0)] + z | 0);
+        m[(q + 3 | 0)] = t[(o + 6 | 0)];
+        m[(q + 4 | 0)] = t[(o + 7 | 0)];
+        m[(q + 5 | 0)] = (t[(o + 8 | 0)] + z | 0);
+        m[(q + 6 | 0)] = t[(o + 10 | 0)];
+        m[28] = (m[28] + 1 | 0);
+      }
+      m[25] = i;
+      if ((i >= t[0])) {
+        m[25] = 0;
+        m[26] = 1;
+        if ((m[28] === 0)) {
+          m[26] = 0;
+          m[31] = (net + 1 | 0);
+        }
+      }
+      return 60;
+    }
+    if ((sub === 1)) {
+      if (((net === 100) || (i >= m[27]))) {
+        m[25] = 0;
+        m[26] = 2;
+        return 1;
+      }
+      m[25] = (i + 1 | 0);
+      let q = (3128 + Math.imul(i, 6) | 0), o = m[(q + 0 | 0)], x = t[(o + 6 | 0)], y = t[(o + 7 | 0)], z = (t[(o + 8 | 0)] + HBWiring.Elevation(t, o) | 0);
+      if (((t[(o + 9 | 0)] === 4) || (((t[(o + 11 | 0)] === 1) && (t[(o + 10 | 0)] !== net))))) return 2;
+      for (let l = 0; (l < m[28]); l++) if ((HBWiring.On(m, l, x, y, z, 5) >= 0)) {
+        let p = HBWiring.Point(m, x, y, z);
+        m[((9328 + Math.imul(p, 8) | 0) + 7 | 0)] = (i + 1 | 0);
+        m[((9328 + Math.imul(p, 8) | 0) + 3 | 0)] = 0;
+        if ((m[(q + 1 | 0)] < 0)) m[(q + 1 | 0)] = net;
+        break;
+      }
+      return (5 + Math.imul(6, m[28]) | 0);
+    }
+    if ((sub === 2)) {
+      if ((i >= m[28])) {
+        m[25] = 0;
+        m[26] = 3;
+        return 1;
+      }
+      m[25] = (i + 1 | 0);
+      let q = (6128 + Math.imul(i, 8) | 0);
+      HBWiring.Point(m, m[q], m[(q + 1 | 0)], m[(q + 2 | 0)]);
+      HBWiring.Point(m, m[(q + 3 | 0)], m[(q + 4 | 0)], m[(q + 5 | 0)]);
+      for (let o = 0; (o < i); o++) HBWiring.Cross(m, i, o);
+      if (((net < 100) && (m[19] !== 0))) {
+        let k = HBWiring.On(m, i, m[33], m[34], m[35], 260);
+        if ((k >= 0)) {
+          let p = (9328 + Math.imul(8, HBWiring.Point(m, HBGrid.Round((m[q] + (k * ((m[(q + 3 | 0)] - m[q] | 0))))), HBGrid.Round((m[(q + 1 | 0)] + (k * ((m[(q + 4 | 0)] - m[(q + 1 | 0)] | 0))))), HBGrid.Round((m[(q + 2 | 0)] + (k * ((m[(q + 5 | 0)] - m[(q + 2 | 0)] | 0))))))) | 0);
+          m[(p + 4 | 0)] = 0;
+          m[(p + 3 | 0)] = 0;
+        }
+      }
+      else if (((net === 100) && (m[36] !== 0))) for (let end = 0; (end < 2); end++) {
+        let e = (q + Math.imul(3, end) | 0);
+        if ((HBWiring.Off(t, m[36], m[e], m[(e + 1 | 0)]) <= 5)) m[((9328 + Math.imul(HBWiring.Point(m, m[e], m[(e + 1 | 0)], m[(e + 2 | 0)]), 8) | 0) + 4 | 0)] = 0;
+      }
+      return ((20 + Math.imul(12, i) | 0) + Math.imul(4, m[29]) | 0);
+    }
+    if ((sub === 3)) {
+      if ((i >= m[28])) {
+        m[25] = 0;
+        m[26] = 4;
+        return 1;
+      }
+      m[25] = (i + 1 | 0);
+      let q = (6128 + Math.imul(i, 8) | 0), last = (-1);
+      let at = (-1), dx = (m[(q + 3 | 0)] - m[q] | 0), dy = (m[(q + 4 | 0)] - m[(q + 1 | 0)] | 0), dz = (m[(q + 5 | 0)] - m[(q + 2 | 0)] | 0), len = Math.sqrt((((dx * dx) + (dy * dy)) + (dz * dz)));
+      for (let guard = 0; (guard < m[29]); guard++) {
+        let next = (-1);
+        let least = 2;
+        for (let k = 0; (k < m[29]); k++) {
+          let p = (9328 + Math.imul(k, 8) | 0);
+          let u = HBWiring.On(m, i, m[p], m[(p + 1 | 0)], m[(p + 2 | 0)], 5);
+          if ((((u < 0) || (k === last)) || (((u === at) && (k < last))))) continue;
+          if (((u >= at) && (u < least))) {
+            least = u;
+            next = k;
+          }
+        }
+        if ((next < 0)) break;
+        if ((last >= 0)) HBWiring.Edge(m, last, next, HBGrid.Round((((least - at)) * len)), m[(q + 6 | 0)]);
+        last = next;
+        at = least;
+      }
+      return (10 + Math.imul(25, m[29]) | 0);
+    }
+    if ((sub === 4)) {
+      if ((i >= m[30])) {
+        m[25] = 0;
+        if ((m[40] === 0)) m[26] = 5;
+        m[40] = 0;
+        return 1;
+      }
+      m[25] = (i + 1 | 0);
+      let e = (17328 + Math.imul(i, 4) | 0), a = (9328 + Math.imul(m[e], 8) | 0), b = (9328 + Math.imul(m[(e + 1 | 0)], 8) | 0), l = m[(e + 2 | 0)], ml = HBGrid.Round((l * (((m[(e + 3 | 0)] >= 20) ? 0.285 : 0.127))));
+      if (((m[(a + 3 | 0)] + l | 0) < m[(b + 3 | 0)])) {
+        m[(b + 3 | 0)] = (m[(a + 3 | 0)] + l | 0);
+        m[40] = 1;
+      }
+      if (((m[(b + 3 | 0)] + l | 0) < m[(a + 3 | 0)])) {
+        m[(a + 3 | 0)] = (m[(b + 3 | 0)] + l | 0);
+        m[40] = 1;
+      }
+      if (((m[(a + 4 | 0)] + l | 0) < m[(b + 4 | 0)])) {
+        m[(b + 4 | 0)] = (m[(a + 4 | 0)] + l | 0);
+        m[(b + 5 | 0)] = (m[(a + 5 | 0)] + ml | 0);
+        m[40] = 1;
+      }
+      if (((m[(b + 4 | 0)] + l | 0) < m[(a + 4 | 0)])) {
+        m[(a + 4 | 0)] = (m[(b + 4 | 0)] + l | 0);
+        m[(a + 5 | 0)] = (m[(b + 5 | 0)] + ml | 0);
+        m[40] = 1;
+      }
+      return 4;
+    }
+    m[25] = 0;
+    m[26] = 0;
+    m[31] = (net + 1 | 0);
+    m[40] = 0;
+    return ((net === 100) ? HBWiring.Waits(t, m) : HBWiring.Lengths(m, net));
+  },
+  Edge(m, a, b, l, size) {
+    for (let k = 0; (k < m[30]); k++) {
+      let e = (17328 + Math.imul(k, 4) | 0);
+      if (((((m[e] === a) && (m[(e + 1 | 0)] === b))) || (((m[e] === b) && (m[(e + 1 | 0)] === a))))) return;
+    }
+    if ((m[30] >= 1500)) return;
+    let q = (17328 + Math.imul(m[30], 4) | 0);
+    m[q] = a;
+    m[(q + 1 | 0)] = b;
+    m[(q + 2 | 0)] = l;
+    m[(q + 3 | 0)] = size;
+    m[30] = (m[30] + 1 | 0);
+    m[((9328 + Math.imul(a, 8) | 0) + 6 | 0)] = (m[((9328 + Math.imul(a, 8) | 0) + 6 | 0)] + 1 | 0);
+    m[((9328 + Math.imul(b, 8) | 0) + 6 | 0)] = (m[((9328 + Math.imul(b, 8) | 0) + 6 | 0)] + 1 | 0);
+  },
+  Cross(m, i, o) {
+    let p = (6128 + Math.imul(i, 8) | 0), q = (6128 + Math.imul(o, 8) | 0);
+    let ux = (m[(p + 3 | 0)] - m[p] | 0), uy = (m[(p + 4 | 0)] - m[(p + 1 | 0)] | 0), uz = (m[(p + 5 | 0)] - m[(p + 2 | 0)] | 0), vx = (m[(q + 3 | 0)] - m[q] | 0), vy = (m[(q + 4 | 0)] - m[(q + 1 | 0)] | 0), vz = (m[(q + 5 | 0)] - m[(q + 2 | 0)] | 0), wx = (m[p] - m[q] | 0), wy = (m[(p + 1 | 0)] - m[(q + 1 | 0)] | 0), wz = (m[(p + 2 | 0)] - m[(q + 2 | 0)] | 0);
+    let a = (((ux * ux) + (uy * uy)) + (uz * uz)), b = (((ux * vx) + (uy * vy)) + (uz * vz)), c = (((vx * vx) + (vy * vy)) + (vz * vz)), d = (((ux * wx) + (uy * wy)) + (uz * wz)), e = (((vx * wx) + (vy * wy)) + (vz * wz)), den = ((a * c) - (b * b));
+    if (((den < ((1E-06 * a) * c)) || (den <= 0))) return;
+    let s = ((((b * e) - (c * d))) / den), u = ((((a * e) - (b * d))) / den);
+    if (((((s < 0) || (s > 1)) || (u < 0)) || (u > 1))) return;
+    let x = ((wx + (s * ux)) - (u * vx)), y = ((wy + (s * uy)) - (u * vy)), z = ((wz + (s * uz)) - (u * vz));
+    if (((((x * x) + (y * y)) + (z * z)) < 16)) HBWiring.Point(m, HBGrid.Round((m[p] + (s * ux))), HBGrid.Round((m[(p + 1 | 0)] + (s * uy))), HBGrid.Round((m[(p + 2 | 0)] + (s * uz))));
+  },
+  Lengths(m, net) {
+    let c = (48 + Math.imul(net, 20) | 0), drawn = 0, extra = 0, splices = 0, home = 1000000000, far = 0;
+    for (let k = 0; (k < m[30]); k++) drawn = (drawn + m[((17328 + Math.imul(k, 4) | 0) + 2 | 0)] | 0);
+    for (let k = 0; (k < m[29]); k++) {
+      let p = (9328 + Math.imul(k, 8) | 0);
+      if (((m[(p + 7 | 0)] !== 0) && (m[(p + 4 | 0)] < 1000000000))) {
+        home = Math.min(home, m[(p + 4 | 0)]);
+        far = Math.max(far, m[(p + 4 | 0)]);
+      }
+      if ((((m[(p + 6 | 0)] < 3) || (m[(p + 3 | 0)] === 0)) || (m[(p + 3 | 0)] >= 1000000000))) continue;
+      splices = (splices + (m[(p + 6 | 0)] - 2 | 0) | 0);
+      extra = (extra + Math.imul(((m[(p + 6 | 0)] - 2 | 0)), m[(p + 3 | 0)]) | 0);
+    }
+    m[(c + 17 | 0)] = m[28];
+    m[(c + 1 | 0)] = drawn;
+    m[(c + 0 | 0)] = (drawn + extra | 0);
+    m[(c + 18 | 0)] = splices;
+    m[(c + 2 | 0)] = ((home >= 1000000000) ? 0 : home);
+    m[(c + 3 | 0)] = far;
+    m[0] = (m[0] + 1 | 0);
+    m[1] = ((m[1] + drawn | 0) + extra | 0);
+    m[2] = (m[2] + drawn | 0);
+    m[4] = (m[4] + splices | 0);
+    return (m[30] + Math.imul(3, m[29]) | 0);
+  },
+  Waits(t, m) {
+    let cost = 5;
+    for (let i = 0; (i < t[0]); i++) {
+      let o = HBStore.At(i), type = t[(o + 6 | 0)], best = (-1);
+      cost++;
+      if ((((t[(o + 1 | 0)] !== 6) || ((((type !== 7) && (type !== 9)) && (type !== 10)))) || (m[16] >= 60))) continue;
+      let z0 = HBWiring.Elevation(t, o);
+      for (let k = 0; (k < m[29]); k++) {
+        let p = (9328 + Math.imul(k, 8) | 0);
+        if ((((((m[(p + 6 | 0)] !== 1) || (m[(p + 4 | 0)] >= 1000000000)) || (m[(p + 2 | 0)] < z0)) || (m[(p + 2 | 0)] > (z0 + 2000 | 0))) || (HBWiring.Off(t, o, m[p], m[(p + 1 | 0)]) > 5))) continue;
+        if (((best < 0) || (m[(p + 4 | 0)] < m[((9328 + Math.imul(best, 8) | 0) + 4 | 0)]))) best = k;
+      }
+      cost = (cost + Math.imul(4, m[29]) | 0);
+      if ((best < 0)) continue;
+      let q = (2948 + Math.imul(m[16], 3) | 0), wait = (m[((9328 + Math.imul(best, 8) | 0) + 5 | 0)] / 10 | 0);
+      m[q] = t[o];
+      m[(q + 1 | 0)] = m[((9328 + Math.imul(best, 8) | 0) + 4 | 0)];
+      m[(q + 2 | 0)] = wait;
+      m[16] = (m[16] + 1 | 0);
+      m[20] = Math.max(m[20], wait);
+      if ((wait > 300)) HBWiring.Warn(m, 10, t[o], t[(o + 2 | 0)], t[(o + 3 | 0)], t[(o + 4 | 0)], wait);
+    }
+    return cost;
+  },
+  Count(t, w, m, d) {
+    let q = (3128 + Math.imul(d, 6) | 0), o = m[(q + 0 | 0)], type = t[(o + 9 | 0)], r = m[(q + 2 | 0)], use = ((r >= 0) ? HBServices.RoomUse(w, r) : 0);
+    if ((type === 4)) return 1;
+    m[3] = (m[3] + 1 | 0);
+    let total = ((type === 1) ? 5 : ((type === 3) ? 6 : 7));
+    m[total] = (m[total] + 1 | 0);
+    let wet = ((m[32] > 0) && ((((((r < 0) || (use === 2)) || (use === 3)) || (use === 10)) || (use === 7))));
+    if (((type !== 1) || (((m[(q + 4 | 0)] !== 0) && (HBWiring.Volts(HBWiring.PieceType(m[(q + 4 | 0)]), HBWiring.PieceStyle(m[(q + 4 | 0)])) === 240))))) m[(q + 5 | 0)] = 0;
+    else if (wet) m[(q + 5 | 0)] = 1;
+    if ((m[(q + 5 | 0)] !== 0)) m[18] = (m[18] + 1 | 0);
+    if ((m[(q + 1 | 0)] < 0)) {
+      m[8] = (m[8] + 1 | 0);
+      HBWiring.Warn(m, 2, t[o], t[(o + 2 | 0)], t[(o + 3 | 0)], t[(o + 4 | 0)], type);
+      return 8;
+    }
+    let c = (48 + Math.imul(m[(q + 1 | 0)], 20) | 0), n = (c + (((type === 1) ? 4 : ((type === 3) ? 5 : 6))) | 0);
+    m[n] = (m[n] + 1 | 0);
+    if ((type === 1)) {
+      if ((m[(q + 3 | 0)] === 0)) m[(q + 3 | 0)] = 180;
+      if ((m[(q + 4 | 0)] !== 0)) {
+        m[(c + 16 | 0)] = m[(q + 4 | 0)];
+        if ((HBWiring.Volts(HBWiring.PieceType(m[(q + 4 | 0)]), HBWiring.PieceStyle(m[(q + 4 | 0)])) === 240)) m[(c + 8 | 0)] = 240;
+      }
+      if ((m[(q + 5 | 0)] !== 0)) m[(c + 15 | 0)] = (m[(c + 15 | 0)] + 1 | 0);
+      if ((wet && (r >= 0))) m[(c + 19 | 0)] = 1;
+    }
+    else if ((type === 3)) m[(q + 3 | 0)] = 100;
+    m[(c + 7 | 0)] = (m[(c + 7 | 0)] + m[(q + 3 | 0)] | 0);
+    if ((((r >= 0) && (use !== 2)) && (use !== 10))) m[(c + 14 | 0)] = 1;
+    return 10;
+  },
+  Schedule(m, c) {
+    let q = (48 + Math.imul(c, 20) | 0), outlets = m[(q + 4 | 0)];
+    if ((m[(q + 17 | 0)] === 0)) return 1;
+    if ((m[(q + 8 | 0)] === 0)) m[(q + 8 | 0)] = 120;
+    if ((m[(q + 8 | 0)] === 240)) m[(q + 14 | 0)] = 0;
+    let amps = (m[(q + 7 | 0)] / m[(q + 8 | 0)]);
+    let need = HBGrid.Round(((amps / 0.8) + 0.49)), breaker;
+    if ((m[(q + 8 | 0)] === 240)) breaker = ((need <= 20) ? 20 : ((need <= 30) ? 30 : ((need <= 40) ? 40 : ((need <= 50) ? 50 : 60))));
+    else breaker = (((((outlets > 0) && (m[(q + 19 | 0)] !== 0))) || (need > 15)) ? 20 : 15);
+    let gauge = HBWiring.Gauge(breaker), load = HBGrid.Round(((amps * 100) / breaker));
+    m[(q + 9 | 0)] = HBGrid.Round((amps * 10));
+    if ((outlets > 2)) amps = (amps * 0.5);
+    let way = (((m[(q + 2 | 0)] + m[(q + 3 | 0)] | 0)) * 0.0005);
+    m[(q + 10 | 0)] = breaker;
+    m[(q + 11 | 0)] = gauge;
+    m[(q + 13 | 0)] = load;
+    m[(q + 12 | 0)] = HBGrid.Round(((((2 * way) * amps) * HBWiring.Ohms(gauge)) / m[(q + 8 | 0)]));
+    if ((load > 100)) HBWiring.Warn(m, 7, 0, 0, 0, 0, c);
+    if (((outlets > 13) || (m[(q + 5 | 0)] > 13))) HBWiring.Warn(m, 9, 0, 0, 0, 0, c);
+    if ((m[(q + 12 | 0)] > 30)) HBWiring.Warn(m, 8, 0, 0, 0, 0, c);
+    return 20;
+  },
+  Room(t, w, m, r) {
+    let use = HBServices.RoomUse(w, r), level = HBServices.RoomLevel(w, r);
+    let lit = false, works = false;
+    for (let d = 0; (d < m[27]); d++) {
+      let q = (3128 + Math.imul(d, 6) | 0), o = m[(q + 0 | 0)];
+      if ((m[(q + 2 | 0)] !== r)) continue;
+      if ((t[(o + 9 | 0)] === 3)) lit = true;
+      if ((t[(o + 9 | 0)] === 2)) works = true;
+    }
+    HBServices.RoomPoint(w, r);
+    if (!lit) HBWiring.Warn(m, 5, 0, level, HBServices.LastX(w), HBServices.LastY(w), use);
+    else if (!works) HBWiring.Warn(m, 6, 0, level, HBServices.LastX(w), HBServices.LastY(w), use);
+    let gap = HBServices.WorstGap(t, w, r);
+    if ((gap > 1860)) HBWiring.Warn(m, 4, 0, level, HBServices.LastX(w), HBServices.LastY(w), gap);
+    if ((use !== 10)) m[17] = (m[17] + (HBServices.RoomArea(w, r) / 100 | 0) | 0);
+    return (300 + Math.imul(4, m[27]) | 0);
+  },
+  House(m) {
+    if ((m[17] === 0)) return;
+    let general = (HBGrid.Round((m[17] * 0.33)) + 4500 | 0), others = 0, n = 0, big = 0;
+    if ((general > 3000)) general = (3000 + (Math.imul(((general - 3000 | 0)), 35) / 100 | 0) | 0);
+    for (let d = 0; (d < m[27]); d++) {
+      let type = HBWiring.PieceType(m[((3128 + Math.imul(d, 6) | 0) + 4 | 0)]), va = HBWiring.Takes(type, HBWiring.PieceStyle(m[((3128 + Math.imul(d, 6) | 0) + 4 | 0)]));
+      if (((type < 0) || (m[((3128 + Math.imul(d, 6) | 0) + 1 | 0)] < 0))) continue;
+      if (((((type === 2) || (type === 14)) || (type === 37)) || (type === 38))) big = (big + va | 0);
+      else if ((((((type !== 1) && (type !== 21)) && (type !== 13)) && (type !== 6)) && (type !== 47))) {
+        others = (others + va | 0);
+        n++;
+      }
+    }
+    if ((n >= 4)) others = (Math.imul(others, 75) / 100 | 0);
+    m[9] = ((general + others | 0) + big | 0);
+    m[10] = ((m[9] <= 24000) ? 100 : ((m[9] <= 36000) ? 150 : ((m[9] <= 48000) ? 200 : 400)));
+  },
+  Circuit(m, c, what) {
+    return m[((48 + Math.imul(c, 20) | 0) + what | 0)];
+  },
+  Warning(m, i, what) {
+    return m[((2048 + Math.imul(i, 6) | 0) + what | 0)];
+  },
+  DeviceCount(m) {
+    return m[27];
+  },
+  Device(m, i, what) {
+    return m[((3128 + Math.imul(i, 6) | 0) + what | 0)];
+  },
+  Tap(m, i, what) {
+    return m[((2948 + Math.imul(i, 3) | 0) + what | 0)];
+  },
+  TwoWay(t, o) {
+    return (((t[(o + 1 | 0)] === 7) && (t[(o + 9 | 0)] === 2)) && ((t[(o + 8 | 0)] - t[(o + 5 | 0)] | 0) === 40));
+  },
+  RoomWord(use) {
+    switch (use) {
+      case 1:
+        return "bedroom";
+      case 2:
+        return "bathroom";
+      case 3:
+        return "kitchen";
+      case 4:
+        return "living room";
+      case 5:
+        return "dining room";
+      case 6:
+        return "study";
+      case 7:
+        return "utility room";
+      case 8:
+        return "hall";
+      case 9:
+        return "closet";
+      case 10:
+        return "garage";
+      case 11:
+        return "nursery";
+      default:
+        return "room";
+    }
+  },
+  PieceWord(type) {
+    switch (type) {
+      case 2:
+        return "range";
+      case 14:
+        return "dryer";
+      case 12:
+        return "water heater";
+      case 37:
+        return "heat pump";
+      case 34:
+        return "microwave";
+      case 48:
+        return "treadmill";
+      case 15:
+        return "dishwasher";
+      case 13:
+        return "washer";
+      case 6:
+        return "fridge";
+      case 36:
+        return "furnace";
+      case 47:
+        return "workbench";
+      case 35:
+        return "range hood";
+      case 38:
+        return "heater";
+      case 1:
+        return "desk";
+      case 21:
+        return "television";
+      default:
+        return "appliance";
+    }
+  },
+  CircuitText(t, w, m, c) {
+    let q = (48 + Math.imul(c, 20) | 0);
+    if (((m[(q + 4 | 0)] === 1) && (m[(q + 16 | 0)] !== 0))) return HBWiring.PieceWord(HBWiring.PieceType(m[(q + 16 | 0)]));
+    let s = ((m[(q + 4 | 0)] === 0) ? "lights" : ((m[(q + 5 | 0)] === 0) ? "outlets" : "outlets and lights"));
+    let said = 0, bits = 0;
+    for (let d = 0; (d < m[27]); d++) {
+      let p = (3128 + Math.imul(d, 6) | 0), r = m[(p + 2 | 0)];
+      if (((m[(p + 1 | 0)] !== c) || (t[(m[(p + 0 | 0)] + 9 | 0)] === 2))) continue;
+      let use = ((r < 0) ? 12 : HBServices.RoomUse(w, r));
+      if ((((bits & ((1 << use)))) !== 0)) continue;
+      bits = (bits | ((1 << use)));
+      said++;
+      if ((said < 4)) s = ((s + (((said === 1) ? ": " : ", "))) + (((use === 12) ? "outside" : HBWiring.RoomWord(use))));
+    }
+    return ((said > 3) ? (s + " and more") : s);
+  },
+  Metres(mm) {
+    let d = (((mm + 50 | 0)) / 100 | 0);
+    return (((HBServices.Num((d / 10 | 0)) + ".") + HBServices.Num((d % 10 | 0))) + " m");
+  },
+  WarningText(m, i) {
+    let q = (2048 + Math.imul(i, 6) | 0), v = m[(q + 5 | 0)];
+    switch (m[q]) {
+      case 1:
+        return "There is no panel, so nothing has power.";
+      case 2:
+        return ((((v === 1) ? "An outlet" : ((v === 2) ? "A switch" : "A light"))) + " has no cable.");
+      case 3:
+        return (("No outlet near the " + HBWiring.PieceWord(v)) + ".");
+      case 4:
+        return (("A wall is " + HBWiring.Metres(v)) + " from the next outlet; 1.8 m (6 ft) is usual.");
+      case 5:
+        return (("The " + HBWiring.RoomWord(v)) + " has no light.");
+      case 6:
+        return (("The " + HBWiring.RoomWord(v)) + " has a light but no switch in it.");
+      case 7:
+        return (((("Circuit " + HBServices.Num(v)) + " carries ") + HBServices.Num(m[((48 + Math.imul(v, 20) | 0) + 13 | 0)])) + " % of its breaker if everything is on.");
+      case 8:
+        return (((((("Circuit " + HBServices.Num(v)) + " is long: ") + HBServices.Num((m[((48 + Math.imul(v, 20) | 0) + 12 | 0)] / 10 | 0))) + ".") + HBServices.Num((m[((48 + Math.imul(v, 20) | 0) + 12 | 0)] % 10 | 0))) + " % voltage drop, up to 3 % is usual.");
+      case 9:
+        return (("Circuit " + HBServices.Num(v)) + " has many devices.");
+      case 10:
+        return (("Hot water takes " + HBServices.Num((((v + 5 | 0)) / 10 | 0))) + " s to get here.");
+      default:
+        return "";
+    }
   },
 };

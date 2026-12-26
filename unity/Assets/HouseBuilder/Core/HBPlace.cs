@@ -18,9 +18,7 @@ namespace HouseBuilder
         /// Smallest (max 0) and largest (max 1) width of an opening.
         public static int OpeningLimit(int type, int max)
         {
-            if (type == HBSchema.OP_WINDOW) return max == 0 ? 500 : 3000;
-            if (type == HBSchema.OP_PASSAGE) return max == 0 ? 700 : 3000;
-            return max == 0 ? 700 : 1000;
+            return HBCatalog.OpeningLimit(type, 0, max);
         }
 
         /// The kind of door that belongs in wall w: a front door when the house has none, else a back door, and
@@ -164,7 +162,7 @@ namespace HouseBuilder
             for (int o = HBSchema.HEADER; o < end; o += HBSchema.STRIDE)
             {
                 if (t[o + HBSchema.KIND] != HBSchema.K_OPENING || t[o + HBSchema.LEVEL] != t[w + HBSchema.LEVEL] || t[o] == self || t[o + HBSchema.O_TYPE] == HBSchema.OP_WINDOW) continue;
-                Footprint(t, o, 0, b);
+                Footprint(t, o, 0, 0, b);
                 if (b[0] > rect[0] - 250 && b[0] < rect[2] + 250 && b[1] > rect[1] - 250 && b[1] < rect[3] + 250) n++;
             }
             return n;
@@ -179,7 +177,7 @@ namespace HouseBuilder
             for (int o = HBSchema.HEADER; o < end; o += HBSchema.STRIDE)
             {
                 int kind = t[o + HBSchema.KIND];
-                if (t[o + HBSchema.LEVEL] != t[w + HBSchema.LEVEL] || (kind != HBSchema.K_STAIR && kind != HBSchema.K_FLOOR) || !Footprint(t, o, 0, b)) continue;
+                if (t[o + HBSchema.LEVEL] != t[w + HBSchema.LEVEL] || (kind != HBSchema.K_STAIR && kind != HBSchema.K_FLOOR) || !Footprint(t, o, 0, 0, b)) continue;
                 double u = System.Math.Abs((p[0] - b[0]) * b[2] + (p[1] - b[1]) * b[3]) - b[4], v = System.Math.Abs((p[1] - b[1]) * b[2] - (p[0] - b[0]) * b[3]) - b[5];
                 if (u < 900 && v < 900) return true;
             }
@@ -195,7 +193,9 @@ namespace HouseBuilder
             int r = id > 0 ? HBEdit.AddCopy(ops, t, id) : HBEdit.Add(ops, HBEdit.OP_PUT, 0, HBSchema.K_OPENING, t[w + HBSchema.LEVEL]);
             if (r < 0) return HBRules.NO_SUCH_ID;
             ops[r + HBSchema.O_WALL] = t[w]; ops[r + HBSchema.O_OFFSET] = at; ops[r + HBSchema.O_WIDTH] = width; ops[r + HBSchema.O_HEIGHT] = height;
-            ops[r + HBSchema.O_SILL] = sill; ops[r + HBSchema.O_TYPE] = type; ops[r + HBSchema.O_HINGE] = IsDoor(type) ? hinge : 0;
+            ops[r + HBSchema.O_SILL] = sill;
+            if (ops[r + HBSchema.O_TYPE] != type) ops[r + HBSchema.O_STYLE] = 0; // a look belongs to its kind of opening
+            ops[r + HBSchema.O_TYPE] = type; ops[r + HBSchema.O_HINGE] = IsDoor(type) ? hinge : 0;
             return Settle(t, ops);
         }
 
@@ -223,20 +223,56 @@ namespace HouseBuilder
         /// The same with a given size, for one more like the last. 0 and, for the sill, -1 mean as usual.
         public static int OpeningSized(int[] t, int[] ops, int level, double x, double y, int type, int width, int height, int sill)
         {
+            return OpeningAs(t, ops, level, x, y, type, 0, width, height, sill);
+        }
+
+        /// The same in a look of HBCatalog.
+        public static int OpeningAs(int[] t, int[] ops, int level, double x, double y, int type, int style, int width, int height, int sill)
+        {
             ops[0] = 0;
             double[] s = new double[1];
             int w = HBTools.NearestWall(t, level, x, y, 700, s);
             if (w < 0) return HBRules.FAR_FROM_WALL;
             if (type < 0) type = DoorFor(t, w, 0);
             if (IntoAir(t, w, type)) return HBRules.OUTSIDE_DOOR_UP;
-            if (width == 0) width = HBTools.OpeningSize(type, 0);
-            if (height == 0) height = HBTools.OpeningSize(type, 1);
-            if (sill < 0) sill = HBTools.OpeningSize(type, 2);
-            int at = Fit(t, w, 0, s[0], width, 600), least = OpeningLimit(type, 0);
+            style = HBCatalog.Clamped(style, HBCatalog.OpeningStyles(type));
+            if (width == 0) width = HBCatalog.OpeningSizeOf(type, style, 0);
+            if (height == 0) height = HBCatalog.OpeningSizeOf(type, style, 1);
+            if (sill < 0) sill = HBCatalog.OpeningSizeOf(type, style, 2);
+            int at = Fit(t, w, 0, s[0], width, 600), least = HBCatalog.OpeningLimit(type, style, 0);
             // in a short wall a narrower one is better than none
             while (at < 0 && width > least) { width = System.Math.Max(least, width - 100); at = Fit(t, w, 0, s[0], width, 600); }
             if (at < 0) return HBRules.OPENING_OUTSIDE;
-            return PutOpening(t, ops, 0, w, at, width, height, sill, type, Swing(t, w, 0, at, width));
+            int code = PutOpening(t, ops, 0, w, at, width, height, sill, type, Swing(t, w, 0, at, width));
+            if (code == HBRules.OK) ops[2 + HBSchema.O_STYLE] = style;
+            return code;
+        }
+
+        /// Another look for an opening. One that is too narrow or wide for it, or of the old look's usual size, takes the
+        /// usual size of the new one, about its middle.
+        public static int OpeningStyle(int[] t, int[] ops, int id, int style)
+        {
+            ops[0] = 0;
+            int o = HBStore.Find(t, id);
+            if (o < 0 || t[o + HBSchema.KIND] != HBSchema.K_OPENING) return HBRules.NO_SUCH_ID;
+            int type = t[o + HBSchema.O_TYPE], was = t[o + HBSchema.O_STYLE], width = t[o + HBSchema.O_WIDTH], high = t[o + HBSchema.O_HEIGHT], sill = t[o + HBSchema.O_SILL];
+            if (style < 0 || style >= HBCatalog.OpeningStyles(type)) return HBRules.BAD_TYPE;
+            if (style == was) return HBRules.NOTHING;
+            int w = HBStore.Find(t, t[o + HBSchema.O_WALL]), at = t[o + HBSchema.O_OFFSET], least = HBCatalog.OpeningLimit(type, style, 0);
+            bool usual = width == HBCatalog.OpeningSizeOf(type, was, 0) && high == HBCatalog.OpeningSizeOf(type, was, 1) && sill == HBCatalog.OpeningSizeOf(type, was, 2);
+            if (usual || width < least || width > HBCatalog.OpeningLimit(type, style, 1))
+            {
+                double mid = at + width * 0.5;
+                width = HBCatalog.OpeningSizeOf(type, style, 0);
+                if (usual || type != HBSchema.OP_WINDOW) { high = HBCatalog.OpeningSizeOf(type, style, 1); sill = HBCatalog.OpeningSizeOf(type, style, 2); }
+                at = Fit(t, w, id, mid, width, 600);
+                while (at < 0 && width > least) { width = System.Math.Max(least, width - 100); at = Fit(t, w, id, mid, width, 600); }
+                if (at < 0) return HBRules.OPENING_OUTSIDE;
+            }
+            int code = PutOpening(t, ops, id, w, at, width, high, sill, type, t[o + HBSchema.O_HINGE]);
+            if (code == HBRules.NOTHING) { HBEdit.AddCopy(ops, t, id); code = HBRules.OK; }
+            if (code == HBRules.OK) ops[2 + HBSchema.O_STYLE] = style;
+            return code;
         }
 
         /// An opening from a to b along a wall (mm from its start), in steps of 100 from a. type -1: a door, and past
@@ -299,12 +335,12 @@ namespace HouseBuilder
             ops[0] = 0;
             int o = HBStore.Find(t, id);
             if (o < 0 || t[o + HBSchema.KIND] != HBSchema.K_OPENING) return HBRules.NO_SUCH_ID;
-            int w = HBStore.Find(t, t[o + HBSchema.O_WALL]), type = t[o + HBSchema.O_TYPE], a = t[o + HBSchema.O_OFFSET], b = a + t[o + HBSchema.O_WIDTH];
+            int w = HBStore.Find(t, t[o + HBSchema.O_WALL]), type = t[o + HBSchema.O_TYPE], style = t[o + HBSchema.O_STYLE], a = t[o + HBSchema.O_OFFSET], b = a + t[o + HBSchema.O_WIDTH];
             double[] lim = new double[2];
             if (!Clear(t, w, id, (a + b) * 0.5, lim)) return HBRules.OPENING_OVERLAP;
             int width = HBGrid.Round((e == 0 ? b - along : along - a) / 100) * 100;
-            if (IsDoor(type) && width > OpeningLimit(type, 1) && !IntoAir(t, w, HBSchema.OP_PASSAGE)) type = HBSchema.OP_PASSAGE;
-            width = System.Math.Max(OpeningLimit(type, 0), System.Math.Min(OpeningLimit(type, 1), width));
+            if (IsDoor(type) && width > HBCatalog.OpeningLimit(type, style, 1) && !IntoAir(t, w, HBSchema.OP_PASSAGE)) { type = HBSchema.OP_PASSAGE; style = 0; }
+            width = System.Math.Max(HBCatalog.OpeningLimit(type, style, 0), System.Math.Min(HBCatalog.OpeningLimit(type, style, 1), width));
             width = System.Math.Min(width, e == 0 ? b - (int)lim[0] : (int)lim[1] - a);
             if (width < 300) return HBRules.OPENING_OUTSIDE;
             return PutOpening(t, ops, id, w, e == 0 ? b - width : a, width, t[o + HBSchema.O_HEIGHT], t[o + HBSchema.O_SILL], type, t[o + HBSchema.O_HINGE]);
@@ -352,8 +388,9 @@ namespace HouseBuilder
         /// Everything on a level that a box may not stand in, seen along one line: the box has its middle at (cx, cy),
         /// reaches hu to both sides along (ux, uy) and hn across. from/to are the shifts along the line that would put
         /// it into something; hard is 1 for walls, which it cannot jump over, and -1 for a toilet, which wants room beside it. high: walls and furniture always count,
-        /// windows only for things taller than 1200. Returns how many.
-        static int Obstacles(int[] t, int level, int self, int high, double cx, double cy, double ux, double uy, double hu, double hn, double[] from, double[] to, int[] hard)
+        /// windows only for things taller than 1200 or hung in front of them. low: how high the underside of the box hangs,
+        /// 0 when it stands; what is altogether above or below it does not count. Returns how many.
+        static int Obstacles(int[] t, int level, int self, int low, int high, double cx, double cy, double ux, double uy, double hu, double hn, double[] from, double[] to, int[] hard)
         {
             int n = 0, end = HBStore.At(t[HBSchema.COUNT]);
             double[] b = new double[6]; // middle, direction, half length, half width
@@ -379,7 +416,7 @@ namespace HouseBuilder
                     n++;
                     continue;
                 }
-                if (!Footprint(t, o, high, b)) continue;
+                if (!Footprint(t, o, low, high, b)) continue;
                 double mx = b[0] - cx, my = b[1] - cy, along = System.Math.Abs(b[2] * ux + b[3] * uy), across = System.Math.Abs(b[3] * ux - b[2] * uy);
                 if (System.Math.Abs(ux * my - uy * mx) >= hn + across * b[4] + along * b[5] - 5) continue;
                 double s = mx * ux + my * uy, e = along * b[4] + across * b[5] + hu;
@@ -391,12 +428,14 @@ namespace HouseBuilder
 
         /// The box a record keeps occupied on the floor: middle, direction, half length, half width. False for
         /// records that do not. Doors keep the space in front of them.
-        static bool Footprint(int[] t, int o, int high, double[] b)
+        static bool Footprint(int[] t, int o, int low, int high, double[] b)
         {
             int kind = t[o + HBSchema.KIND];
             if (kind == HBSchema.K_FURNITURE)
             {
                 if (t[o + HBSchema.U_TYPE] == HBSchema.FU_RUG) return false;
+                int under = HBProps.MountAt(t, o);
+                if (low >= under + t[o + HBSchema.U_H] || (under > 0 && low + high <= under)) return false; // a cabinet over a counter
                 b[0] = t[o + HBSchema.X0]; b[1] = t[o + HBSchema.Y0]; b[2] = HBStore.Cos(t[o + HBSchema.U_ROT]); b[3] = HBStore.Sin(t[o + HBSchema.U_ROT]);
                 b[4] = t[o + HBSchema.U_D] * 0.5; b[5] = t[o + HBSchema.U_W] * 0.5;
                 return true;
@@ -411,13 +450,15 @@ namespace HouseBuilder
             }
             if (kind == HBSchema.K_FLOOR && t[o + HBSchema.FL_TYPE] == HBSchema.FLOOR_VOID)
             {
+                if (low > 0) return false;
                 b[0] = (t[o + HBSchema.X0] + t[o + HBSchema.X1]) * 0.5; b[1] = (t[o + HBSchema.Y0] + t[o + HBSchema.Y1]) * 0.5; b[2] = 1; b[3] = 0;
                 b[4] = (t[o + HBSchema.X1] - t[o + HBSchema.X0]) * 0.5; b[5] = (t[o + HBSchema.Y1] - t[o + HBSchema.Y0]) * 0.5;
                 return true;
             }
             if (kind != HBSchema.K_OPENING) return false;
             bool window = t[o + HBSchema.O_TYPE] == HBSchema.OP_WINDOW;
-            if (window && (high <= 1200 || high <= t[o + HBSchema.O_SILL])) return false;
+            if (window && (low > 0 ? low >= t[o + HBSchema.O_SILL] + t[o + HBSchema.O_HEIGHT] || low + high <= t[o + HBSchema.O_SILL] : high <= 1200 || high <= t[o + HBSchema.O_SILL])) return false;
+            if (!window && low >= t[o + HBSchema.O_HEIGHT]) return false; // over the door
             int w = HBStore.Find(t, t[o + HBSchema.O_WALL]);
             double len = HBStore.WallLength(t, w), mid = t[o + HBSchema.O_OFFSET] + t[o + HBSchema.O_WIDTH] * 0.5;
             b[2] = (t[w + HBSchema.X1] - t[w + HBSchema.X0]) / len; b[3] = (t[w + HBSchema.Y1] - t[w + HBSchema.Y0]) / len;
@@ -428,11 +469,11 @@ namespace HouseBuilder
 
         /// The smallest shift along (ux, uy), at most reach, that puts the box where it stands free; NO when there is
         /// none. With flush set it goes tight against a neighbour, corner or doorway within 200 mm.
-        static double Slide(int[] t, int level, int self, int high, double cx, double cy, double ux, double uy, double hu, double hn, double reach, bool flush)
+        static double Slide(int[] t, int level, int self, int low, int high, double cx, double cy, double ux, double uy, double hu, double hn, double reach, bool flush)
         {
             double[] from = new double[96], to = new double[96];
             int[] hard = new int[96];
-            int n = Obstacles(t, level, self, high, cx, cy, ux, uy, hu, hn, from, to, hard);
+            int n = Obstacles(t, level, self, low, high, cx, cy, ux, uy, hu, hn, from, to, hard);
             double lo = -reach, hi = reach;
             for (int i = 0; i < n; i++)
             {
@@ -459,8 +500,9 @@ namespace HouseBuilder
         {
             double[] from = new double[96], to = new double[96];
             int[] hard = new int[96];
+            int o = self > 0 ? HBStore.Find(t, self) : -1, low = Under(t, level, type, o < 0 || t[o + HBSchema.KIND] != HBSchema.K_FURNITURE ? 0 : t[o + HBSchema.U_STYLE], high);
             double c = HBStore.Cos(rot), s = HBStore.Sin(rot);
-            int n = Obstacles(t, level, self, high, x, y, -s, c, w * 0.5, d * 0.5, from, to, hard);
+            int n = Obstacles(t, level, self, low, high, x, y, -s, c, w * 0.5, d * 0.5, from, to, hard);
             for (int i = 0; i < n; i++)
             {
                 if (type == HBSchema.FU_RUG && hard[i] != 1) continue;
@@ -472,32 +514,78 @@ namespace HouseBuilder
 
         // ================================================================ furniture
 
-        /// Smallest (max 0) or largest (max 1) width (which 0) or depth (which 1).
+        // How high the underside of a piece hangs over the floor of a level.
+        static int Under(int[] t, int level, int type, int style, int high)
+        {
+            if (!HBCatalog.Hangs(type, style)) return 0;
+            int o = HBStore.Find(t, level);
+            return HBCatalog.MountOf(type, HBCatalog.Clamped(style, HBCatalog.Styles(type)), high, o < 0 ? 2440 : t[o + HBSchema.LV_HEIGHT]);
+        }
+
+        /// Smallest (max 0) or largest (max 1) width (which 0) or depth (which 1). Every usual size of HBCatalog fits.
         public static int SizeLimit(int type, int which, int max)
         {
-            int usual = HBSchema.FurnitureSize(type, which);
-            if (type == HBSchema.FU_RUG) return max == 0 ? 600 : 5000;
-            if (type == HBSchema.FU_CABINET) return which == 0 ? (max == 0 ? 300 : 4500) : max == 0 ? 300 : 1200;
-            if (type == HBSchema.FU_WARDROBE) return which == 0 ? (max == 0 ? 600 : 4500) : max == 0 ? 400 : 800;
-            if (type == HBSchema.FU_TABLE) return which == 0 ? (max == 0 ? 600 : 3500) : max == 0 ? 500 : 1400;
-            if (type == HBSchema.FU_BOOKSHELF) return which == 0 ? (max == 0 ? 400 : 4500) : max == 0 ? 200 : 600;
-            if (type == HBSchema.FU_SOFA) return which == 0 ? (max == 0 ? 1300 : 3500) : max == 0 ? 750 : 1200;
-            if (type == HBSchema.FU_BED) return which == 0 ? (max == 0 ? 800 : 2200) : max == 0 ? 1900 : 2300;
-            return max == 0 ? usual * 6 / 10 : usual * 16 / 10;
+            int usual = HBSchema.FurnitureSize(type, which), a = usual * 6 / 10, e = usual * 16 / 10;
+            bool wide = which == 0;
+            switch (type)
+            {
+                case HBSchema.FU_RUG: a = 600; e = 5000; break;
+                case HBSchema.FU_CABINET: a = 300; e = wide ? 4500 : 1200; break;
+                case HBSchema.FU_UPPER_CABINET: a = wide ? 300 : 200; e = wide ? 4500 : 700; break;
+                case HBSchema.FU_ISLAND: a = wide ? 800 : 600; e = wide ? 4500 : 1600; break;
+                case HBSchema.FU_WARDROBE: a = wide ? 600 : 400; e = wide ? 4500 : 800; break;
+                case HBSchema.FU_TABLE: a = wide ? 600 : 500; e = wide ? 3500 : 1600; break;
+                case HBSchema.FU_BOOKSHELF: a = wide ? 400 : 200; e = wide ? 4500 : 600; break;
+                case HBSchema.FU_SOFA: a = wide ? 1300 : 750; e = wide ? 3500 : 1200; break;
+                case HBSchema.FU_SECTIONAL: a = wide ? 1700 : 1200; e = wide ? 4500 : 3500; break;
+                case HBSchema.FU_BED: a = wide ? 800 : 900; e = wide ? 2200 : 2300; break; // a daybed stands across
+                case HBSchema.FU_BUNK_BED: if (wide) e = 1700; break;
+                case HBSchema.FU_DESK: a = wide ? 900 : 450; e = wide ? 2600 : 1700; break;
+                case HBSchema.FU_STOVE: if (wide) e = 1300; break;
+                case HBSchema.FU_SINK: a = 380; e = wide ? 2200 : 800; break;
+                case HBSchema.FU_SHOWER: a = 750; e = 2400; break;
+                case HBSchema.FU_BATH: a = wide ? 650 : 1150; e = wide ? 1700 : 2100; break;
+                case HBSchema.FU_WATER_HEATER: a = 230; e = 900; break;
+                case HBSchema.FU_TV: a = wide ? 900 : 60; break;
+                case HBSchema.FU_COFFEE_TABLE: if (wide) a = 400; break;
+                case HBSchema.FU_LAMP: if (!wide) e = 1500; break;
+                case HBSchema.FU_DRESSER: if (wide) a = 600; break;
+                case HBSchema.FU_OTTOMAN: if (wide) e = 1600; break;
+                case HBSchema.FU_BENCH: if (wide) { a = 500; e = 2600; } break;
+                case HBSchema.FU_RANGE_HOOD: if (wide) e = 1600; break;
+                case HBSchema.FU_HEAT_PUMP: if (!wide) { a = 150; e = 1000; } break;
+                case HBSchema.FU_RADIATOR: a = wide ? 300 : 60; if (wide) e = 2500; break;
+                case HBSchema.FU_FIREPLACE: if (wide) { a = 600; e = 2600; } break;
+                case HBSchema.FU_MIRROR: a = wide ? 300 : 20; e = wide ? 2500 : 500; break;
+                case HBSchema.FU_PIANO: if (!wide) { a = 350; e = 2800; } break;
+                case HBSchema.FU_COAT_RACK: a = wide ? 300 : 80; if (wide) e = 2200; break;
+                case HBSchema.FU_WORKBENCH: if (wide) { a = 500; e = 4500; } break;
+                default: break;
+            }
+            return max == 0 ? a : e > 6000 ? 6000 : e;
         }
 
         /// Pieces that grow along the wall when dragged. The others turn.
-        public static bool Stretches(int type) { return type == HBSchema.FU_CABINET || type == HBSchema.FU_WARDROBE || type == HBSchema.FU_TABLE || type == HBSchema.FU_BOOKSHELF; }
+        public static bool Stretches(int type)
+        {
+            return type == HBSchema.FU_CABINET || type == HBSchema.FU_WARDROBE || type == HBSchema.FU_TABLE || type == HBSchema.FU_BOOKSHELF || type == HBSchema.FU_UPPER_CABINET || type == HBSchema.FU_ISLAND
+                || type == HBSchema.FU_BENCH || type == HBSchema.FU_WORKBENCH || type == HBSchema.FU_RADIATOR;
+        }
 
         /// Pieces that belong tight against each other: kitchen, laundry, shelves, wardrobes, what stands beside a bed.
         static bool InRows(int type)
         {
+            if (type == HBSchema.FU_RADIATOR || type == HBSchema.FU_ISLAND) return false;
             return Stretches(type) || type == HBSchema.FU_STOVE || type == HBSchema.FU_FRIDGE || type == HBSchema.FU_SINK || type == HBSchema.FU_DISHWASHER || type == HBSchema.FU_WASHER || type == HBSchema.FU_DRYER || type == HBSchema.FU_NIGHTSTAND
-                || type == HBSchema.FU_BATH || type == HBSchema.FU_SHOWER;
+                || type == HBSchema.FU_BATH || type == HBSchema.FU_SHOWER || type == HBSchema.FU_RANGE_HOOD || type == HBSchema.FU_MICROWAVE || type == HBSchema.FU_DRESSER;
         }
 
         /// Pieces that stand free in a room. Near a wall they only line up with it.
-        static bool StandsFree(int type) { return type == HBSchema.FU_TABLE || type == HBSchema.FU_COFFEE_TABLE || type == HBSchema.FU_CHAIR || type == HBSchema.FU_RUG; }
+        static bool StandsFree(int type)
+        {
+            return type == HBSchema.FU_TABLE || type == HBSchema.FU_COFFEE_TABLE || type == HBSchema.FU_CHAIR || type == HBSchema.FU_RUG || type == HBSchema.FU_ISLAND || type == HBSchema.FU_OTTOMAN || type == HBSchema.FU_STOOL || type == HBSchema.FU_OFFICE_CHAIR
+                || type == HBSchema.FU_CEILING_FAN || type == HBSchema.FU_CAR || type == HBSchema.FU_TREADMILL || type == HBSchema.FU_POOL_TABLE;
+        }
 
         static int Limited(int v, int type, int which)
         {
@@ -519,8 +607,9 @@ namespace HouseBuilder
         }
 
         /// Finds where a piece of furniture goes: p = x, y, rot, all in and out. rot as in Furniture.
-        static int Spot(int[] t, int level, int self, int type, int w, int d, int high, double[] p)
+        static int Spot(int[] t, int level, int self, int type, int style, int w, int d, int high, double[] p)
         {
+            int low = Under(t, level, type, style, high);
             double x = p[0], y = p[1];
             int rot = (int)p[2];
             bool auto = rot < 0;
@@ -542,8 +631,8 @@ namespace HouseBuilder
                 {
                     double chair = auto && type == HBSchema.FU_DESK ? DESK_CHAIR : 0, off = face + hn, at = HBGrid.Round(s[0] / 50) * 50;
                     double cx = t[q + HBSchema.X0] + ux * at + nx * off, cy = t[q + HBSchema.Y0] + uy * at + ny * off;
-                    double go = Slide(t, level, self, high, cx + nx * chair, cy + ny * chair, ux, uy, hu, hn, 600, InRows(type));
-                    if (go >= NO && chair > 0) { chair = 0; go = Slide(t, level, self, high, cx, cy, ux, uy, hu, hn, 600, InRows(type)); }
+                    double go = Slide(t, level, self, low, high, cx + nx * chair, cy + ny * chair, ux, uy, hu, hn, 600, InRows(type));
+                    if (go >= NO && chair > 0) { chair = 0; go = Slide(t, level, self, low, high, cx, cy, ux, uy, hu, hn, 600, InRows(type)); }
                     if (go >= NO) return HBRules.NO_ROOM;
                     p[0] = HBGrid.Round(cx + nx * chair + ux * go); p[1] = HBGrid.Round(cy + ny * chair + uy * go); p[2] = rot;
                     return HBRules.OK;
@@ -554,10 +643,10 @@ namespace HouseBuilder
             if (type != HBSchema.FU_RUG)
             {
                 double fx = HBStore.Cos(rot), fy = HBStore.Sin(rot);
-                double a = Slide(t, level, self, high, x, y, -fy, fx, w * 0.5, d * 0.5, 600, false);
+                double a = Slide(t, level, self, low, high, x, y, -fy, fx, w * 0.5, d * 0.5, 600, false);
                 if (a != 0)
                 {
-                    double b = Slide(t, level, self, high, x, y, fx, fy, d * 0.5, w * 0.5, 600, false);
+                    double b = Slide(t, level, self, low, high, x, y, fx, fy, d * 0.5, w * 0.5, 600, false);
                     if (a >= NO && b >= NO) return HBRules.NO_ROOM;
                     if (System.Math.Abs(a) <= System.Math.Abs(b)) { x -= fy * a; y += fx * a; } else { x += fx * b; y += fy * b; }
                 }
@@ -566,13 +655,13 @@ namespace HouseBuilder
             return HBRules.OK;
         }
 
-        static int PutFurniture(int[] t, int[] ops, int level, int id, int type, double[] p, int w, int d, int high)
+        static int PutFurniture(int[] t, int[] ops, int level, int id, int type, int style, double[] p, int w, int d, int high)
         {
             ops[0] = 0;
             int r = id > 0 ? HBEdit.AddCopy(ops, t, id) : HBEdit.Add(ops, HBEdit.OP_PUT, 0, HBSchema.K_FURNITURE, level);
             if (r < 0) return HBRules.NO_SUCH_ID;
             ops[r + HBSchema.X0] = HBGrid.Round(p[0]); ops[r + HBSchema.Y0] = HBGrid.Round(p[1]); ops[r + HBSchema.U_ROT] = (int)p[2]; ops[r + HBSchema.U_TYPE] = type;
-            ops[r + HBSchema.U_W] = w; ops[r + HBSchema.U_D] = d; ops[r + HBSchema.U_H] = high; ops[r + HBSchema.U_AUTO] = 0;
+            ops[r + HBSchema.U_W] = w; ops[r + HBSchema.U_D] = d; ops[r + HBSchema.U_H] = high; ops[r + HBSchema.U_STYLE] = style; ops[r + HBSchema.U_AUTO] = 0;
             return Settle(t, ops);
         }
 
@@ -580,14 +669,22 @@ namespace HouseBuilder
         /// when none is near. w, d 0: the usual size. It slides up to 600 mm to stand free.
         public static int Furniture(int[] t, int[] ops, int level, int type, double x, double y, int rot, int w, int d)
         {
+            return FurnitureAs(t, ops, level, type, 0, x, y, rot, w, d, 0);
+        }
+
+        /// The same in a look of HBCatalog; w, d and high 0: the size that look comes in.
+        public static int FurnitureAs(int[] t, int[] ops, int level, int type, int style, double x, double y, int rot, int w, int d, int high)
+        {
             ops[0] = 0;
             if (HBStore.Find(t, level) < 0) return HBRules.NO_LEVEL;
             if (type < 0 || type >= HBSchema.FURNITURE_TYPES) return HBRules.BAD_TYPE;
-            w = Limited(w, type, 0); d = Limited(d, type, 1);
+            style = HBCatalog.Clamped(style, HBCatalog.Styles(type));
+            w = Limited(w > 0 ? w : HBCatalog.SizeOf(type, style, 0), type, 0); d = Limited(d > 0 ? d : HBCatalog.SizeOf(type, style, 1), type, 1);
+            if (high <= 0) high = HBCatalog.SizeOf(type, style, 2);
             double[] p = new double[3];
             p[0] = x; p[1] = y; p[2] = rot;
-            int high = HBSchema.FurnitureSize(type, 2), code = Spot(t, level, 0, type, w, d, high, p);
-            return code != HBRules.OK ? code : PutFurniture(t, ops, level, 0, type, p, w, d, high);
+            int code = Spot(t, level, 0, type, style, w, d, high, p);
+            return code != HBRules.OK ? code : PutFurniture(t, ops, level, 0, type, style, p, w, d, high);
         }
 
         /// The direction the furniture (or stair) in a batch ended up with.
@@ -605,9 +702,9 @@ namespace HouseBuilder
             if (o < 0 || t[o + HBSchema.KIND] != HBSchema.K_FURNITURE) return HBRules.NO_SUCH_ID;
             double[] p = new double[3];
             p[0] = x; p[1] = y; p[2] = rot == -2 ? t[o + HBSchema.U_ROT] : rot;
-            int type = t[o + HBSchema.U_TYPE], w = t[o + HBSchema.U_W], d = t[o + HBSchema.U_D], high = t[o + HBSchema.U_H];
-            int code = Spot(t, t[o + HBSchema.LEVEL], id, type, w, d, high, p);
-            return code != HBRules.OK ? code : PutFurniture(t, ops, 0, id, type, p, w, d, high);
+            int type = t[o + HBSchema.U_TYPE], w = t[o + HBSchema.U_W], d = t[o + HBSchema.U_D], high = t[o + HBSchema.U_H], style = t[o + HBSchema.U_STYLE];
+            int code = Spot(t, t[o + HBSchema.LEVEL], id, type, style, w, d, high, p);
+            return code != HBRules.OK ? code : PutFurniture(t, ops, 0, id, type, style, p, w, d, high);
         }
 
         /// Turns a piece on the spot by a multiple of 15 degrees, making room for it when it needs a little.
@@ -625,7 +722,26 @@ namespace HouseBuilder
             ops[0] = 0;
             int o = HBStore.Find(t, id);
             if (o < 0 || t[o + HBSchema.KIND] != HBSchema.K_FURNITURE) return HBRules.NO_SUCH_ID;
-            int type = t[o + HBSchema.U_TYPE], rot = t[o + HBSchema.U_ROT];
+            return Resize(t, ops, o, t[o + HBSchema.U_STYLE], w, d, high);
+        }
+
+        /// Another look. Where the old or the new one comes in a size of its own, or the piece still has the usual size, it
+        /// takes the size of the new look; otherwise it keeps its size. Its back stays where it is.
+        public static int FurnitureStyle(int[] t, int[] ops, int id, int style)
+        {
+            ops[0] = 0;
+            int o = HBStore.Find(t, id);
+            if (o < 0 || t[o + HBSchema.KIND] != HBSchema.K_FURNITURE) return HBRules.NO_SUCH_ID;
+            int type = t[o + HBSchema.U_TYPE], was = HBProps.StyleOf(t, o);
+            if (style < 0 || style >= HBCatalog.Styles(type)) return HBRules.BAD_TYPE;
+            bool usual = t[o + HBSchema.U_W] == HBCatalog.SizeOf(type, was, 0) && t[o + HBSchema.U_D] == HBCatalog.SizeOf(type, was, 1) && t[o + HBSchema.U_H] == HBCatalog.SizeOf(type, was, 2);
+            if (usual || HBCatalog.PresetOf(type, was) > 0 || HBCatalog.PresetOf(type, style) > 0) return Resize(t, ops, o, style, HBCatalog.SizeOf(type, style, 0), HBCatalog.SizeOf(type, style, 1), HBCatalog.SizeOf(type, style, 2));
+            return Resize(t, ops, o, style, 0, 0, 0);
+        }
+
+        static int Resize(int[] t, int[] ops, int o, int style, int w, int d, int high)
+        {
+            int id = t[o], type = t[o + HBSchema.U_TYPE], rot = t[o + HBSchema.U_ROT];
             w = w > 0 ? Limited(w, type, 0) : t[o + HBSchema.U_W]; d = d > 0 ? Limited(d, type, 1) : t[o + HBSchema.U_D];
             if (high <= 0) high = t[o + HBSchema.U_H];
             double fx = HBStore.Cos(rot), fy = HBStore.Sin(rot), k = (d - t[o + HBSchema.U_D]) * 0.5;
@@ -633,11 +749,11 @@ namespace HouseBuilder
             p[0] = t[o + HBSchema.X0] + fx * k; p[1] = t[o + HBSchema.Y0] + fy * k; p[2] = rot;
             if (type != HBSchema.FU_RUG)
             {
-                double go = Slide(t, t[o + HBSchema.LEVEL], id, high, p[0], p[1], -fy, fx, w * 0.5, d * 0.5, 600, false);
+                double go = Slide(t, t[o + HBSchema.LEVEL], id, Under(t, t[o + HBSchema.LEVEL], type, style, high), high, p[0], p[1], -fy, fx, w * 0.5, d * 0.5, 600, false);
                 if (go >= NO) return HBRules.NO_ROOM;
                 p[0] -= fy * go; p[1] += fx * go;
             }
-            return PutFurniture(t, ops, 0, id, type, p, w, d, high);
+            return PutFurniture(t, ops, 0, id, type, style, p, w, d, high);
         }
 
         /// Pulls the left (0) or right (1) side of a piece, seen along the way it looks, to a point; the other side stays.
@@ -646,15 +762,15 @@ namespace HouseBuilder
             ops[0] = 0;
             int o = HBStore.Find(t, id);
             if (o < 0 || t[o + HBSchema.KIND] != HBSchema.K_FURNITURE) return HBRules.NO_SUCH_ID;
-            int type = t[o + HBSchema.U_TYPE], rot = t[o + HBSchema.U_ROT], was = t[o + HBSchema.U_W], d = t[o + HBSchema.U_D], high = t[o + HBSchema.U_H];
+            int type = t[o + HBSchema.U_TYPE], rot = t[o + HBSchema.U_ROT], was = t[o + HBSchema.U_W], d = t[o + HBSchema.U_D], high = t[o + HBSchema.U_H], style = t[o + HBSchema.U_STYLE];
             double sign = side == 0 ? 1 : -1, ux = -HBStore.Sin(rot) * sign, uy = HBStore.Cos(rot) * sign;
             double fixX = t[o + HBSchema.X0] - ux * was * 0.5, fixY = t[o + HBSchema.Y0] - uy * was * 0.5;
             int w = Limited(System.Math.Max(1, HBGrid.Round(((x - fixX) * ux + (y - fixY) * uy) / 50) * 50), type, 0);
-            w = System.Math.Min(w, (int)Free(t, t[o + HBSchema.LEVEL], id, high, fixX + ux * 50, fixY + uy * 50, ux, uy, 50, d * 0.5, 6000) + 100);
+            w = System.Math.Min(w, (int)Free(t, t[o + HBSchema.LEVEL], id, Under(t, t[o + HBSchema.LEVEL], type, style, high), high, fixX + ux * 50, fixY + uy * 50, ux, uy, 50, d * 0.5, 6000) + 100);
             if (w < SizeLimit(type, 0, 0)) return HBRules.NO_ROOM;
             double[] p = new double[3];
             p[0] = fixX + ux * w * 0.5; p[1] = fixY + uy * w * 0.5; p[2] = rot;
-            return PutFurniture(t, ops, 0, id, type, p, w, d, high);
+            return PutFurniture(t, ops, 0, id, type, style, p, w, d, high);
         }
 
         /// The end of a stretching piece within reach of a point: 0 left, 1 right (as FurnitureStretch wants it), -1 none.
@@ -668,11 +784,11 @@ namespace HouseBuilder
         }
 
         /// How far a box can go along (ux, uy) before it meets something, at most reach. Things it is in already do not count.
-        static double Free(int[] t, int level, int self, int high, double cx, double cy, double ux, double uy, double hu, double hn, double reach)
+        static double Free(int[] t, int level, int self, int low, int high, double cx, double cy, double ux, double uy, double hu, double hn, double reach)
         {
             double[] from = new double[96], to = new double[96];
             int[] hard = new int[96];
-            int n = Obstacles(t, level, self, high, cx, cy, ux, uy, hu, hn, from, to, hard);
+            int n = Obstacles(t, level, self, low, high, cx, cy, ux, uy, hu, hn, from, to, hard);
             for (int i = 0; i < n; i++) if (to[i] > 1 && from[i] > -20 && from[i] < reach) reach = from[i];
             return System.Math.Max(0, reach);
         }
@@ -695,7 +811,7 @@ namespace HouseBuilder
             double[] p = new double[3];
             int slim = SizeLimit(type, 0, 0);
             p[0] = x0 + ux * slim * 0.5; p[1] = y0 + uy * slim * 0.5; p[2] = -(100 + deg);
-            int code = Spot(t, level, 0, type, slim, d, high, p);
+            int code = Spot(t, level, 0, type, 0, slim, d, high, p);
             if (code != HBRules.OK) return code;
             // it grows along its own width; in a corner it may have turned to the other wall, and then it keeps its usual size
             double vx = -HBStore.Sin((int)p[2]), vy = HBStore.Cos((int)p[2]), same = vx * ux + vy * uy;
@@ -703,13 +819,13 @@ namespace HouseBuilder
             if (same < 0) { vx = -vx; vy = -vy; }
             if (type != HBSchema.FU_RUG) 
             {
-                int room = (int)Free(t, level, 0, high, p[0], p[1], vx, vy, slim * 0.5, d * 0.5, 6000) + slim;
+                int room = (int)Free(t, level, 0, Under(t, level, type, 0, high), high, p[0], p[1], vx, vy, slim * 0.5, d * 0.5, 6000) + slim;
                 if (w > room || (q >= 0 && room - w <= FLUSH && room <= SizeLimit(type, 0, 1))) w = room;
             }
             p[0] += vx * (w - slim) * 0.5; p[1] += vy * (w - slim) * 0.5;
             // beside a slanted wall the longer piece has to stand a little farther off
-            if (Blocked(t, level, 0, type, p[0], p[1], (int)p[2], w, d, high)) { code = Spot(t, level, 0, type, w, d, high, p); if (code != HBRules.OK) return code; }
-            return PutFurniture(t, ops, level, 0, type, p, w, d, high);
+            if (Blocked(t, level, 0, type, p[0], p[1], (int)p[2], w, d, high)) { code = Spot(t, level, 0, type, 0, w, d, high, p); if (code != HBRules.OK) return code; }
+            return PutFurniture(t, ops, level, 0, type, 0, p, w, d, high);
         }
 
         // ================================================================ stairs
@@ -771,7 +887,7 @@ namespace HouseBuilder
                     }
                 }
                 int foot = HBTools.STAIR_FOOT; // room to step on
-                double go = Slide(without, level, 0, 1000, px + cx * (run - foot) * 0.5, py + cy * (run - foot) * 0.5, cx, cy, (run + foot) * 0.5, wide * 0.5, 600, false);
+                double go = Slide(without, level, 0, 0, 1000, px + cx * (run - foot) * 0.5, py + cy * (run - foot) * 0.5, cx, cy, (run + foot) * 0.5, wide * 0.5, 600, false);
                 if (go >= NO || System.Math.Abs(go) >= best) continue;
                 best = System.Math.Abs(go); found = a; bx = px + cx * go; by = py + cy * go;
             }
@@ -856,7 +972,7 @@ namespace HouseBuilder
                 {
                     bool rug = kind == HBSchema.K_FURNITURE && t[o + HBSchema.U_TYPE] == HBSchema.FU_RUG;
                     if (rug) { b[0] = t[o + HBSchema.X0]; b[1] = t[o + HBSchema.Y0]; b[2] = HBStore.Cos(t[o + HBSchema.U_ROT]); b[3] = HBStore.Sin(t[o + HBSchema.U_ROT]); b[4] = t[o + HBSchema.U_D] * 0.5; b[5] = t[o + HBSchema.U_W] * 0.5; }
-                    else Footprint(t, o, 0, b);
+                    else Footprint(t, o, 0, 0, b);
                     double u = (x - b[0]) * b[2] + (y - b[1]) * b[3], v = (y - b[1]) * b[2] - (x - b[0]) * b[3];
                     double top = kind == HBSchema.K_FURNITURE ? t[o + HBSchema.U_H] + 50 : 4000;
                     if (System.Math.Abs(u) <= b[4] + 20 && System.Math.Abs(v) <= b[5] + 20 && z <= top) r = (rug ? 6.5e8 : kind == HBSchema.K_STAIR ? 4e8 : 2e8) + b[4] * b[5];

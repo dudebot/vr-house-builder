@@ -293,6 +293,28 @@ int Services(Client c) => Kinds(c, HBSchema.K_ELECTRICAL) + Kinds(c, HBSchema.K_
     Seq(1048574, 1000); Net.Play(at += 0.3); Seq(1048575, 2000); Net.Play(at += 0.3); Seq(0, 3000); Net.Play(at += 0.3); Seq(1, 4000); Net.Play(at += 0.3); double after = End(); Seq(1048575, 2000); Net.Play(at += 0.3);
     Scene("review 10: the numbers may start again at 0, and an old message stays old even then", Math.Abs(after - 4) < 0.001 && Math.Abs(End() - 4) < 0.001, $"end at {after:F1} m, after the old one {End():F1} m");
 }
+{
+    // 11: a house code leaves out what HBServices drew; the referee draws it again, once and unasked
+    int Lines(Client c, int kind) => Enumerable.Range(0, c.house.table[0]).Select(HBStore.At).Count(i => c.house.table[i + 1] == kind && c.house.table[i + HBSchema.R_AUTO] == 1);
+    void Paste(Client c, string code) => Net.As(c, () => { c.house.codeField.text = code; c.house._LoadCode(); });
+    int Presses(params Client[] all11) => all11.Sum(c => c.house.hand.Said.Count(z => z.StartsWith("Drawing ")));
+    Trio(1, out var o, out var v, out var w); Net.As(v, () => v.house._ShowCode()); string code = v.house.codeField.text; string whole = Rows(o);
+    Net.As(o, () => o.house._NewPlot()); Net.Run(12); Paste(o, "Here you go:\n> " + code[..100] + "\n> " + code[100..] + "\nhave fun"); Net.Run(12.05); bool bare = Lines(o, 7) == 0 && o.house.table[0] > 80; Net.Run(16 + drawing * 2);
+    bool all11 = Lines(o, 7) > 100 && Lines(o, 8) > 60 && Hex(v) == Hex(o) && Hex(w) == Hex(o) && o.house.table[HBSchema.WANTS] == 3; int again = Presses(o, v, w); Net.Run(Net.Now + 20);
+    Scene("a pasted house code ends with pipes and wiring drawn for all, by one player, once", bare && all11 && again == 1 && Presses(o, v, w) == 1, $"{code.Length} characters, {Lines(w, 7)} + {Lines(w, 8)} lines, \"{Last(o)}\"");
+    Net.As(o, () => o.house._ShowCode()); Scene("and gives the same code again", o.house.codeField.text == code);
+    Net.As(o, () => o.house._Undo()); Net.Run(Net.Now + 6); Net.As(o, () => o.house._ShowCode()); bool gone = Lines(o, 7) == 0 && Lines(o, 8) == 0 && o.house.table[HBSchema.WANTS] == 0 && Hex(w) == Hex(o); Net.Run(Net.Now + 10);
+    Scene("one undo takes them out, and then the house no longer asks for them", gone && Lines(o, 7) == 0 && o.house.codeField.text != code);
+    var cut = o.house.table[HBSchema.BASELINE]; Paste(o, code[..^9]); Net.Run(Net.Now + 2); Scene("half a code changes nothing", o.house.table[HBSchema.BASELINE] == cut, $"\"{Last(o)}\"");
+    var part = HBStore.Create(1000, 0, 100); HBCode.Read(code, part); part[HBSchema.WANTS] = 1; Paste(o, HBCode.Write(part, 0)); Net.Run(Net.Now + drawing + 8); Scene("a house that only asks for pipes gets only pipes", Lines(v, 8) > 60 && Lines(v, 7) == 0 && v.house.table[HBSchema.WANTS] == 1, $"\"{Last(o)}\"");
+    Paste(v, code); Net.Run(Net.Now + 2); Net.As(o, () => o.house._Allow()); Net.Run(Net.Now + drawing * 2 + 8); Scene("a guest's code, once allowed, is drawn by the referee", Lines(v, 7) > 100 && Hex(v) == Hex(o) && Presses(v, w) == 0);
+    int stuck = 0; for (int k = 0; k < 16; k++)
+    {
+        Trio(k, out o, out v, out w); Paste(o, code); Net.Run(8 + (k + 0.5) * drawing / 16); int had = Lines(v, 7) + Lines(v, 8); Net.Leave(o); Net.Run(Net.Now + drawing * 2 + 12);
+        if (Hex(v) != Hex(w) || (had == 0 && Lines(v, 7) < 100)) { stuck++; Console.WriteLine($"  k {k} count {v.house.table[0]} {w.house.table[0]} wants {v.house.table[7]} lines {Lines(v,7)} {Lines(v,8)} had {had} {string.Join("/", v.house.hand.Said)}"); }
+    }
+    Scene("when the referee leaves before the first line stands, the next one draws them", stuck == 0, $"{stuck} of 16 wrong");
+}
 Net.Reset(1, 0); a = Net.Join(sample); Net.Run(3); b = Net.Join(sample); Net.Run(5);
 var log = new StringWriter(); UnityEngine.Debug.Out = s => log.WriteLine("2026.12.21 22:00:00 Log        -  " + s); Net.As(b, () => b.house._WriteLog()); Net.Run(20);
 File.WriteAllText(args.Length > 2 ? args[2] : "out/output_log_sim.txt", "noise before\n" + log + "noise after\n"); File.WriteAllBytes("out/sim.bin", HBPack.Pack(b.house.table));

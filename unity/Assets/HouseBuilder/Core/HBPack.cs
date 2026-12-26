@@ -2,9 +2,11 @@ namespace HouseBuilder
 {
     /// The byte form used for sync, saving and copying out of the world, and its text form.
     /// Version 2 may add 64 to the kind of a record (drawn by HBServices); version 1 never does and reads the same.
+    /// Version 3 adds the styles of openings and furniture, and two bytes after the header: north and what HBServices is wanted for.
+    /// The text people copy is HBCode; this one's text form is only for older codes.
     public static class HBPack
     {
-        public const int VERSION = 2, HEAD = 18;
+        public const int VERSION = 3, HEAD = 18;
         public const int OK = 0, BAD_MAGIC = 1, BAD_VERSION = 2, TRUNCATED = 3, BAD_SUM = 4, TOO_BIG = 5, BAD_RECORD = 6;
 
         // Variable length integers: 7 bits a byte, sign folded into the low bit. b[pos], returns the new pos.
@@ -60,14 +62,16 @@ namespace HouseBuilder
             return pos;
         }
 
-        public static int ReadRecord(byte[] b, int pos, int[] t, int o, int prevId, int[] r)
+        public static int ReadRecord(byte[] b, int pos, int[] t, int o, int prevId, int[] r) { return ReadRecordOf(VERSION, b, pos, t, o, prevId, r); }
+
+        static int ReadRecordOf(int version, byte[] b, int pos, int[] t, int o, int prevId, int[] r)
         {
             if (pos >= b.Length) return -1;
             int kind = b[pos]; pos++;
             int auto = kind >= AUTO ? 1 : 0;
             kind -= auto * AUTO;
             if (auto == 1 && !MayBeAuto(kind)) return -1;
-            int n = HBSchema.FieldCount(kind);
+            int n = HBSchema.FieldCountIn(version, kind);
             if (n == 0) return -1;
             for (int f = HBSchema.F; f < HBSchema.STRIDE; f++) t[o + f] = 0;
             t[o + HBSchema.KIND] = kind;
@@ -96,17 +100,18 @@ namespace HouseBuilder
         static void W16(byte[] b, int p, int v) { b[p] = (byte)(v & 255); b[p + 1] = (byte)((v >> 8) & 255); }
         static int R16(byte[] b, int p) { return b[p] + b[p + 1] * 256; }
 
-        /// Whole layout to bytes: 18 byte header, records, nothing else.
+        /// Whole layout to bytes: 18 byte header, 2 bytes of north and services, records, nothing else.
         public static byte[] Pack(int[] t)
         {
             int n = t[HBSchema.COUNT];
-            byte[] b = new byte[HEAD + n * 52];
+            byte[] b = new byte[HEAD + 2 + n * 52];
             b[0] = 72; b[1] = 66; b[2] = (byte)VERSION; b[3] = (byte)t[HBSchema.GRID_KIND];
             W16(b, 4, t[HBSchema.GRID_SIZE]);
             W16(b, 6, t[HBSchema.BASELINE] & 65535);
             W16(b, 8, t[HBSchema.REVISION] & 65535); W16(b, 10, (t[HBSchema.REVISION] >> 16) & 32767);
             W16(b, 12, t[HBSchema.NEXT_ID]);
-            int pos = HEAD, prev = 0;
+            W16(b, HEAD, t[HBSchema.NORTH] + t[HBSchema.WANTS] * 512);
+            int pos = HEAD + 2, prev = 0;
             for (int i = 0; i < n; i++)
             {
                 int o = HBSchema.HEADER + i * HBSchema.STRIDE;
@@ -125,7 +130,7 @@ namespace HouseBuilder
         /// Checks the header and checksum without touching any table.
         public static int Check(byte[] b)
         {
-            if (b.Length < HEAD) return TRUNCATED;
+            if (b.Length < HEAD || (b[2] >= 3 && b.Length < HEAD + 2)) return TRUNCATED;
             if (b[0] != 72 || b[1] != 66) return BAD_MAGIC;
             if (b[2] < 1 || b[2] > VERSION) return BAD_VERSION;
             int[] r = new int[2];
@@ -146,12 +151,12 @@ namespace HouseBuilder
             int cap = HBStore.Capacity(t);
             int[] n = new int[t.Length];
             int[] r = new int[1];
-            int pos = HEAD, prev = 0, count = 0;
+            int more = b[2] >= 3 ? R16(b, HEAD) : 0, pos = b[2] >= 3 ? HEAD + 2 : HEAD, prev = 0, count = 0;
             while (pos < b.Length)
             {
                 if (count >= cap) return TOO_BIG;
                 int o = HBSchema.HEADER + count * HBSchema.STRIDE;
-                pos = ReadRecord(b, pos, n, o, prev, r);
+                pos = ReadRecordOf(b[2], b, pos, n, o, prev, r);
                 if (pos < 0) return BAD_RECORD;
                 if (n[o] <= prev) return BAD_RECORD;
                 prev = n[o];
@@ -163,7 +168,8 @@ namespace HouseBuilder
             n[HBSchema.BASELINE] = R16(b, 6);
             n[HBSchema.REVISION] = RevisionOf(b);
             n[HBSchema.NEXT_ID] = R16(b, 12);
-            if (n[HBSchema.NEXT_ID] <= prev || n[HBSchema.GRID_SIZE] < 1 || n[HBSchema.GRID_KIND] > 1) return BAD_RECORD;
+            n[HBSchema.NORTH] = more & 511; n[HBSchema.WANTS] = more >> 9;
+            if (n[HBSchema.NORTH] > 359 || n[HBSchema.WANTS] > 3 || n[HBSchema.NEXT_ID] <= prev || n[HBSchema.GRID_SIZE] < 1 || n[HBSchema.GRID_KIND] > 1) return BAD_RECORD;
             System.Array.Copy(n, 0, t, 0, t.Length);
             return OK;
         }

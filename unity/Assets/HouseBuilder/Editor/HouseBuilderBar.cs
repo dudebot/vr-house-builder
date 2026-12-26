@@ -13,7 +13,7 @@ using UnityEngine.Rendering;
 public static class HouseBuilderBar
 {
     const string Made = "Assets/HouseBuilder/Generated";
-    const int CELL = 128, ACROSS = 8, DOWN = 10;
+    const int CELL = 128, ACROSS = 8, DOWN = 13;
 
     /// Adds the bar to the scene. The caller copies the proxies to Udon afterwards, as for the other scripts.
     public static HBBar Make(HBHand hand, HBFlowView flow)
@@ -34,13 +34,21 @@ public static class HouseBuilderBar
     public static void FillTapMenu(HBTapMenu tap)
     {
         var b = new Builder(Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF"));
-        int[] pictures = { P_DOOR, P_WINDOW, P_TURN, P_SAME, P_DELETE };
+        int[] pictures = { P_DOOR, P_WINDOW, P_FURNITURE, P_WALL, P_BUILD, P_MOVE, P_DRAW, P_TURN, P_LOOK, P_SAME, P_DELETE }; // by HBMenu.TAP_*
+        if (pictures.Length != HBMenu.TAPS || HBTapMenu.LINE >= HBBar.ARRAY) throw new Exception("HBMenu.TAP_* and the pictures of the tap menu have drifted apart");
         for (int i = 0; i < HBMenu.TAPS; i++)
         {
             b.Begin(i, HBTapMenu.WIDE, HBTapMenu.HIGH, HBMenu.CMD_NONE, 0);
+            string word = HBMenu.TapName(i);
+            if (word.Length > 11) // two lines under a smaller picture
+            {
+                b.Picture(pictures[i], 0, 20, 42);
+                b.Word(word, 0, -28, 19, 94, 4); b.Word(word, 0, -28, 21, 94, 3);
+                continue;
+            }
             b.Picture(pictures[i], 0, 14, 54);
-            b.Word(HBMenu.TapName(i), 0, -34, b.Fit(HBMenu.TapName(i), 20, 94), 99, 4);   // desktop
-            b.Word(HBMenu.TapName(i), 0, -35.5f, b.Fit(HBMenu.TapName(i), 25, 94), 99, 3); // VR: as large as the tile lets it
+            b.Word(word, 0, -34, b.Fit(word, 20, 94), 99, 4);   // desktop
+            b.Word(word, 0, -35.5f, b.Fit(word, 25, 94), 99, 3); // VR: as large as the tile lets it
         }
         b.Line(HBTapMenu.LINE);
         tap.skin = Skin(tap.transform, "Tiles", b.Mesh("TapMenu"), AssetDatabase.LoadAssetAtPath<Material>(Made + "/Bar.mat"), 0);
@@ -82,14 +90,15 @@ public static class HouseBuilderBar
 
     // pictures, by cell
     const int P_BUILD = 0, P_SLANT = 1, P_FLOOR = 2, P_HOLE = 3, P_DOOR = 4, P_DOORWAY = 5, P_WINDOW = 6, P_HIGH = 7, P_STAIRS = 8, P_DELETE = 9, P_HOUSE = 10, P_HOUSEITEM = 11 /* 12 of them */,
-        P_ROOM = 23 /* 7 */, P_PIECE = 30 /* 25, by HBSchema.FU_* */, P_FULL = 55, P_FREE = 56, P_BEFORE = 57, P_UNDO = 58, P_REDO = 59, P_DOWN = 60, P_UP = 61, P_ABOVE = 62, P_AWAY = 63,
-        P_YES = 64, P_NO = 65, P_LESS = 66, P_MORE = 67, P_SAME = 68, P_TURN = 69, P_FURNITURE = 70, CELLS = 71;
+        P_ROOM = 23 /* 7 */, P_PIECE = 30 /* by HBSchema.FU_* */, P_FULL = P_PIECE + HBSchema.FURNITURE_TYPES, P_FREE = P_FULL + 1, P_BEFORE = P_FULL + 2, P_UNDO = P_FULL + 3, P_REDO = P_FULL + 4, P_DOWN = P_FULL + 5, P_UP = P_FULL + 6, P_ABOVE = P_FULL + 7, P_AWAY = P_FULL + 8,
+        P_YES = P_FULL + 9, P_NO = P_FULL + 10, P_LESS = P_FULL + 11, P_MORE = P_FULL + 12, P_SAME = P_FULL + 13, P_TURN = P_FULL + 14, P_FURNITURE = P_FULL + 15, P_CHANGE = P_FULL + 16, P_MOVE = P_FULL + 17, P_LOOK = P_FULL + 18, P_WALL = P_FULL + 19, P_DRAW = P_FULL + 20,
+        CELLS = P_FULL + 21; // no more than ACROSS x DOWN
 
     static readonly Color White = Color.white, Ink = new Color(0.02f, 0.03f, 0.04f, 1);
 
     static void Items(Builder b)
     {
-        int[] toolPic = { P_BUILD, P_DOOR, P_WINDOW, P_FURNITURE, P_STAIRS, P_DELETE, P_HOUSE };
+        int[] toolPic = { P_CHANGE, P_BUILD, P_DOOR, P_WINDOW, P_FURNITURE, P_STAIRS, P_DELETE, P_HOUSE };
         for (int t = 0; t < HBMenu.TOOLS; t++)
         {
             b.Begin(HBBar.I_TOOL + t, 84, 84, HBMenu.CMD_TOOL, t);
@@ -318,6 +327,7 @@ public static class HouseBuilderBar
 
     static Texture2D Pictures()
     {
+        if (CELLS > ACROSS * DOWN) throw new Exception("The sheet of pictures is too small: " + CELLS + " cells");
         var sheet = new Color[CELL * ACROSS * CELL * DOWN];
         using (var draw = new Drawer())
             for (int i = 0; i < CELLS; i++)
@@ -430,6 +440,22 @@ public static class HouseBuilderBar
             case P_SAME: d.Flat(RBox(-0.2f, 0.2f, 0.5f, 0.5f, 0.1f), Grey); d.Flat(RBox(0.22f, -0.22f, 0.5f, 0.5f, 0.1f), Pale); d.Bare(Seg(-0.02f, -0.22f, 0.46f, -0.22f, 0.07f), Teal); d.Bare(Seg(0.22f, -0.46f, 0.22f, 0.02f, 0.07f), Teal); break;
             case P_TURN: d.Flat(p => Mathf.Min(Arc(0, 0, 0.6f, 75, 350, 0.1f)(p), Poly(0.62f, 0.62f, 0.1f, 0.95f, 0.1f, 0.25f)(p)), Pale); break;
             case P_FURNITURE: d.Piece(HBSchema.FU_SOFA, 0, 0, 0); break;
+            case P_CHANGE: // a pointer on a thing that is there
+                d.Flat(RBox(-0.18f, 0.2f, 0.62f, 0.62f, 0.12f), Teal);
+                d.Flat(Poly(0.02f, 0.3f, 0.02f, -0.82f, 0.29f, -0.56f, 0.45f, -0.92f, 0.66f, -0.82f, 0.5f, -0.48f, 0.86f, -0.46f), Pale);
+                break;
+            case P_MOVE: // four ways
+                d.Flat(p => { p = new Vector2(Mathf.Abs(p.x), Mathf.Abs(p.y)); if (p.y > p.x) p = new Vector2(p.y, p.x); return Mathf.Min(Seg(0, 0, 0.6f, 0, 0.09f)(p), Poly(0.9f, 0, 0.56f, 0.28f, 0.56f, -0.28f)(p)); }, Pale);
+                break;
+            case P_LOOK: // a palette
+                d.Flat(p => Mathf.Max(new Vector2(p.x, p.y * 1.18f).magnitude - 0.88f, 0.24f - (p - new Vector2(0.34f, -0.36f)).magnitude), Hex(0xE8D3B0));
+                d.Bare(p => (p - new Vector2(-0.48f, 0.02f)).magnitude - 0.17f, Red); d.Bare(p => (p - new Vector2(-0.18f, 0.42f)).magnitude - 0.17f, Yellow); d.Bare(p => (p - new Vector2(0.28f, 0.4f)).magnitude - 0.17f, Green); d.Bare(p => (p - new Vector2(-0.22f, -0.4f)).magnitude - 0.17f, Blue);
+                break;
+            case P_WALL: d.Box(Wood, -900, -1500, -100, 900, 1500, 0); d.Box(Wall, -110, -1500, 0, 110, 1500, 1500); break;
+            case P_DRAW: // a pencil that starts at a wall
+                d.Flat(RBox(-0.74f, 0, 0.13f, 0.86f, 0.05f), Wall); d.Flat(Seg(-0.6f, -0.62f, 0.2f, -0.62f, 0.09f), Teal);
+                d.Flat(Poly(-0.02f, -0.5f, 0.12f, -0.12f, 0.66f, 0.74f, 0.92f, 0.58f, 0.36f, -0.28f), Yellow); d.Bare(Poly(0, -0.48f, 0.08f, -0.28f, 0.17f, -0.33f), Dark);
+                break;
         }
     }
 

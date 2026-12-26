@@ -101,7 +101,7 @@ namespace HouseBuilder
         public static int RecordBoxes(int[] t, int o, int[] b, int n)
         {
             int kind = t[o + HBSchema.KIND], id = t[o];
-            if (kind == HBSchema.K_LEVEL || kind == HBSchema.K_OPENING) return n; // openings are drawn with their wall
+            if (kind == HBSchema.K_LEVEL || kind == HBSchema.K_OPENING || kind == HBSchema.K_ROOM) return n; // openings are drawn with their wall, a room tag not at all
             int z = Elevation(t, t[o + HBSchema.LEVEL]);
             if (kind == HBSchema.K_WALL) return WallBoxes(t, o, b, n, z);
             if (kind == HBSchema.K_FLOOR) return FloorBoxes(t, o, b, n, z);
@@ -121,7 +121,7 @@ namespace HouseBuilder
             }
             if (kind == HBSchema.K_FURNITURE)
             {
-                double c = HBStore.Cos(t[o + HBSchema.U_ROT]), s = HBStore.Sin(t[o + HBSchema.U_ROT]), h = t[o + HBSchema.U_D] * 0.5;
+                double c = HBStore.Cos(t[o + HBSchema.U_ROT]), s = HBStore.Sin(t[o + HBSchema.U_ROT]), h = t[o + HBSchema.U_D] * 0.5; z += HBProps.MountAt(t, o);
                 return Emit(b, n, BAR, kind, id, x - h * c, y - h * s, z, x + h * c, y + h * s, z + t[o + HBSchema.U_H], t[o + HBSchema.U_W], M_FURNITURE);
             }
             int type = t[o + HBSchema.R_TYPE], z0 = z + t[o + HBSchema.R_Z0];

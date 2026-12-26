@@ -87,6 +87,7 @@ public static class HouseBuilderScene
         Material white = Solid("Dot", Color.white, 1f), red = Solid("RushLine", new Color(0.83f, 0.15f, 0.12f), 1f);
         flow.dots = Enumerable.Range(0, 40).Select(i => { var d = Primitive(PrimitiveType.Cube, "Dot", flowRoot, white); UnityEngine.Object.DestroyImmediate(d.GetComponent<Collider>()); d.transform.localScale = Vector3.one * 0.06f; d.SetActive(false); return d.transform; }).ToArray();
         flow.rushLines = Enumerable.Range(0, 6).Select(i => Line("Rush line", flowRoot, red, 0.05f, false)).ToArray();
+        flow.arrows = Enumerable.Range(0, 24).Select(i => Line("Qi arrow", flowRoot, white, 0.1f, false)).ToArray();
         // marks over what a rule minds, and the sign that explains the one looked at
         flow.markColours = new[] { Solid("MarkMinor", new Color(0.95f, 0.8f, 0.15f), 0.8f), Solid("MarkFix", new Color(0.95f, 0.45f, 0.05f), 0.9f), Solid("MarkSerious", new Color(1f, 0.08f, 0.35f), 1f) };
         flow.marks = Enumerable.Range(0, 16).Select(i => { var g = Primitive(PrimitiveType.Cube, "Mark", flowRoot, flow.markColours[0]); UnityEngine.Object.DestroyImmediate(g.GetComponent<Collider>()); g.transform.localScale = Vector3.one * 0.13f; g.transform.localRotation = Quaternion.Euler(45, 0, 35.3f); g.SetActive(false); return g.transform; }).ToArray();

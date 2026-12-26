@@ -4,14 +4,19 @@ using HouseBuilder;
 const string Usage = @"hb sample two-storey|hexagon|bad-luck OUT.json   write a sample layout
 hb info LAYOUT.json                     counts, floor area, bytes for sync and saving, advice
 hb feng LAYOUT.json [level] [DIR]       feng shui: what each rule finds; with DIR also a picture of every level
+hb topo LAYOUT.json                     the rooms as a net: what streams where, what stays, what leaves, the score
 hb fengtest DIR                         the rules against small plans whose answer is known, with pictures
+hb draft LAYOUT.json [summer] [out=-5] [wind=4] ...   air, warmth and draughts: rooms, openings, advice
+hb drafttest                            the same model on cases whose answer is known, and on random houses
+hb looks all                            every look and size of every piece, door and window: drawn, in place, no two alike
 hb services LAYOUT.json|cabin [OUT.json] press plumbing and wiring once each, check and count the result
 hb export LAYOUT.json DIR              plan (PDF, DXF), panel book, BTLx, cut list, boards to buy
-hb pack LAYOUT.json OUT.bin             the bytes that are synced and saved in the world
-hb code LAYOUT.json OUT.txt             the same as text, to paste into the world
+hb pack LAYOUT.json OUT.bin             the bytes that are synced and saved in the world; OUT.txt the same as text, for Data/two-storey.txt
+hb code LAYOUT.json OUT.txt [exact]     the code to paste into the world; exact also writes every drawn line of wiring and pipes
+hb codetest N                           N random houses written as a code and read back, and damaged codes refused
 hb unpack IN.bin|CODE.txt|output_log.txt OUT.json   back to JSON, also from a VRChat log or pasted code";
 
-if (args.Length < 2) { Console.WriteLine(Usage); return 2; }
+if (args.Length < 2 && !(args.Length == 1 && args[0] == "drafttest")) { Console.WriteLine(Usage); return 2; }
 try
 {
     switch (args[0])
@@ -19,13 +24,19 @@ try
         case "sample": return SampleCmd(args[1], args[2]);
         case "info": return Info(args[1]);
         case "flow": case "feng": return FengShui.Print(args[1], args.Length > 2 && int.TryParse(args[2], out int lv) ? lv : 0, args.Length > 2 && !int.TryParse(args[^1], out _) ? args[^1] : null);
+        case "topo": return FengShui.Topo(args[1]);
         case "fengtest": return FengShui.Test(args[1]);
-        case "pack": { var t = LayoutJson.Read(File.ReadAllText(args[1]), out _); File.WriteAllBytes(args[2], HBPack.Pack(t)); return 0; }
+        case "draft": return Draft.Print(args[1], args[2..]);
+        case "drafttest": return Draft.Test();
+        case "pack": { var t = LayoutJson.Read(File.ReadAllText(args[1]), out _); var b = HBPack.Pack(t); if (args[2].EndsWith(".txt")) File.WriteAllText(args[2], HBPack.ToText(b, 0, b.Length) + "\n"); else File.WriteAllBytes(args[2], b); return 0; }
         case "export": { var t = LayoutJson.Read(File.ReadAllText(args[1]), out var nm); new Export(t, nm).All(args[2]); return 0; }
-        case "services": return args[1] == "random" ? Services.Random(int.Parse(args[2]), args.Length > 3 ? int.Parse(args[3]) : -1, args.Length > 4 ? args[4] : null) : Services.File(args[1], args.Length > 2 ? args[2] : null);
+        case "looks": return Looks.Run();
+        case "services": if (args[1] == "house") { File.WriteAllText(args[3], LayoutJson.Write(Services.House(int.Parse(args[2]), true), "random " + args[2])); return 0; } return args[1] == "random" ? Services.Random(int.Parse(args[2]), args.Length > 3 ? int.Parse(args[3]) : -1, args.Length > 4 ? args[4] : null) : Services.File(args[1], args.Length > 2 ? args[2] : null);
+        case "wirebench": return WiringBench.Run(args[1], args[2], int.Parse(args[3]));
         case "leaks": return Leaks(int.Parse(args[1]));
         case "digest": return Digest.Run(args[1]);
-        case "code": { var t = LayoutJson.Read(File.ReadAllText(args[1]), out _); var b = HBPack.Pack(t); File.WriteAllText(args[2], HBPack.ToText(b, 0, b.Length) + "\n"); return 0; }
+        case "code": { var t = LayoutJson.Read(File.ReadAllText(args[1]), out _); File.WriteAllText(args[2], HBCode.Write(t, args.Length > 3 && args[3] == "exact" ? 1 : 0) + "\n"); return 0; }
+        case "codetest": return CodeTest.Random(int.Parse(args[1]));
         case "unpack": return Unpack(args[1], args[2]);
         default: Console.WriteLine(Usage); return 2;
     }
@@ -63,40 +74,37 @@ static int Info(string path)
     Console.WriteLine($"  packed {b.Length} bytes ({(double)b.Length / Math.Max(1, HBStore.Count(t)):F1} a record; as plain int[] {raw})");
     using (var ms = new MemoryStream()) { using (var z = new System.IO.Compression.DeflateStream(ms, System.IO.Compression.CompressionLevel.Optimal, true)) z.Write(b); Console.WriteLine($"  deflated {ms.Length} bytes"); }
     Console.WriteLine($"  share of the 280496 byte manual sync limit {100.0 * b.Length / 280496:F1} %, of the 100 KB save limit {100.0 * b.Length / 100000:F1} %, time on an 11 KB/s link {b.Length / 11000.0:F2} s");
-    Console.WriteLine($"  as text to copy {HBPack.ToText(b, 0, b.Length).Length} characters");
+    Console.WriteLine($"  house code {HBCode.Write(t, 0).Length} characters, with every drawn line {HBCode.Write(t, 1).Length}");
     var list = new int[400]; int a = HBRules.Audit(t, list);
     Console.WriteLine($"  advice: {(a == 0 ? "none" : "")}");
     for (int i = 0; i < a; i++) Console.WriteLine($"    {(list[i * 2 + 1] > 0 ? "#" + list[i * 2 + 1] + ": " : "")}{HBRules.AdviceText(list[i * 2])}");
     return 0;
 }
 
-// The world writes "HOUSE i/n code" lines; the newest complete set wins. A bare code works too.
+// The world writes "HOUSE i/n code" lines; the newest complete set wins. A bare code works too, and so do the bytes of a save.
 static int Unpack(string path, string to)
 {
-    var raw = File.ReadAllBytes(path);
-    byte[] best = HBPack.Check(raw) == HBPack.OK ? raw : null;
-    if (best == null)
+    var raw = File.ReadAllBytes(path); var t = HBStore.Create(LayoutJson.Capacity, 0, 100);
+    if (HBPack.Check(raw) == HBPack.OK) { int code = HBPack.Unpack(raw, t); if (code != HBPack.OK) throw new FormatException("house data is damaged, code " + code); }
+    else
     {
         string text = Encoding.UTF8.GetString(raw);
-        var parts = new Dictionary<int, string>(); int want = 0;
-        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"HOUSE (\d+)/(\d+) ([A-Za-z0-9_-]+)"))
+        var parts = new Dictionary<int, string>(); int want = 0; bool found = false;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"HOUSE (\d+)/(\d+) ([A-Za-z0-9._-]+)"))
         {
             int i = int.Parse(m.Groups[1].Value), n = int.Parse(m.Groups[2].Value);
             if (i == 1) { parts.Clear(); want = n; }
             if (n != want) continue;
             parts[i] = m.Groups[3].Value;
             if (parts.Count != want) continue;
-            var b = HBPack.FromText(string.Concat(Enumerable.Range(1, want).Select(k => parts.GetValueOrDefault(k, ""))));
-            if (HBPack.Check(b) == HBPack.OK) best = b; else Console.Error.WriteLine("skipping a damaged copy in the log");
+            if (HBCode.Read(string.Concat(Enumerable.Range(1, want).Select(k => parts.GetValueOrDefault(k, ""))), t) == HBPack.OK) found = true; else Console.Error.WriteLine("skipping a damaged copy in the log");
         }
-        if (best == null && want == 0) { var b = HBPack.FromText(text.Trim()); if (HBPack.Check(b) == HBPack.OK) best = b; }
-        if (best == null) throw new FormatException(want > 0 ? $"the log has only {parts.Count} of {want} parts of a house" : "no house found in " + path);
+        if (!found && want > 0) throw new FormatException($"the log has only {parts.Count} of {want} parts of a house");
+        if (!found && HBCode.Read(text, t) is var said && said != HBPack.OK) throw new FormatException(said == HBPack.TRUNCATED && text.Contains(HBCode.PREFIX) ? "the code is not complete" : "no house found in " + path);
     }
-    var t = HBStore.Create(LayoutJson.Capacity, 0, 100);
-    int code = HBPack.Unpack(best, t);
-    if (code != HBPack.OK) throw new FormatException("house data is damaged, code " + code);
+    if (!HBRules.CheckAll(t)) throw new FormatException("the house breaks the rules");
     File.WriteAllText(to, LayoutJson.Write(t, Path.GetFileNameWithoutExtension(to)));
-    Console.WriteLine($"{to}: {HBStore.Count(t)} records, revision {t[HBSchema.REVISION]}");
+    Console.WriteLine($"{to}: {HBStore.Count(t)} records{(HBCode.Missing(t) == 0 ? "" : "; pipes or wiring are asked for but not drawn, hb services draws them")}");
     return 0;
 }
 

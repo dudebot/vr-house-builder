@@ -11,18 +11,19 @@ namespace HouseBuilder
         // info of NextPiece
         public const int I_NUMBER = 0, I_OF = 1, I_CLOSED = 2, I_EXTRA = 8, INFO = 9;
 
-        // One letter a piece: A is furniture type 0, B type 1 and so on.
+        // One letter a piece: A to Z are the furniture types 0 to 25, a to z those from 26 on. New ones go among the
+        // extras: a set places only the needed ones, and those have a place of their own in Spot.
         static string Letters(int list)
         {
             switch (list)
             {
-                case BEDROOM: return "ALQQLB";    // bed, wardrobe; nightstand twice, wardrobe, desk
+                case BEDROOM: return "ALQQLBbp";  // bed, wardrobe; nightstand twice, wardrobe, desk, dresser, mirror
                 case BATHROOM: return "IHKX";     // toilet, sink, bath; plant
                 case KITCHEN: return "CHPGFEFF";  // stove, sink, dishwasher, fridge, counter, table; counter, island
-                case LIVING: return "DVUSRSRWXY"; // sofa, tv, coffee table; armchair, bookshelf, both again, lamp, plant, rug
+                case LIVING: return "DVUSRSRWXYn"; // sofa, tv, coffee table; armchair, bookshelf, both again, lamp, plant, rug, fireplace
                 case DINING: return "EFX";        // table; counter, plant
-                case STUDY: return "BRD";         // desk, bookshelf; sofa
-                case UTILITY: return "NOMF";      // washer, dryer, water heater; counter
+                case STUDY: return "BRrD";        // desk, bookshelf; office chair, sofa
+                case UTILITY: return "NOMFk";     // washer, dryer, water heater; counter, furnace
                 default: return "";
             }
         }
@@ -53,7 +54,8 @@ namespace HouseBuilder
             string s = Letters(list);
             if (i < 0 || i >= s.Length) return -1;
             char c = s[i];
-            return (int)c - 65;
+            int code = (int)c;
+            return code >= 97 ? code - 71 : code - 65;
         }
 
         /// The first piece of a list that the closed room around (x, y) does not have yet, as a furniture type,

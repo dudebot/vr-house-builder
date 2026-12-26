@@ -79,8 +79,8 @@ expect walls 9
 expect floors 1
 
 section Doors
-desktop: key Alpha2                       # 8. Door tool
-vr: tile CMD_TOOL 1                       # VR 8. Door tool
+desktop: key Alpha3                       # 8. Door tool
+vr: tile CMD_TOOL 2                       # VR 8. Door tool
 pull 5.2 0 2.44                           # 9 / VR 9. Front door (it knows: outside wall, first one)
 stand 9 4
 pull 12 4.85 2.44                         # 10 / VR 10. Back door in the kitchen
@@ -92,8 +92,8 @@ pull 11.45 3 2.44                         # 15 / VR 15. Utility door
 expect openings 7
 
 section Windows
-desktop: key Alpha3                       # 16. Window tool
-vr: tile CMD_TOOL 2                       # VR 16. Window tool
+desktop: key Alpha4                       # 16. Window tool
+vr: tile CMD_TOOL 3                       # VR 16. Window tool
 drag 1.3 0 2.44 > 3.1 0 2.44              # 17 / VR 17. Living room, 1.8 m
 drag 7.9 0 2.44 > 8.5 0 2.44              # 18 / VR 18. Bathroom, 0.6 m
 drag 10.7 0 2.44 > 11.3 0 2.44            # 19 / VR 19. Utility, 0.6 m
@@ -105,14 +105,14 @@ pull 0 7 2.44                             # 23 / VR 23. Living room west
 expect openings 14
 
 section Stairs
-desktop: key Alpha5                       # 24. Stairs tool
-vr: tile CMD_TOOL 4                       # VR 24. Stairs tool
+desktop: key Alpha6                       # 24. Stairs tool
+vr: tile CMD_TOOL 5                       # VR 24. Stairs tool
 drag 6.4 4.7 > 6.4 2.5                    # 25 / VR 25. Press at the foot, drag the way up
 expect stairs 1
 
 section Furniture, ground floor
-desktop: key Alpha4                       # 26. Furniture tool
-vr: tile CMD_TOOL 3                       # VR 26. Furniture tool
+desktop: key Alpha5                       # 26. Furniture tool
+vr: tile CMD_TOOL 4                       # VR 26. Furniture tool
 desktop: keys E 1                         # 27. E until the bar says Bathroom
 vr: tile CMD_KIND 1                       # VR 27. Tile Bathroom
 stand 11.5 3.5
@@ -165,23 +165,23 @@ vr: tile CMD_FLOOR 1                      # VR 55. Floor up: "No floor above. Ag
 wait 1
 desktop: key PageUp                       # 56. Copy: walls, windows, doors and bath are upstairs
 vr: tile CMD_FLOOR 1                      # VR 56. Copy: walls, windows, doors and bath are upstairs
-desktop: key Alpha1                       # 57. Build tool
-vr: tile CMD_TOOL 5                       # VR 57. Delete tool
+desktop: key Alpha2                       # 57. Build tool
+vr: tile CMD_TOOL 6                       # VR 57. Delete tool
 desktop: look 5.2 6.5 2.44
 desktop: key X                            # 58. Delete the wall across the landing
 vr: pull 5.2 6.5 2.44                     # VR 58. Delete the wall across the landing
-vr: tile CMD_TOOL 0                       # VR 59. Build tool
+vr: tile CMD_TOOL 1                       # VR 59. Build tool
 expect walls 17
 stand 6 1
 drag 0.25 4.5 > 4.5 4.5                   # 59 / VR 60. Straight drag: a wall between two bedrooms
 expect walls 18
-desktop: key Alpha2                       # 60. Door tool
-vr: tile CMD_TOOL 1                       # VR 61. Door tool
+desktop: key Alpha3                       # 60. Door tool
+vr: tile CMD_TOOL 2                       # VR 61. Door tool
 pull 4.5 7.1 2.44                         # 61 / VR 62. Door of the second bedroom
 
 section Furniture, upper floor
-desktop: key Alpha4                       # 62. Furniture tool
-vr: tile CMD_TOOL 3                       # VR 63. Furniture tool
+desktop: key Alpha5                       # 62. Furniture tool
+vr: tile CMD_TOOL 4                       # VR 63. Furniture tool
 desktop: keys Q 1                         # 63. Q until the bar says Study
 vr: tile CMD_KIND 5                       # VR 64. Tile Study
 pull 0.7 8.2 0                            # 64 / VR 65. Desk in a bedroom: any room without one gets it
@@ -206,16 +206,16 @@ desktop: keys E 1                         # 77. E until the bar says Bathroom
 vr: tile CMD_KIND 1                       # VR 78. Tile Bathroom
 pull 9.9 1.5 0                            # 78 / VR 79. Toilet
 pull 9.8 0.7 0                            # 79 / VR 80. Sink
-desktop: key Alpha4                       # 80. 4 again: single pieces
+desktop: key Alpha5                       # 80. 5 again: single pieces
 vr: tile CMD_ROW 1                        # VR 81. Tab Pieces
 desktop: keys E 2                         # 81. E until the bar says Shower
-vr: tile CMD_KIND 12                      # VR 82. Tile Shower
+vr: tile CMD_KIND 16                      # VR 82. Tile Shower
 pull 9.9 2.45 0                           # 82 / VR 83. Shower instead of the bath on the list
 expect furniture 40
 
 section Wiring and pipes
-desktop: key Alpha7                       # 83. House tool
-vr: tile CMD_TOOL 6                       # VR 84. House tool
+desktop: key Alpha8                       # 83. House tool
+vr: tile CMD_TOOL 7                       # VR 84. House tool
 desktop: keys E 1                         # 84. E: the bar says Wiring and pipes
 vr: tile CMD_KIND 1                       # VR 85. Wiring and pipes: all of the house, both at once
 desktop: pull 9.9 2.45 0                  # 85. Press anywhere: all of the house, both at once
@@ -229,27 +229,27 @@ Actions 1 to 25 are the same (VR: the same numbers). Then:
 
 ```steps-continued
 section Furniture, ground floor
-desktop: key Alpha4                       # 26. Furniture tool
-vr: tile CMD_TOOL 3                       # VR 26. Furniture tool
-desktop: key Alpha4                       # 27. 4 again: single pieces
-desktop: key Alpha4                       # 28. 4 again: sets
+desktop: key Alpha5                       # 26. Furniture tool
+vr: tile CMD_TOOL 4                       # VR 26. Furniture tool
+desktop: key Alpha5                       # 27. 5 again: single pieces
+desktop: key Alpha5                       # 28. 5 again: sets
 vr: tile CMD_ROW 2                        # VR 27. Tab Sets
 desktop: keys E 1                         # 29. E until the bar says Bathroom
-vr: tile CMD_KIND 33                      # VR 28. Tile Bathroom set
+vr: tile CMD_KIND 58                      # VR 28. Tile Bathroom set
 stand 11.5 3.5
 pull 7.6 2.5 0                            # 30 / VR 29. Bathroom set
 desktop: keys E 1                         # 31. E until the bar says Kitchen
-vr: tile CMD_KIND 34                      # VR 30. Tile Kitchen set
+vr: tile CMD_KIND 59                      # VR 30. Tile Kitchen set
 stand 6 4.5
 pull 9.5 3.4 0                            # 32 / VR 31. Kitchen set
 desktop: keys E 1                         # 33. E until the bar says Living
-vr: tile CMD_KIND 35                      # VR 32. Tile Living set
+vr: tile CMD_KIND 60                      # VR 32. Tile Living set
 pull 0.6 1.4 0                            # 34 / VR 33. Living set
 desktop: keys E 2                         # 35. E until the bar says Study
-vr: tile CMD_KIND 37                      # VR 34. Tile Study set
+vr: tile CMD_KIND 62                      # VR 34. Tile Study set
 pull 5.2 8.2 0                            # 36 / VR 35. Study set
 desktop: keys E 1                         # 37. E until the bar says Utility
-vr: tile CMD_KIND 38                      # VR 36. Tile Utility set
+vr: tile CMD_KIND 63                      # VR 36. Tile Utility set
 stand 12 5
 pull 9.9 1.75 0                           # 38 / VR 37. Utility set
 
@@ -259,37 +259,37 @@ vr: tile CMD_FLOOR 1                      # VR 38. Floor up: "No floor above. Ag
 wait 1
 desktop: key PageUp                       # 40. Copy: walls, windows, doors and bath are upstairs
 vr: tile CMD_FLOOR 1                      # VR 39. Copy: walls, windows, doors and bath are upstairs
-desktop: key Alpha1                       # 41. Build tool
-vr: tile CMD_TOOL 5                       # VR 40. Delete tool
+desktop: key Alpha2                       # 41. Build tool
+vr: tile CMD_TOOL 6                       # VR 40. Delete tool
 desktop: look 5.2 6.5 2.44
 desktop: key X                            # 42. Delete the wall across the landing
 vr: pull 5.2 6.5 2.44                     # VR 41. Delete the wall across the landing
-vr: tile CMD_TOOL 0                       # VR 42. Build tool
+vr: tile CMD_TOOL 1                       # VR 42. Build tool
 expect walls 17
 stand 9 5
 drag 0.25 4.5 > 4.5 4.5                   # 43 / VR 43. Straight drag: a wall between two bedrooms
 expect walls 18
-desktop: key Alpha2                       # 44. Door tool
-vr: tile CMD_TOOL 1                       # VR 44. Door tool
+desktop: key Alpha3                       # 44. Door tool
+vr: tile CMD_TOOL 2                       # VR 44. Door tool
 pull 4.5 7.1 2.44                         # 45 / VR 45. Door of the second bedroom
 
 section Furniture, upper floor
-desktop: key Alpha4                       # 46. Furniture tool
-vr: tile CMD_TOOL 3                       # VR 46. Furniture tool
+desktop: key Alpha5                       # 46. Furniture tool
+vr: tile CMD_TOOL 4                       # VR 46. Furniture tool
 desktop: keys E 2                         # 47. E until the bar says Bathroom
-vr: tile CMD_KIND 33                      # VR 47. Tile Bathroom set
+vr: tile CMD_KIND 58                      # VR 47. Tile Bathroom set
 stand 13.5 3.5
 pull 9.9 2.4 0                            # 48 / VR 48. Bathroom set
 desktop: keys Q 1                         # 49. Q until the bar says Bedroom
-vr: tile CMD_KIND 32                      # VR 49. Tile Bedroom set
+vr: tile CMD_KIND 57                      # VR 49. Tile Bedroom set
 stand 9 4
 pull 0.6 1.7 0                            # 50 / VR 50. Bedroom set
 pull 2 5 0                                # 51 / VR 51. Bedroom set
 pull 8.9 8.6 0                            # 52 / VR 52. Bedroom set
 
 section Wiring and pipes
-desktop: key Alpha7                       # 53. House tool
-vr: tile CMD_TOOL 6                       # VR 53. House tool
+desktop: key Alpha8                       # 53. House tool
+vr: tile CMD_TOOL 7                       # VR 53. House tool
 desktop: keys E 1                         # 54. E: the bar says Wiring and pipes
 vr: tile CMD_KIND 1                       # VR 54. Wiring and pipes: all of the house, both at once
 desktop: pull 8.9 8.6 0                   # 55. Press anywhere: all of the house, both at once
@@ -305,7 +305,7 @@ The same strokes at the same places. A line that starts with `desktop:` is for d
 |---|---|---|
 | desktop actions | 85 | 55 |
 | no delete key: *Delete*, pull, back to *Build* instead of *Build*, `X` | +1 | +1 |
-| the tab *Sets* is one pull, not `4` twice | 0 | -1 |
+| the tab *Sets* is one pull, not `5` twice | 0 | -1 |
 | the tile *Wiring and pipes* does it at once, no press after it | -1 | -1 |
 | **VR presses** | **85** | **54** |
 
@@ -313,7 +313,7 @@ Not in the numbers: the same corrections as on desktop, a grip to bring the bar 
 
 ## 5. The tap menu saves nothing here
 
-A tap on a thing that is there opens a menu: *Door*, *Window*, *Delete*, *Turn*, *Same again*. Worked through on paper for every step of both lists, it never needs fewer presses here:
+A tap on a thing that is there opens a menu: *Move*, *Delete* and what else fits it. Worked through on paper for every step of both lists, it never needs fewer presses here:
 
 | Step | As listed | With the menu |
 |---|---|---|
@@ -328,12 +328,13 @@ It is made for changing a house. One door in one wall, with Build chosen before 
 
 | Mistake | Put right by | Costs |
 |---|---|---|
-| a wall in the wrong place, or a room too small | drag the wall; what touches it follows | 1 in Build, 2 from another tool |
+| a wall too many | `X` on it; or tap it, *Delete* | 1; 2 |
+| a wall in the wrong place, or a room too small | drag the wall, at any height; what touches it follows. Or tap it, *Move*, press | 1 in Change and Build, 2 from another tool; by menu 3 |
 | a door or window in the wrong place or too narrow | drag its middle, or its edge | 1 |
 | the wrong piece, or the wrong kind of thing | `U`, choose the right kind, press | 3 |
 | a piece faces the wrong way | `T` until it is right; or tap it, *Turn* | 1 to 3; by menu 2 a quarter turn |
 | one more of something already there | `G` on it, press | 2 |
-| a door or window forgotten | in Build: tap the wall, *Door* or *Window* | 2 |
+| a door or window forgotten | in Change or Build: tap the wall, *Door* or *Window* | 2 |
 | something too much | `X` on it; VR: tap it, *Delete* | 1; VR 2 |
 | the wrong thing deleted | `U` | 1 |
 
@@ -349,11 +350,13 @@ Thought through on paper, not watched.
 | wants to change a thing and knows no key | click it: the menu says what can be done |
 | looks for a tool to pick up | nothing to pick up; ghost and hint are there on joining |
 | clicks once and lets go | the corner stays, the next click finishes the room |
-| starts a room on a wall and moves the wall | corners draw, the outline and arrow tell before the press, one `U` puts it back |
+| wants to move a wall and makes one | the first tool, *Change*, makes nothing; the wall moves wherever it is taken; "New wall" or "Move wall" stands there before letting go |
+| made something by mistake | "U takes it back. Click: menu. X: delete." stands there at once |
+| with *Build*, starts a room on a wall and moves the wall | corners draw, and so does the floor beside a wall; outline and arrow tell before the press, one `U` puts it back |
 | a click with a shaky hand shifts something | 1.5 degrees of dead zone |
 | cannot see past the first wall | `F`, printed on the bar; on an empty plot the tag says "F: look from above" until it was used |
 | from above, cannot point at what is right below | the tag says "Step back to reach what is below you." |
-| does not know that Furniture has kinds | `E` and `Q` are printed at the kinds row, which shows at every tool change; room lists go on by themselves. **Still weak:** that `4` again opens the single pieces |
+| does not know that Furniture has kinds | `E` and `Q` are printed at the kinds row, which shows at every tool change; room lists go on by themselves. **Still weak:** that `5` again opens the single pieces |
 | scrolls out and lands in third person | building goes on, the bar names `F5` |
 | looks for wiring under a tool called House | **still weak:** a name to test with players |
 
@@ -378,26 +381,27 @@ Thought through on paper, not watched.
 `@` is the spot. In VR `tile` names the bar's command and its number.
 
 ```controls
-build     = desktop: key Alpha1; vr: tile CMD_TOOL 0
-room      = desktop: key Alpha1; vr: tile CMD_TOOL 0; drag @
-wall      = desktop: key Alpha1; vr: tile CMD_TOOL 0; drag @
+build     = desktop: key Alpha2; vr: tile CMD_TOOL 1
+room      = desktop: key Alpha2; vr: tile CMD_TOOL 1; drag @
+wall      = desktop: key Alpha2; vr: tile CMD_TOOL 1; drag @
+change    = desktop: key Alpha1; vr: tile CMD_TOOL 0
 move      = desktop: key Alpha1; vr: tile CMD_TOOL 0; drag @
-door      = desktop: key Alpha2; vr: tile CMD_TOOL 1; pull @
-furniture = desktop: key Alpha4; vr: tile CMD_TOOL 3; pull @
+door      = desktop: key Alpha3; vr: tile CMD_TOOL 2; pull @
+furniture = desktop: key Alpha5; vr: tile CMD_TOOL 4; pull @
 kind      = desktop: keys E 1; vr: tile CMD_KIND 1
 turn      = look @; desktop: key T; vr: cancel
 same      = desktop: look @; desktop: key G; vr: tile CMD_SAME 0; vr: pull @
-delete    = desktop: look @; desktop: key X; vr: tile CMD_TOOL 5; vr: pull @
+delete    = desktop: look @; desktop: key X; vr: tile CMD_TOOL 6; vr: pull @
 undo      = desktop: key U; vr: tile CMD_UNDO 0
 redo      = desktop: hold LeftShift; desktop: key U; desktop: letgo LeftShift; vr: tile CMD_REDO 0
 above     = desktop: key F; vr: tile CMD_ABOVE 0
 floorup   = desktop: key PageUp; vr: tile CMD_FLOOR 1
 floordown = desktop: key PageDown; vr: tile CMD_FLOOR -1
 copyup    = desktop: key PageUp; vr: tile CMD_FLOOR 1; wait 1; desktop: key PageUp; vr: tile CMD_FLOOR 1
-services  = desktop: key Alpha7; desktop: keys E 1; desktop: pull 6 4.5 0; vr: tile CMD_TOOL 6; vr: tile CMD_KIND 1
+services  = desktop: key Alpha8; desktop: keys E 1; desktop: pull 6 4.5 0; vr: tile CMD_TOOL 7; vr: tile CMD_KIND 1
 start     = desktop: key Alpha0; vr: tile CMD_EMPTY 0
 ```
 
 - `above` again brings the player back down. In VR building must be on first; a `tile CMD_TOOL` does that.
 - `turn`: in VR `cancel` is a short grip, which turns the thing under the beam when no stroke runs.
-- `kind` starts from Furniture with the room list Bedroom. `services` starts from the first House item; tools remember their kind. `start` works only while nobody has built anything since the world opened. `furniture` starts from another tool, because `4` twice changes the row.
+- `kind` starts from Furniture with the room list Bedroom. `services` starts from the first House item; tools remember their kind. `start` works only while nobody has built anything since the world opened. `furniture` starts from another tool, because `5` twice changes the row.

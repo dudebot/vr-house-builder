@@ -29,6 +29,21 @@ public static class Services
         return p;
     }
 
+    /// HBWiring's view of a house: the memory of its rooms, and the measurements.
+    public static (int[] w, int[] m) Look(int[] t, int budget = 500)
+    {
+        var w = HBServices.New(); var m = HBWiring.New(); for (int i = 0; i < m.Length; i++) m[i] = 7777;
+        HBWiring.Begin(t, w, m); int n = 0; while (HBWiring.Step(t, w, m, budget) == 0) if (++n > 200000) throw new Exception("measuring never ends"); return (w, m);
+    }
+    /// The panel schedule and what is wrong, as text.
+    static void Schedule(int[] t)
+    {
+        var (w, m) = Look(t); if (m[HBWiring.DeviceCount(m) > 0 ? HBWiring.CIRCUITS : HBWiring.UNWIRED] == 0) return; int C(int c, int what) => HBWiring.Circuit(m, c, what);
+        Console.WriteLine($"cable {HBWiring.Metres(m[HBWiring.CABLE])} in {m[HBWiring.CIRCUITS]} circuits, {m[HBWiring.SPLICES]} times past a box and back; about {m[HBWiring.HOUSE_VA]} VA, {m[HBWiring.SERVICE_A]} A service; {m[HBWiring.GFCI]} GFCI outlets; hot pipe {HBWiring.Metres(m[HBWiring.HOT_PIPE])}, longest wait {m[HBWiring.LONGEST_WAIT] / 10.0:F0} s");
+        for (int c = 0; c < 100; c++) if (C(c, HBWiring.C_LINES) > 0) Console.WriteLine($"  {c,2} {C(c, HBWiring.C_BREAKER)} A {C(c, HBWiring.C_VOLTS)} V  {C(c, HBWiring.C_GAUGE)} AWG  {HBWiring.Metres(C(c, HBWiring.C_CABLE)),8}  home run {HBWiring.Metres(C(c, HBWiring.C_HOME)),7}  {C(c, HBWiring.C_VA),5} VA {C(c, HBWiring.C_LOAD),3} %  drop {C(c, HBWiring.C_DROP) / 10.0:F1} %  {HBWiring.CircuitText(t, w, m, c)}");
+        for (int i = 0; i < m[HBWiring.WARNINGS]; i++) Console.WriteLine("  " + HBWiring.WarningText(m, i));
+    }
+
     record struct P3(double X, double Y, double Z) { public static P3 operator -(P3 a, P3 b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z); public double Len => Math.Sqrt(X * X + Y * Y + Z * Z); }
     record Line(int O, int Type, int Size, P3 A, P3 B, int Id);
     static double Gap(P3 p, Line l) { var d = l.B - l.A; var q = p - l.A; double k = Math.Clamp((q.X * d.X + q.Y * d.Y + q.Z * d.Z) / Math.Max(1e-9, d.X * d.X + d.Y * d.Y + d.Z * d.Z), 0, 1); return new P3(q.X - k * d.X, q.Y - k * d.Y, q.Z - k * d.Z).Len; }
@@ -104,7 +119,7 @@ public static class Services
             P3 at = new(t[panel + 6], t[panel + 7], t[panel + 8] + Elev(panel));
             foreach (var g in dev.Where(o => o != panel && t[o + 11] == 1).GroupBy(o => t[o + 10]))
             {
-                var net = Net(l => l.Size == g.Key, l => Math.Min((l.A - at).Len, (l.B - at).Len) < 260);
+                var net = Net(l => l.Size == g.Key, l => Gap(at, l) < 260);
                 foreach (int o in g) if (!net.Any(l => Gap(new(t[o + 6], t[o + 7], t[o + 8] + Elev(o)), l) < 4)) { missing.Add(o); lack.Add($"device #{t[o]} type {t[o + 9]} circuit {g.Key} has no way to the panel"); }
             }
             foreach (int o in dev.Where(o => t[o + 9] is HBSchema.EL_OUTLET or HBSchema.EL_SWITCH))
@@ -116,7 +131,9 @@ public static class Services
             // 6 ft rule in rooms people live in, measured straight across the room, which is never longer than along the wall
             var plugs = dev.Where(o => t[o + 9] == HBSchema.EL_OUTLET).ToList();
             bool Seen(int lv, double ax, double ay, double bx, double by) => !walls.Any(w => t[w + 2] == lv && Side(t[w + 3], t[w + 4], t[w + 5], t[w + 6], ax, ay) * Side(t[w + 3], t[w + 4], t[w + 5], t[w + 6], bx, by) < 0 && Side(ax, ay, bx, by, t[w + 3], t[w + 4]) * Side(ax, ay, bx, by, t[w + 5], t[w + 6]) < 0);
-            foreach (int f in things.Where(o => t[o + 6] is HBSchema.FU_BED or HBSchema.FU_SOFA or HBSchema.FU_DESK)) foreach (int w in walls.Where(w => t[w + 2] == t[f + 2]))
+            var rooms = levels.ToDictionary(l => t[l], l => new Raster(t, t[l])); // a room somebody called a bathroom, hall, closet or garage has another rule
+            bool Lived(int f) => !Of(HBSchema.K_ROOM).Any(o => t[o + 2] == t[f + 2] && t[o + 5] is 2 or 8 or 9 or 10 && rooms[t[o + 2]].At(t[o + 3], t[o + 4]) == rooms[t[f + 2]].At(t[f + 3], t[f + 4]));
+            foreach (int f in things.Where(o => t[o + 6] is HBSchema.FU_BED or HBSchema.FU_SOFA or HBSchema.FU_DESK).Where(Lived)) foreach (int w in walls.Where(w => t[w + 2] == t[f + 2]))
             {
                 double len = HBStore.WallLength(t, w), ux = (t[w + 5] - t[w + 3]) / len, uy = (t[w + 6] - t[w + 4]) / len, h = t[w + HBSchema.W_THICK] * .5 + 5;
                 for (double a = 100; a < len - 100; a += 100) foreach (int side in new[] { -1, 1 })
@@ -127,10 +144,35 @@ public static class Services
                     if (!plugs.Any(o => t[o + 2] == t[f + 2] && Math.Sqrt(Math.Pow(t[o + 3] - x, 2) + Math.Pow(t[o + 4] - y, 2)) < 1829 && Seen(t[f + 2], x, y, t[o + 3], t[o + 4]))) { bad.Add($"wall #{t[w]} at {a:F0} is more than 6 ft from an outlet (spacing)"); a = len; break; }
                 }
             }
-            foreach (int p in openings.Where(p => t[p + 8] is 0 or 1 or 2))
+            // what one circuit carries, and the kitchen's two
+            bool Auto(int o) => t[o + 11] == 1;
+            foreach (var g in dev.Where(o => o != panel && Auto(o)).GroupBy(o => t[o + 10]))
             {
-                int w = HBStore.Find(t, t[p + 3]); double m = (t[p + 4] + t[p + 5] * .5) / HBStore.WallLength(t, w), x = t[w + 3] + m * (t[w + 5] - t[w + 3]), y = t[w + 4] + m * (t[w + 6] - t[w + 4]);
-                if (!dev.Any(o => t[o + 2] == t[p + 2] && t[o + 9] == HBSchema.EL_SWITCH && Math.Abs(t[o + 3] - x) + Math.Abs(t[o + 4] - y) < t[p + 5] * .5 + 1900)) bad.Add($"door #{t[p]} has no switch near it (soft)");
+                int n = g.Count(o => t[o + 9] == HBSchema.EL_OUTLET), l = g.Count(o => t[o + 9] == HBSchema.EL_LIGHT);
+                if (n > 10 || l > 10 || (n > 0 && l > 0)) bad.Add($"circuit {g.Key} has {n} outlets and {l} lights");
+                if (g.Key is >= 3 and <= 5 or >= 40 and <= 44 or 46 && n != 1) bad.Add($"circuit {g.Key} belongs to one appliance and has {n} outlets");
+                if (g.Select(o => t[o + 2]).Distinct().Count() > 1 && l == 0) bad.Add($"circuit {g.Key} serves two storeys");
+            }
+            foreach (int f in things.Where(o => t[o + 6] is HBSchema.FU_STOVE or HBSchema.FU_DRYER or HBSchema.FU_WATER_HEATER or HBSchema.FU_DISHWASHER or HBSchema.FU_WASHER && ((HBCatalog.Needs(t[o + 6], t[o + HBSchema.U_STYLE]) & HBCatalog.N_240) != 0 || t[o + 6] is HBSchema.FU_DISHWASHER or HBSchema.FU_WASHER)))
+                if (!dev.Any(o => t[o + 2] == t[f + 2] && t[o + 9] == 1 && (!Auto(o) || t[o + 10] is >= 3 and <= 5 or >= 40 and <= 44 or >= 50) && InThing(f, t[o + 6], t[o + 7], 900))) bad.Add($"appliance #{t[f]} type {t[f + 6]} has no outlet of its own (soft)");
+            // switches: a two-way one never stands alone, and each works with another one on the same circuit
+            bool Two(int o) => t[o + 8] - t[o + 5] == HBServices.TWO_WAY; var switches = dev.Where(o => t[o + 9] == HBSchema.EL_SWITCH && Auto(o)).ToList();
+            foreach (int o in switches.Where(Two)) if (!switches.Any(p => p != o && Two(p) && t[p + 10] == t[o + 10])) bad.Add($"two-way switch #{t[o]} has no partner");
+            // every room with a ceiling light has a switch in it, or for a light over a stair at its foot, on the light's circuit
+            foreach (int o in dev.Where(o => t[o + 9] == HBSchema.EL_LIGHT && Auto(o)))
+            {
+                int k = rooms[t[o + 2]].At(t[o + 3], t[o + 4]);
+                if (!switches.Any(q => t[q + 10] == t[o + 10] && (k <= 0 ? t[q + 2] == t[o + 2] && (new P3(t[q + 3], t[q + 4], 0) - new P3(t[o + 3], t[o + 4], 0)).Len < 2500 : t[q + 2] != t[o + 2] || rooms[t[o + 2]].Near(t[q + 3], t[q + 4]) == k))) bad.Add($"light #{t[o]} has no switch of its own (dark)");
+            }
+            // the panel: lowest storey, not in a bathroom, nothing across it, room in front
+            if (Auto(panel))
+            {
+                if (t[panel + 2] != t[levels[0]]) bad.Add("the panel is not on the lowest storey");
+                double px = t[panel + 3], py = t[panel + 4], nx = px - t[panel + 6], ny = py - t[panel + 7], nl = Math.Sqrt(nx * nx + ny * ny); nx /= nl; ny /= nl;
+                var r = rooms[t[panel + 2]]; int k = r.At(px + nx * 150, py + ny * 150);
+                if (k > 0 && things.Any(o => t[o + 2] == t[panel + 2] && t[o + 6] is HBSchema.FU_TOILET or HBSchema.FU_SHOWER or HBSchema.FU_BATH && r.At(t[o + 3], t[o + 4]) == k)) bad.Add("the panel is in a bathroom");
+                for (int i = -4; i <= 4; i++) for (int j = 1; j <= 8; j++) { double x = px + ny * i * 50 + nx * j * 100, y = py - nx * i * 50 + ny * j * 100; if (things.Any(o => t[o + 2] == t[panel + 2] && t[o + 6] != HBSchema.FU_RUG && HBProps.MountAt(t, o) < 1900 && InThing(o, x, y, -5))) { bad.Add("something stands in front of the panel (tight)"); i = 9; break; } }
+                foreach (int w in walls.Where(w => t[w + 2] == t[panel + 2] && HBRules.WallDistance(t, w, t[panel + 6], t[panel + 7], s) < 20)) { HBRules.WallDistance(t, w, t[panel + 6], t[panel + 7], s); if (openings.Any(p => t[p + 3] == t[w] && t[p + 4] < s[0] + 200 && t[p + 4] + t[p + 5] > s[0] - 200)) bad.Add("the panel is over an opening"); }
             }
         }
         else
@@ -166,12 +208,39 @@ public static class Services
         return bad;
     }
 
+    /// The rooms of a level the plain way: squares of 100 mm that no wall parts. 0 is outside.
+    class Raster
+    {
+        readonly int[,] of; readonly int x0, y0, w, h;
+        public Raster(int[] t, int level)
+        {
+            var walls = Enumerable.Range(0, HBStore.Count(t)).Select(HBStore.At).Where(o => t[o + 1] == HBSchema.K_WALL && t[o + 2] == level).ToList(); if (walls.Count == 0) { of = new int[1, 1]; w = h = 1; return; }
+            x0 = walls.Min(o => Math.Min(t[o + 3], t[o + 5])) - 550; y0 = walls.Min(o => Math.Min(t[o + 4], t[o + 6])) - 550; w = (walls.Max(o => Math.Max(t[o + 3], t[o + 5])) - x0) / 100 + 6; h = (walls.Max(o => Math.Max(t[o + 4], t[o + 6])) - y0) / 100 + 6; of = new int[w, h];
+            // which steps to the right and up cross a wall
+            var shut = new bool[w, h, 2];
+            foreach (int o in walls) for (int i = Math.Max(0, (Math.Min(t[o + 3], t[o + 5]) - x0) / 100 - 2); i <= Math.Min(w - 2, (Math.Max(t[o + 3], t[o + 5]) - x0) / 100 + 1); i++) for (int j = Math.Max(0, (Math.Min(t[o + 4], t[o + 6]) - y0) / 100 - 2); j <= Math.Min(h - 2, (Math.Max(t[o + 4], t[o + 6]) - y0) / 100 + 1); j++) for (int d = 0; d < 2; d++)
+            {
+                double ax = x0 + i * 100 + 47, ay = y0 + j * 100 + 53, bx = ax + (d == 0 ? 100 : 0), by = ay + (d == 1 ? 100 : 0);
+                if (Side(t[o + 3], t[o + 4], t[o + 5], t[o + 6], ax, ay) * Side(t[o + 3], t[o + 4], t[o + 5], t[o + 6], bx, by) < 0 && Side(ax, ay, bx, by, t[o + 3], t[o + 4]) * Side(ax, ay, bx, by, t[o + 5], t[o + 6]) <= 0) shut[i, j, d] = true;
+            }
+            int n = 0; var todo = new Stack<(int, int)>();
+            for (int i = 0; i < w; i++) for (int j = 0; j < h; j++)
+            {
+                if (of[i, j] != 0) continue; of[i, j] = ++n; todo.Push((i, j));
+                while (todo.Count > 0) { var (a, b) = todo.Pop(); void Go(int c, int d, bool no) { if (c >= 0 && d >= 0 && c < w && d < h && !no && of[c, d] == 0) { of[c, d] = n; todo.Push((c, d)); } } if (a + 1 < w) Go(a + 1, b, shut[a, b, 0]); if (a > 0) Go(a - 1, b, shut[a - 1, b, 0]); if (b + 1 < h) Go(a, b + 1, shut[a, b, 1]); if (b > 0) Go(a, b - 1, shut[a, b - 1, 1]); }
+            }
+        }
+        public int At(double x, double y) { int i = (int)Math.Floor((x - x0) / 100), j = (int)Math.Floor((y - y0) / 100); return i < 0 || j < 0 || i >= w || j >= h ? 0 : of[i, j] - 1; }
+        /// The room of a plate on a wall face.
+        public int Near(double x, double y) => At(x, y);
+    }
+
     static double Side(double ax, double ay, double bx, double by, double x, double y) => (bx - ax) * (y - ay) - (by - ay) * (x - ax);
     static int[] Copy(int[] t) => (int[])t.Clone();
     static bool SameHouse(int[] a, int[] b) { if (HBStore.Count(a) != HBStore.Count(b)) return false; for (int i = HBSchema.HEADER; i < HBStore.At(HBStore.Count(a)); i++) if (a[i] != b[i]) return false; return true; }
 
     /// 6 x 5 m, one room and a bath: the other end of the scale.
-    static int[] Cabin()
+    public static int[] Cabin()
     {
         var h = new HouseMaker(); int g = h.Level(0, 2440, 300); h.Floor(g, 0, 0, 6000, 5000);
         int s = h.Wall(g, 0, 0, 6000, 0, true), e = h.Wall(g, 6000, 0, 6000, 5000, true); h.Wall(g, 6000, 5000, 0, 5000, true); int w = h.Wall(g, 0, 5000, 0, 0, true);
@@ -194,6 +263,7 @@ public static class Services
             if (hand) Console.WriteLine("  (has hand-laid parts: not checked)"); else foreach (var x in Check(t, what, HBServices.Loose(p.W))) { Console.WriteLine("  WRONG " + x); rc = 1; }
             var again = Run(t, what); if (again.Ops != 0) { Console.WriteLine($"  WRONG pressing again changed {again.Ops}"); rc = 1; }
         }
+        Schedule(t);
         int Boxes(int from, int to) { var b = new int[400 * HBGeom.BSTRIDE]; int n = 0; for (int i = 0; i < HBStore.Count(t); i++) { int o = HBStore.At(i), k = t[o + 1]; bool line = k == HBSchema.K_PLUMBING || (k == HBSchema.K_ELECTRICAL && t[o + 9] == 0); int c = k < HBSchema.K_ELECTRICAL ? 0 : line ? 2 : 1; if (c >= from && c <= to) n += HBProps.RecordParts(t, o, b, 0); } return n; }
         Console.WriteLine($"now {HBStore.Count(t)} records, {HBPack.Pack(t).Length} bytes; drawn parts: house {Boxes(0, 0)}, outlets, switches, lights and panel {Boxes(1, 1)}, lines in x-ray {Boxes(2, 2)}");
         if (to != null) System.IO.File.WriteAllText(to, LayoutJson.Write(t, name));
@@ -202,10 +272,10 @@ public static class Services
 
     public static int Random(int tries, int only, string to)
     {
-        var gaps = new List<int>(); int wide = 0, wrong = 0, soft = 0, loose = 0, max = 0, refused = 0, drop = 0; var codes = new SortedDictionary<string, int>();
-        for (int k = only >= 0 ? only : 0; k < (only >= 0 ? only + 1 : tries); k++)
+        var gaps = new List<int>(); int wide = 0, wrong = 0, soft = 0, dark = 0, tight = 0, loose = 0, max = 0, refused = 0, drop = 0; var codes = new SortedDictionary<string, int>();
+        for (int k = only >= 0 ? only : 0; k < (only >= 0 ? only + 1 : tries); k++) foreach (bool rich in new[] { false, true })
         {
-            int[] t; try { t = House(k); } catch (Exception) { if (only >= 0) throw; drop++; continue; }
+            int[] t; try { t = House(k, rich); } catch (Exception) { if (only >= 0) throw; drop++; continue; }
             var bad = new List<string>();
             foreach (int what in new[] { HBServices.PLUMBING, HBServices.ELECTRIC })
             {
@@ -213,7 +283,7 @@ public static class Services
                 try { p = Run(t, what); } catch (Exception e) { bad.Add(e.ToString()); break; }
                 if (only >= 0) Console.WriteLine(p.Say);
                 if (p.Code != HBServices.READY) { refused++; codes[p.Say] = codes.GetValueOrDefault(p.Say) + 1; continue; }
-                loose += HBServices.Loose(p.W); if (HBServices.Loose(p.W) > 0 && only < 0) codes[$"left out in house {k}, {(what == 1 ? "wiring" : "plumbing")}"] = HBServices.Loose(p.W);
+                loose += HBServices.Loose(p.W); if (HBServices.Loose(p.W) > 0 && only < 0) codes[$"left out in house {k}{(rich ? " rich" : "")}, {(what == 1 ? "wiring" : "plumbing")}"] = HBServices.Loose(p.W);
                 bad.AddRange(Check(t, what, HBServices.Loose(p.W)));
                 if (!HBRules.CheckAll(t)) bad.Add("a record breaks the rules");
                 if (Run(t, what, false, true, 50).Ops != 0) bad.Add("pressing again, in smaller steps, changed something");
@@ -224,22 +294,25 @@ public static class Services
                 t = after;
                 var u2 = HBStore.Create(HBStore.Capacity(t), 0, 100); if (HBPack.Unpack(HBPack.Pack(t), u2) != 0 || !SameHouse(t, u2)) bad.Add("packing lost something");
             }
+            // the kernel's measurements against the slower ones made for the comparison with older builds
+            var seen = Look(t).m; var sum = WiringBench.Measure(t); if (Math.Abs(seen[HBWiring.CABLE] - sum.Cable) > 50 + sum.Cable * .01 || Math.Abs(seen[HBWiring.HOT_PIPE] - sum.Hot) > 200) bad.Add($"measured {seen[HBWiring.CABLE]} mm of cable and {seen[HBWiring.HOT_PIPE]} of hot pipe, not {sum.Cable:F0} and {sum.Hot:F0}");
             max = Math.Max(max, HBStore.Count(t));
             if (only >= 0) foreach (var b in bad.Where(b => b.EndsWith(")"))) Console.WriteLine("  " + b);
-            soft += bad.RemoveAll(b => b.Contains("(soft)")); int gap = bad.RemoveAll(b => b.Contains("(spacing)")); wide += gap; if (gap > 0 && only < 0 && gaps.Count < 12) gaps.Add(k);
-            if (bad.Count > 0) { wrong++; if (wrong <= 12 || only >= 0) { Console.WriteLine($"house {k}:"); foreach (var b in bad.Take(only >= 0 ? 99 : 4)) Console.WriteLine("  " + b); } }
-            if (to != null && only >= 0) System.IO.File.WriteAllText(to, LayoutJson.Write(t, "random " + k));
+            soft += bad.RemoveAll(b => b.Contains("(soft)")); dark += bad.RemoveAll(b => b.Contains("(dark)")); tight += bad.RemoveAll(b => b.Contains("(tight)")); int gap = bad.RemoveAll(b => b.Contains("(spacing)")); wide += gap; if (gap > 0 && only < 0 && gaps.Count < 12) gaps.Add(k);
+            if (bad.Count > 0) { wrong++; if (wrong <= 12 || only >= 0) { Console.WriteLine($"house {k}{(rich ? " rich" : "")}:"); foreach (var b in bad.Take(only >= 0 ? 99 : 4)) Console.WriteLine("  " + b); } }
+            if (to != null && only >= 0) System.IO.File.WriteAllText(rich ? to.Replace(".json", ".rich.json") : to, LayoutJson.Write(t, "random " + k));
         }
-        Console.WriteLine($"{(wrong == 0 ? "ok   " : "WRONG")} {tries} random houses ({drop} not buildable): {wrong} with faults, {refused} presses refused, {loose} devices or fixtures left out, {soft} doors without a switch, {wide} walls with a gap over 6 ft [{string.Join(' ', gaps)}], most records {max}");
+        Console.WriteLine($"{(wrong == 0 ? "ok   " : "WRONG")} {tries} random houses, each plain and rich ({drop} not buildable): {wrong} with faults, {refused} presses refused, {loose} devices or fixtures left out, {soft} appliances without an outlet of their own, {dark} lights without a switch, {tight} panels with something in front, {wide} walls with a gap over 6 ft [{string.Join(' ', gaps)}], most records {max}");
         foreach (var c in codes.Take(25)) Console.WriteLine($"  {c.Key}: {c.Value}");
         return wrong == 0 ? 0 : 1;
     }
 
     /// One to three storeys, rooms cut at random, doors, windows, fixtures; upper storeys may be smaller,
     /// walls need not line up, and the whole may stand at an angle.
-    public static int[] House(int seed)
+    public static int[] House(int seed, bool rich = false)
     {
-        var r = new Random(seed); var h = new HouseMaker(HBGrid.SQUARE, 100);
+        var r2 = new Random(seed + 1000000); List<(int g, int x, int y, int w, int d)> below = null; // rich: also stairs, room tags and the newer furniture, on top of the same house
+        Random main = new(seed), r = main; var h = new HouseMaker(HBGrid.SQUARE, 100);
         int W = r.Next(50, 150) * 100, D = r.Next(45, 110) * 100, storeys = seed % 3 == 0 ? 1 : seed % 3 == 1 ? 2 : r.Next(2, 4), turn = seed % 5 == 4 ? 30 * r.Next(1, 12) : 0;
         double c = HBStore.Cos(turn), n = HBStore.Sin(turn);
         int X(double x, double y) => HBGrid.Round(x * c - y * n); int Y(double x, double y) => HBGrid.Round(x * n + y * c);
@@ -267,6 +340,13 @@ public static class Services
             foreach (int wall in outer) for (int k = 0; k < 4; k++) { int w = r.Next(6, 22) * 100, len = (int)HBStore.WallLength(h.T, HBStore.Find(h.T, wall)), at = r.Next(2, Math.Max(3, (len - w) / 100)) * 100; int sill = r.Next(5) == 0 ? 0 : r.Next(6, 14) * 100; if (Fit(wall, at, w)) h.Open(wall, at, w, HBSchema.OP_WINDOW, Math.Min(1200, 2300 - sill), sill); }
             (double x, double y, double w, double d) hole = default; // nothing stands in the hole of the stairs
             if (lv > 0 && turn == 0) { var q = rooms[r.Next(rooms.Count)]; if (q.w > 2600 && q.d > 2600) { int vx = q.x + (r.Next(2) == 0 ? 0 : 500); h.Floor(g, vx, q.y, vx + 1500, q.y + 2400, true); hole = (vx + 750, q.y + 1200, 750, 1200); } }
+            if (rich && lv > 0 && turn == 0 && hole.w > 0)
+            {
+                // a stair up into the hole, when it lies over one room of the storey below
+                var into = below.FirstOrDefault(b => hole.x - 750 >= b.x && hole.x + 750 <= b.x + b.w && hole.y - 1200 >= b.y && hole.y + 1200 <= b.y + b.d);
+                if (into.w > 0) h.Stair(into.g, (int)hole.x - 250, (int)(hole.y - 1100), 90, 900, 2300, 14);
+            }
+            below = rooms.Select(q => (g, q.x, q.y, q.w, q.d)).ToList();
             foreach (var q in rooms)
             {
                 var put = new List<(double, double, double, double)>(); if (hole.w > 0) put.Add(hole);
@@ -289,6 +369,15 @@ public static class Services
                 else if (what == 2) { Put(HBSchema.FU_BED); Put(HBSchema.FU_WARDROBE); }
                 else if (what == 3) { Put(HBSchema.FU_SOFA); Put(HBSchema.FU_DESK); }
                 else if (what == 4 && r.Next(3) == 0) { Put(HBSchema.FU_WATER_HEATER); Put(HBSchema.FU_WASHER); Put(HBSchema.FU_DRYER); }
+                if (!rich) continue;
+                int mx = X(q.x + q.w * .5, q.y + q.d * .5), my = Y(q.x + q.w * .5, q.y + q.d * .5); r = r2; // the plain house keeps its own dice
+                if (r.Next(2) == 0) { var tag = HBEdit.NewBatch(1); int o = HBEdit.Add(tag, HBEdit.OP_PUT, 0, HBSchema.K_ROOM, g); tag[o + 3] = mx; tag[o + 4] = my; tag[o + 5] = r.Next(HBSchema.USES); if (HBEdit.Apply(h.T, tag, HBEdit.NewBatch(1)) != 0) throw new Exception("tag refused"); }
+                if (what == 1 && lv == 0) { Put(HBSchema.FU_MICROWAVE); Put(HBSchema.FU_RANGE_HOOD); if (r.Next(2) == 0) h.Put(g, HBSchema.FU_ISLAND, mx, my, turn); }
+                else if (r.Next(3) == 0) h.Put(g, HBSchema.FU_CEILING_FAN, mx, my, turn);
+                foreach (int type in new[] { HBSchema.FU_FURNACE, HBSchema.FU_HEAT_PUMP, HBSchema.FU_TREADMILL, HBSchema.FU_WORKBENCH, HBSchema.FU_CAR, HBSchema.FU_BUNK_BED, HBSchema.FU_TV, HBSchema.FU_STOOL, HBSchema.FU_CRIB }) if (r.Next(12) == 0) Put(type);
+                // any look: gas or electric, with a sink or without
+                for (int i = 0; i < HBStore.Count(h.T); i++) { int o = HBStore.At(i); if (h.T[o + 1] == HBSchema.K_FURNITURE && h.T[o + 2] == g) h.T[o + HBSchema.U_STYLE] = r.Next(HBCatalog.Styles(h.T[o + HBSchema.U_TYPE])); }
+                r = main;
             }
         }
         return h.T;

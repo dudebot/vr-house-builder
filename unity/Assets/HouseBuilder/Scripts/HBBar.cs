@@ -13,12 +13,15 @@ using VRC.SDKBase;
 public class HBBar : UdonSharpBehaviour
 {
     // items, in the order the editor builds them
-    public const int I_TOOL = 0, I_KIND = 7, I_SLOT = 66, I_BEFORE = 69, I_UNDO = 70, I_REDO = 71, I_DOWN = 72, I_UP = 73, I_FLOOR = 74, I_ABOVE = 75, I_AWAY = 76, I_WAKE = 77,
-        I_ALLOW = 78, I_REFUSE = 79, I_FLOORNO = 80, FLOORNOS = 9, I_ASK = 89, I_OFFER = 90, I_THIRD = 91, I_ASLEEP = 92, I_PICK = 93, I_LESS = 94, I_MORE = 95, I_PANEL = 96, I_SAME = 97, I_TURN = 98, I_TABD = 99, I_TABV = 102, I_ASKSLOT = 105, I_ASKCOPY = 106, I_EMPTY = 107, ITEMS = 108, ARRAY = 108;
+    const int KINDS = 84;                                      // of all tools that have more than one, and the angle of the beam; Editor/HouseBuilderBar.cs counts them
+    public const int I_TOOL = 0, I_KIND = HBMenu.TOOLS, I_SLOT = I_KIND + KINDS, I_BEFORE = I_SLOT + 3, I_UNDO = I_SLOT + 4, I_REDO = I_SLOT + 5, I_DOWN = I_SLOT + 6, I_UP = I_SLOT + 7, I_FLOOR = I_SLOT + 8, I_ABOVE = I_SLOT + 9, I_AWAY = I_SLOT + 10, I_WAKE = I_SLOT + 11,
+        I_ALLOW = I_SLOT + 12, I_REFUSE = I_SLOT + 13, I_FLOORNO = I_SLOT + 14, FLOORNOS = 9, I_ASK = I_SLOT + 23, I_OFFER = I_SLOT + 24, I_THIRD = I_SLOT + 25, I_ASLEEP = I_SLOT + 26, I_PICK = I_SLOT + 27, I_LESS = I_SLOT + 28, I_MORE = I_SLOT + 29, I_PANEL = I_SLOT + 30, I_SAME = I_SLOT + 31,
+        I_TURN = I_SLOT + 32, I_TABD = I_SLOT + 33, I_TABV = I_SLOT + 36, I_ASKSLOT = I_SLOT + 39, I_ASKCOPY = I_SLOT + 40, I_EMPTY = I_SLOT + 41, ITEMS = I_SLOT + 42;
+    public const int ARRAY = 136; // ITEMS in HBBar.shader, a multiple of 4. Together with a quarter of it for _Look it has to fit into the 256 vectors an older Quest allows
     public const int PANEL_LETTERS = 420, OFFER_LETTERS = 70; // of the text mesh
-    const float TOOL = 84, TOOL_STEP = 92, KIND_STEP = 96, SIDE = 72, SIDE_STEP = 79, LINE = 88;
+    const float TOOL = 84, TOOL_STEP = 90, KIND_STEP = 96, SIDE = 72, SIDE_STEP = 79, LINE = 88;
     const float LOW = 12, KINDS_Y = 149;                       // desktop: units from the bottom edge
-    const int ACROSS = 9;                                      // kinds in one row
+    const int ACROSS = 9, LINES = 3;                           // kinds in one row; VR: rows of pieces to be seen at once
     const float UNIT = 0.00085f;                               // VR: metres per unit for a player with eyes at 1.6 m
     const float ASIDE = 62f;                                   // degrees from straight ahead once a tool is picked: its inner edge stays 35 degrees off
     const float AHEAD = 0.55f, BELOW = 0.62f, SLOPE = 48.4f; // like a desk: under the line from a hand to the floor a few metres off
@@ -35,6 +38,7 @@ public class HBBar : UdonSharpBehaviour
     [HideInInspector] public int hover = -1; // item under the beam, -1 none
 
     private Vector4[] _place, _look;         // as drawn
+    private Vector4[] _packed;               // _look as the shader takes it, four items to a vector
     private Vector4[] _placeTo, _lookTo;     // where it is going
     private MaterialPropertyBlock _block;
     private bool _moving, _ready, _onBar, _vr, _hasPanel;
@@ -63,7 +67,7 @@ public class HBBar : UdonSharpBehaviour
     {
         if (_ready) return;
         _ready = true;
-        _place = new Vector4[ARRAY]; _look = new Vector4[ARRAY]; _placeTo = new Vector4[ARRAY]; _lookTo = new Vector4[ARRAY];
+        _place = new Vector4[ARRAY]; _look = new Vector4[ARRAY]; _placeTo = new Vector4[ARRAY]; _lookTo = new Vector4[ARRAY]; _packed = new Vector4[ARRAY / 4];
         _block = new MaterialPropertyBlock();
         int n = (PANEL_LETTERS + OFFER_LETTERS) * 4;
         _verts = new Vector3[n]; _uvs = new Vector2[n]; _halves = new Vector2[n]; _tints = new Color[n];
@@ -160,6 +164,7 @@ public class HBBar : UdonSharpBehaviour
         if (hover >= 0)
         {
             int c = cmds[hover], a = args[hover];
+            if (c == HBMenu.CMD_KINDSTEP) a *= ACROSS; // the arrows beside the pieces go on by a row
             _place[hover].z *= 0.88f; _moving = true; // it gives a little under the finger
             hand.Do(c, a);
             if (c == HBMenu.CMD_TOOL || c == HBMenu.CMD_KIND || c == HBMenu.CMD_ROW) _picked = true;
@@ -214,7 +219,7 @@ public class HBBar : UdonSharpBehaviour
         {
             bool chosen = on && i == _tool;
             // grows upward, so it never leaves the screen
-            Put(I_TOOL + i, (i - 3) * TOOL_STEP, chosen && !_vr ? y + TOOL * 0.06f : y, chosen ? 1.15f : 1, 1, chosen, i == HBMenu.T_DELETE ? 1 : 0, false);
+            Put(I_TOOL + i, (i - (HBMenu.TOOLS - 1) * 0.5f) * TOOL_STEP, chosen && !_vr ? y + TOOL * 0.05f : y, chosen ? 1.12f : 1, 1, chosen, i == HBMenu.T_DELETE ? 1 : 0, false);
         }
     }
 
@@ -233,7 +238,7 @@ public class HBBar : UdonSharpBehaviour
         else if (third) Put(I_THIRD, 0, KINDS_Y, 1, 1, false, 0, false);
         if (!hand.building) { Put(I_WAKE, 0, LOW + 26, 1, 1, false, 0, false); return; }
         Tools(LOW + TOOL * 0.5f, true);
-        float side = 3 * TOOL_STEP + TOOL * 0.5f + 26 + SIDE * 0.5f, low = LOW + SIDE * 0.5f;
+        float side = (HBMenu.TOOLS - 1) * 0.5f * TOOL_STEP + TOOL * 0.5f + 18 + SIDE * 0.5f, low = LOW + SIDE * 0.5f;
         Put(I_FLOOR, -side - 2 * SIDE_STEP - 24, low, 1, 1, false, 0, false);
         FloorNo(-side - 2 * SIDE_STEP - 24, low);
         if (hand.untouched) Put(I_EMPTY, -side - SIDE_STEP * 0.5f, low, 1, 1, false, 0, false); // nothing to undo yet
@@ -322,7 +327,7 @@ public class HBBar : UdonSharpBehaviour
         for (int i = 0; i < n; i++) Put(i == HBMenu.SLOTS ? I_BEFORE : I_SLOT + i, (i - (n - 1) * 0.5f) * KIND_STEP, y, hand.slot == i ? 1.1f : 1, 1, hand.slot == i, 0, Full(i));
     }
 
-    /// VR: everything is a tile to pull on. Furniture shows all its pieces at once, so each is one pull away.
+    /// VR: everything is a tile to pull on. Furniture shows three rows of its pieces at once, the arrows beside them bring the others.
     private void Room()
     {
         bool on = hand.building;
@@ -364,16 +369,22 @@ public class HBBar : UdonSharpBehaviour
             int row = HBMenu.RowOf(_kind), start = HBMenu.RowFirst(row), count = HBMenu.RowLength(row), lines = (count + ACROSS - 1) / ACROSS;
             for (int i = 0; i < 3; i++) Put(I_TABV + i, (i - 1) * 140, y - 6, 1, 1, i == row, 0, false);
             y += 76;
-            // The pieces are three lines, each one pull away, but only while the beam is on the bar: all the time they
+            // Three lines of pieces, each one pull away, but only while the beam is on the bar: all the time they
             // would hide the very floor the furniture goes on. The line with the chosen piece is always the lowest.
             int home = (_kind - start) / ACROSS;
+            if (lines > LINES)
+            {
+                float edge = ACROSS * 0.5f * KIND_STEP + 18;
+                Put(I_LESS, -edge, y, 1, 1, false, 0, false);
+                Put(I_MORE, edge, y, 1, 1, false, 0, false);
+            }
             for (int k = 0; k < count; k++)
             {
                 int line = (k / ACROSS - home + lines) % lines, inLine = Mathf.Min(ACROSS, count - k / ACROSS * ACROSS);
-                if (line > 0 && !_wide) continue;
+                if (line >= LINES || (line > 0 && !_wide)) continue;
                 Kind(first + start + k, start + k, (k % ACROSS - (inLine - 1) * 0.5f) * KIND_STEP, y + line * LINE, 1, start + k == _kind);
             }
-            return y + (_wide ? lines : 1) * LINE;
+            return y + (_wide ? Mathf.Min(lines, LINES) : 1) * LINE;
         }
         if (_tool == HBMenu.T_HOUSE) n++; // the angle of the beam matters in VR only
         int across = n > ACROSS ? (n + 1) / 2 : n;
@@ -432,12 +443,21 @@ public class HBBar : UdonSharpBehaviour
     private void Send()
     {
         _block.SetVectorArray("_Place", _place);
-        _block.SetVectorArray("_Look", _look);
+        for (int i = 0; i < ARRAY; i += 4) _packed[i / 4] = new Vector4(Pack(i), Pack(i + 1), Pack(i + 2), Pack(i + 3));
+        _block.SetVectorArray("_Look", _packed);
         _block.SetFloat("_Hud", _vr ? 0 : 1);
         _block.SetFloat("_Fade", _fade);
         skin.SetPropertyBlock(_block);
         letters.SetPropertyBlock(_block);
         letters.enabled = _place[I_PANEL].w > 0 || _place[I_OFFER].w > 0;
+    }
+
+    /// Chosen and pointed at in 256 steps each, tone and state, in one number: HBBar.shader takes it apart, HBTapMenu makes the same.
+    private float Pack(int i)
+    {
+        if (i >= ITEMS || _place[i].w < 0.004f) return 0;
+        Vector4 l = _look[i];
+        return l.z + (l.w > 0.5f ? 4 : 0) + 8 * Mathf.Round(l.x * 255) + 2048 * Mathf.Round(l.y * 255);
     }
 
     // ---------------------------------------------------------------- VR: standing in reach

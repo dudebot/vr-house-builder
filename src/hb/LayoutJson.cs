@@ -13,6 +13,8 @@ public static class LayoutJson
         var s = new StringBuilder();
         s.Append("{\n  \"format\": \"" + Format + "\",\n  \"version\": 1,\n  \"units\": \"mm\",\n  \"name\": " + JsonSerializer.Serialize(name) + ",\n");
         s.Append($"  \"grid\": {{ \"kind\": \"{(t[HBSchema.GRID_KIND] == HBGrid.HEX ? "hex" : "square")}\", \"size\": {t[HBSchema.GRID_SIZE]} }},\n");
+        if (t[HBSchema.NORTH] != 0) s.Append($"  \"north\": {t[HBSchema.NORTH]},\n");
+        if (t[HBSchema.WANTS] != 0) s.Append($"  \"services\": {t[HBSchema.WANTS]},\n");
         for (int k = 1; k < HBSchema.KINDS; k++)
         {
             s.Append($"  \"{HBSchema.KindName(k)}\": [");
@@ -29,6 +31,7 @@ public static class LayoutJson
                 {
                     var words = HBSchema.EnumNames(k, HBSchema.F + f);
                     int v = t[o + HBSchema.F + f];
+                    if (v == 0 && HBSchema.Optional(k, HBSchema.F + f)) continue;
                     s.Append($", \"{names[f]}\": ").Append(words == "" ? v.ToString() : "\"" + words.Split(',')[v] + "\"");
                 }
                 if (t[o + HBSchema.R_AUTO] == 1 && k >= HBSchema.K_FURNITURE) s.Append(", \"auto\": 1"); // drawn by HBServices
@@ -51,6 +54,8 @@ public static class LayoutJson
         if (g.GetProperty("kind").GetString() is not ("square" or "hex")) throw new FormatException("unknown grid kind");
         if (g.GetProperty("size").GetInt32() is < 10 or > 2000) throw new FormatException("grid size out of range");
         var t = HBStore.Create(Capacity, g.GetProperty("kind").GetString() == "hex" ? HBGrid.HEX : HBGrid.SQUARE, g.GetProperty("size").GetInt32());
+        if (root.TryGetProperty("north", out var north)) t[HBSchema.NORTH] = north.GetInt32() is >= 0 and < 360 ? north.GetInt32() : throw new FormatException("north must be 0 to 359");
+        if (root.TryGetProperty("services", out var wants)) t[HBSchema.WANTS] = wants.GetInt32() & 3;
         var rec = new int[HBSchema.STRIDE];
         int top = 0;
         for (int k = 1; k < HBSchema.KINDS; k++)
@@ -65,7 +70,7 @@ public static class LayoutJson
                 for (int f = 0; f < names.Length; f++)
                 {
                     var words = HBSchema.EnumNames(k, HBSchema.F + f);
-                    var v = e.GetProperty(names[f]);
+                    if (!e.TryGetProperty(names[f], out var v)) { if (HBSchema.Optional(k, HBSchema.F + f)) continue; throw new KeyNotFoundException($"{HBSchema.KindName(k)} {rec[0]}: {names[f]} is missing"); }
                     int n = words == "" ? v.GetInt32() : Array.IndexOf(words.Split(','), v.GetString());
                     if (n < 0 && words != "") throw new FormatException($"{HBSchema.KindName(k)} {rec[0]}: unknown {names[f]} \"{v}\"");
                     rec[HBSchema.F + f] = n;

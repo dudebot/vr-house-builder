@@ -20,7 +20,7 @@ public class HBHouse : UdonSharpBehaviour
     public const int CAPACITY = 1000;
     const int MAX_EVENT = 15000;      // a network event carries at most 16 KB
     const int HISTORY = 60;
-    const int LOG_BYTES = 675;        // 900 characters a line in the log
+    const int LOG_LINE = 900;         // characters of the house code in one line of the log
     const float PUBLISH_AFTER = 1.5f;
 
     public HBView view;
@@ -73,7 +73,8 @@ public class HBHouse : UdonSharpBehaviour
     private bool _routeReady, _rolling;      // _rolling: half a wiring is being taken back
     private int _routeBase;                  // the house this press belongs to
     [NonSerialized] public int routed, outdated; // bits: 1 wiring, 2 pipes: drawn by this player's press, and no longer up to date
-    private byte[] _log = new byte[0];
+    private string _log = "";
+    private int _wanted, _routeWhat;         // services as in HBSchema.WANTS: to draw for a house that came without its lines; and what this press draws
     private int _logLine;
 
     private void Start()
@@ -104,8 +105,9 @@ public class HBHouse : UdonSharpBehaviour
         if (_loaded || _taking || !Networking.IsOwner(gameObject)) return;
         if (_snapshot.Length > 0) OnDeserialization();
         if (_loaded) return;
-        if (HBPack.Unpack(HBPack.FromText(sampleCode), table) != HBPack.OK) _Blank();
+        if (HBCode.Read(sampleCode, table) != HBPack.OK) _Blank();
         HBSync.NewBaseline(table, 0);
+        Want();
         _loaded = true;
         _fresh = !_touched;
         Changed();
@@ -263,7 +265,7 @@ public class HBHouse : UdonSharpBehaviour
                 int k = table[o + HBSchema.KIND];
                 if ((k != HBSchema.K_ELECTRICAL && k != HBSchema.K_PLUMBING && k != HBSchema.K_FURNITURE) || table[o + HBSchema.R_AUTO] != 1) return false;
             }
-            else return false;
+            else if (ops[p + 1 + HBSchema.F] != table[HBSchema.GRID_KIND] || ops[p + 2 + HBSchema.F] != table[HBSchema.GRID_SIZE] || ops[p + 3 + HBSchema.F] != table[HBSchema.NORTH]) return false; // only what is wanted
         }
         return true;
     }
@@ -426,6 +428,7 @@ public class HBHouse : UdonSharpBehaviour
         if (!_loaded) { _FirstHouse(); return; }
         HBSync.NewBaseline(table, _snapshot.Length >= HBPack.HEAD ? HBPack.BaselineOf(_snapshot) : 0);
         _lost = false;
+        Want(); // the last referee may have left before they were drawn
         Changed();
         Publish();
     }
@@ -503,6 +506,7 @@ public class HBHouse : UdonSharpBehaviour
         table[HBSchema.REVISION] = 1;
         table[HBSchema.BASELINE] = baseline;
         HBSync.NewBaseline(table, baseline);
+        Want();
         _loaded = true;
         Changed();
         Publish();
@@ -515,7 +519,7 @@ public class HBHouse : UdonSharpBehaviour
         _keptCount++;
     }
 
-    public void _LoadSample() { SendHouse(HBPack.FromText(sampleCode)); }
+    public void _LoadSample() { TakeCode(sampleCode); }
 
     /// Steps back through the houses that were replaced. Only the referee has them.
     public void _BringBack()
@@ -686,10 +690,42 @@ public class HBHouse : UdonSharpBehaviour
         if (!_loaded) { Say("The house is still loading."); return; }
         if (Shut()) return;
         if (_working != 0) { Say("Still drawing the last one."); return; }
+        RouteStart(3);
+    }
+
+    /// A house code leaves out what HBServices drew and only says that it is wanted. The referee draws it again, once.
+    private void Want()
+    {
+        _wanted = HBCode.Missing(table);
+        if (_wanted != 0) SendCustomEventDelayedFrames(nameof(_DrawWanted), 5); // a step of an older press may still be on its way
+    }
+
+    public void _DrawWanted()
+    {
+        int what = _wanted;
+        _wanted = 0;
+        if (what == 0 || !_loaded || _taking || _working != 0 || !Networking.IsOwner(gameObject)) return;
+        // Taken back and asked for again as the first part of the step, so that its undo ends without. The taking back
+        // itself is no step of the player's.
+        if (Answer(SetWants(HBCode.Wants(table) - what, 0)) == HBRules.OK && _doneCount > 0) _doneCount--;
+        RouteStart(what);
+        SetWants(table[HBSchema.WANTS] | what, _routeGroup);
+    }
+
+    private int SetWants(int bits, int group)
+    {
+        int[] ops = HBEdit.NewBatch(1);
+        HBEdit.AddHeader(ops, table[HBSchema.GRID_KIND], table[HBSchema.GRID_SIZE], table[HBSchema.NORTH], bits);
+        return SubmitGroup(ops, group);
+    }
+
+    private void RouteStart(int what)
+    {
+        _routeWhat = what; _routeGood = false;
         if (_serviceMemory == null) { _serviceMemory = HBServices.New(); _serviceOps = HBEdit.NewBatch(ROUTE_OPS); }
         _routeGroup = NewGroup("wiring and pipes"); _routeSaid = ""; _routeChanges = 0; _rolling = false; _routeBase = table[HBSchema.BASELINE];
-        Say("Drawing pipes and wiring...");
-        RoutePart(HBServices.PLUMBING);
+        Say(what == 3 ? "Drawing pipes and wiring..." : what == 1 ? "Drawing pipes..." : "Drawing wiring...");
+        RoutePart((what & 1) != 0 ? HBServices.PLUMBING : HBServices.ELECTRIC);
     }
 
     private void RoutePart(int what)
@@ -733,6 +769,14 @@ public class HBHouse : UdonSharpBehaviour
             if (code == -1 && Time.time - _openSince < 5f) { SendCustomEventDelayedFrames(nameof(_RouteStep), 2); return; }
             if (code != HBRules.OK) { RouteBack(code == LOCKED ? OnlyOne() : code == -1 ? "No answer from the host. Try again." : "The house changed meanwhile. Press again."); return; }
         }
+        int bit = _working == HBServices.PLUMBING ? 1 : 2;
+        if ((table[HBSchema.WANTS] & bit) == 0)
+        {
+            _routeTag = SetWants(table[HBSchema.WANTS] | bit, _routeGroup); // the house has it from now on
+            if (_routeTag < 0) { RouteBack("That did not work. Try again."); return; }
+            SendCustomEventDelayedFrames(nameof(_RouteStep), 2);
+            return;
+        }
         _serviceOps[0] = 0;
         if (HBServices.NextBatch(_serviceMemory, _serviceOps) == 0)
         {
@@ -753,12 +797,17 @@ public class HBHouse : UdonSharpBehaviour
     {
         bool pipes = _working == HBServices.PLUMBING;
         if (good) { routed |= _working; outdated &= ~_working; } else Debug.Log("HB no: " + (pipes ? "pipes: " : "wiring: ") + said);
-        if (pipes) { _routeSaid = said; _routeGood = good; RoutePart(HBServices.ELECTRIC); return; }
+        if (pipes)
+        {
+            _routeSaid = said; _routeGood = good;
+            if ((_routeWhat & 2) != 0) { RoutePart(HBServices.ELECTRIC); return; }
+        }
+        bool wires = !pipes && good;
         _working = 0;
-        string s = !good && !_routeGood ? "" : good && _routeGood ? "Pipes and wiring drawn. " : good ? "Wiring drawn. " : "Pipes drawn. ";
-        if (good && _routeGood && _routeChanges == 0) s = "Pipes and wiring are up to date. ";
+        string s = !wires && !_routeGood ? "" : wires && _routeGood ? "Pipes and wiring drawn. " : wires ? "Wiring drawn. " : "Pipes drawn. ";
+        if (wires && _routeGood && _routeChanges == 0) s = "Pipes and wiring are up to date. ";
         if (_routeSaid.Length > 0) s += "Pipes: " + _routeSaid + ". ";
-        if (said.Length > 0) s += "Wiring: " + said + ". ";
+        if (!pipes && said.Length > 0) s += "Wiring: " + said + ". ";
         Say(s + "Only a picture for learning.");
         hand.HouseChanged();
     }
@@ -805,16 +854,16 @@ public class HBHouse : UdonSharpBehaviour
     public void _WriteLog()
     {
         if (_logLine > 0) return;
-        _log = HBPack.Pack(table);
+        _log = HBCode.Write(table, 1);
         _logLine = 1;
         _LogNext();
     }
 
     public void _LogNext()
     {
-        int lines = (_log.Length + LOG_BYTES - 1) / LOG_BYTES;
-        int from = (_logLine - 1) * LOG_BYTES;
-        Debug.Log("HOUSE " + _logLine + "/" + lines + " " + HBPack.ToText(_log, from, Mathf.Min(LOG_BYTES, _log.Length - from)));
+        int lines = (_log.Length + LOG_LINE - 1) / LOG_LINE;
+        int from = (_logLine - 1) * LOG_LINE;
+        Debug.Log("HOUSE " + _logLine + "/" + lines + " " + _log.Substring(from, Mathf.Min(LOG_LINE, _log.Length - from)));
         _logLine++;
         if (_logLine > lines) { _logLine = 0; Say("Written to the VRChat log on this PC."); return; }
         SendCustomEventDelayedFrames(nameof(_LogNext), 2);
@@ -823,8 +872,7 @@ public class HBHouse : UdonSharpBehaviour
     /// Puts the code in the text field, where a desktop player can select and copy it.
     public void _ShowCode()
     {
-        byte[] b = HBPack.Pack(table);
-        codeField.text = HBPack.ToText(b, 0, b.Length);
+        codeField.text = HBCode.Write(table, 0);
         Say("Select the code and copy it.");
     }
 
@@ -861,9 +909,10 @@ public class HBHouse : UdonSharpBehaviour
     private void TakeCode(string code)
     {
         if (code.Length > 24000) { Say("That is not a house code."); return; }
-        byte[] b = HBPack.FromText(code);
-        if (HBPack.Check(b) != HBPack.OK) { Say("That is not a complete house code."); return; }
-        SendHouse(b);
+        int[] t = new int[table.Length];
+        int wrong = HBCode.Read(code, t);
+        if (wrong != HBPack.OK) { Say(wrong == HBPack.TOO_BIG ? "That house has too many parts for this world." : wrong == HBPack.BAD_VERSION ? "That code is from a newer house builder." : "That is not a complete house code."); return; }
+        SendHouse(HBPack.Pack(t));
     }
 
     // ---------------------------------------------------------------- telling the others

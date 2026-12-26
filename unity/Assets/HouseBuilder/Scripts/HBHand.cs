@@ -16,7 +16,7 @@ public class HBHand : UdonSharpBehaviour
     public const int AWAY = 0, IDLE = 1, HOVER = 2, PRESSED = 3, DRAGGING = 4, PINNED = 5;
     // what a press takes hold of
     public const int V_NONE = 0, V_DRAW = 1, V_WALL = 2, V_END = 3, V_OPEN = 4, V_SLIDE = 5, V_EDGE = 6, V_PIECE = 7, V_SET = 8, V_MOVE = 9,
-        V_STRETCH = 10, V_STAIR = 11, V_CLIMB = 12, V_DELETE = 13, V_HOUSE = 14, V_DEVICE = 15;
+        V_STRETCH = 10, V_STAIR = 11, V_CLIMB = 12, V_DELETE = 13, V_HOUSE = 14, V_DEVICE = 15, V_SPOT = 16; // V_SPOT: a place on the floor, for the menu of Change
     const int L_HOVER = 1, L_HELD = 2, L_THIN = 5, L_GOOD = 1, L_WAIT = 2, L_BAD = 3; // looks of marks and ghosts in HBView
     const int REACH = 300, GRID = 500, STEP = 100, GHOSTS = 40;
     const float RANGE = 25f, FAR = 40f, ABOVE = 6f;
@@ -56,6 +56,7 @@ public class HBHand : UdonSharpBehaviour
     private double _hitX, _hitY, _hitZ, _floorX, _floorY, _x, _y, _z;
     private float _hitDist, _floorDist, _wallDist;
     private bool _floor, _board;
+    private bool _hitTop;             // it lies on top of the thing, not on a side
     private RaycastHit _hit;
     private int _elev;
     private Vector3 _tip;             // where the beam ends for the eye, in the world
@@ -86,6 +87,10 @@ public class HBHand : UdonSharpBehaviour
     private bool _onlyDrag;            // the press fell beside an open menu: as a tap it does no more
     private int _parked;               // that menu's thing, while it is not known yet whether this is half of a double click
     private int _onTile = -1;          // tile of the menu that is held down
+    // begun in the menu: the thing follows the beam, or a corner stands at the tapped spot, and the next press ends it
+    private bool _carry;
+    private int _back = -1, _only;    // tool to go back to afterwards, or -1; what may be drawn: 0 both, 1 a wall, 2 a room
+    private int _spot;                // floor piece or hole at the spot pointed at, 0 = none that could be deleted
     private bool _second, _swallow;   // finishing a pinned corner; the coming release means nothing
     private int[] _was;               // the grabbed record as it was
     private int[] _many;              // records a delete stroke has crossed
@@ -151,7 +156,7 @@ public class HBHand : UdonSharpBehaviour
         if (Busy()) { if (cmd == HBMenu.CMD_UNDO) Cancel(); return; }
         if (menuOpen)
         {
-            if (cmd == HBMenu.CMD_SAME && Offered(HBMenu.TAP_SAME)) { _tileAt = Time.time; Choose(HBMenu.TAP_SAME); return; }
+            if (cmd == HBMenu.CMD_SAME && menuId > 0) { int like = menuId; CloseMenu("chosen"); Same(like); bar.Refresh(); return; }
             CloseMenu("a command");
             if (cmd == HBMenu.CMD_UNDO) return;
         }
@@ -194,11 +199,11 @@ public class HBHand : UdonSharpBehaviour
 
     public void StepTool(int way) { if (building && !Busy()) Do(HBMenu.CMD_TOOL, (tool + way + HBMenu.TOOLS) % HBMenu.TOOLS); }
 
-    /// 1 to 7. The number of the chosen tool goes back to its first kind, in Furniture to the next row at the same room.
+    /// 1 to 8. The number of the chosen tool goes back to its first kind, in Furniture to the next row at the same room.
     public void NumberKey(int i, bool shift)
     {
         if (Busy()) return;
-        bool again = building && i == tool && slots == 0;
+        bool again = building && i == tool && slots == 0 && _back < 0;
         if (shift) { if (!again) Do(HBMenu.CMD_TOOL, i); Do(HBMenu.CMD_KINDSTEP, 1); }
         else if (!again) Do(HBMenu.CMD_TOOL, i);
         else if (i == HBMenu.T_FURNITURE) Do(HBMenu.CMD_ROW, (HBMenu.RowOf(kind) + 1) % 3);
@@ -395,13 +400,24 @@ public class HBHand : UdonSharpBehaviour
         return false;
     }
 
-    /// An impatient click more must neither replace the next house nor start a room in it.
+    /// An impatient click more must neither replace the next house nor touch anything in it.
     private void Replacing()
     {
-        SetTool(HBMenu.T_BUILD);
+        SetTool(HBMenu.T_CHANGE);
         _deafUntil = Time.time + 1f;
     }
     private float _deafUntil;
+
+    /// Another house stands here: whoever comes to one changes it, and only an empty plot is there to be built on.
+    private void Meets()
+    {
+        int to = _wallCount == 0 ? HBMenu.T_BUILD : HBMenu.T_CHANGE;
+        if (stroke) Let();
+        if (to == tool) return;
+        tool = to; kind = _kinds[to]; slots = 0;
+        Fresh();
+    }
+    private int _houseIs = UNSET;
 
     /// While nobody has built anything there is nothing to lose, so there is no second question. The next press draws.
     private void StartEmpty()
@@ -528,7 +544,7 @@ public class HBHand : UdonSharpBehaviour
                 int k = t[o + HBSchema.KIND];
                 bool through = k == HBSchema.K_FURNITURE ? !rugs && t[o + HBSchema.U_TYPE] == HBSchema.FU_RUG
                     : !runs && (k == HBSchema.K_PLUMBING || (k == HBSchema.K_ELECTRICAL && t[o + HBSchema.R_TYPE] == HBSchema.EL_CABLE));
-                if (!through) { _hitId = id; _hitAt = o; _hitKind = k; _hitDist = at; break; }
+                if (!through) { _hitId = id; _hitAt = o; _hitKind = k; _hitDist = at; _hitTop = _hit.normal.y > 0.7f; break; }
             }
             // other floors, the ground, a rug: the beam goes on behind the surface
             a = _hit.point + dir * 0.01f;
@@ -579,7 +595,7 @@ public class HBHand : UdonSharpBehaviour
             int o = _empties[i];
             if (t[o + HBSchema.KIND] == HBSchema.K_FLOOR)
             {
-                if (tool != HBMenu.T_DELETE || !_floor || _hitId > 0) continue;
+                if ((tool != HBMenu.T_DELETE && tool != HBMenu.T_CHANGE) || !_floor || _hitId > 0) continue;
                 if (_floorX > t[o + HBSchema.X0] && _floorX < t[o + HBSchema.X1] && _floorY > t[o + HBSchema.Y0] && _floorY < t[o + HBSchema.Y1]) return o;
                 continue;
             }
@@ -599,23 +615,30 @@ public class HBHand : UdonSharpBehaviour
     private void Target()
     {
         int[] t = house.table;
-        verb = V_NONE; _id = 0; _thing = 0; _end = -1; _miss = "";
+        verb = V_NONE; _id = 0; _thing = 0; _end = -1; _miss = ""; _spot = 0;
         if (_board) { if (tool == HBMenu.T_HOUSE) verb = V_HOUSE; else _miss = "That is the board."; return; }
-        bool slab = _hitKind == HBSchema.K_FLOOR, draws = tool == HBMenu.T_BUILD;
+        bool slab = _hitKind == HBSchema.K_FLOOR, draws = tool == HBMenu.T_BUILD, change = tool == HBMenu.T_CHANGE;
         int k = slab ? 0 : _hitKind, o = _hitAt;
         bool ground = k == 0 && (_floor || slab);
         double fx = _floor ? _floorX : _hitX, fy = _floor ? _floorY : _hitY;
         if (k != 0) _thing = t[o];
-        if (k == HBSchema.K_WALL && draws && (_hitZ < 300 || NearJoint(o))) { k = 0; ground = true; fx = _hitX; fy = _hitY; }
+        // A wall is a wall from its foot to its top. Only with Build, and only where walls meet, its foot and its top are
+        // where the next room begins: from above a corner is nothing but wall. A tap there still opens the wall's menu.
+        if (k == HBSchema.K_WALL && (draws || change) && NearJoint(o) && draws && (_hitTop || _hitZ < 300)) { k = 0; ground = true; fx = _hitX; fy = _hitY; }
 
-        // things without a solid: in Build only near their rim, so that a doorway can be drawn through
-        if (_emptyCount > 0 && (draws || k == 0))
+        // things without a solid: in Change and Build only near their rim, so that a doorway can be looked and drawn through
+        if (_emptyCount > 0 && (draws || change || k == 0))
         {
             int e = Empty(tool == HBMenu.T_DOOR || tool == HBMenu.T_WINDOW || tool == HBMenu.T_DELETE ? 0 : 250);
             if (e >= 0)
             {
                 _thing = t[e];
-                if (t[e + HBSchema.KIND] == HBSchema.K_FLOOR) { verb = V_DELETE; _id = t[e]; _x = _floorX; _y = _floorY; _z = 0; return; }
+                if (t[e + HBSchema.KIND] == HBSchema.K_FLOOR)
+                {
+                    _x = _floorX; _y = _floorY; _z = 0;
+                    if (change) { verb = V_SPOT; _spot = t[e]; } else { verb = V_DELETE; _id = t[e]; }
+                    return;
+                }
                 if (tool != HBMenu.T_FURNITURE && tool != HBMenu.T_STAIRS)
                 {
                     o = e; k = HBSchema.K_OPENING; ground = false;
@@ -633,10 +656,11 @@ public class HBHand : UdonSharpBehaviour
             else _miss = ground ? "Nothing here to delete." : "Point at what should go.";
             return;
         }
-        if (tool == HBMenu.T_FURNITURE && HBMenu.SetOf(kind) >= 0 && (k != 0 || ground)) { verb = V_SET; return; }
+        if (tool == HBMenu.T_FURNITURE && HBMenu.SetOf(kind) >= 0 && (k == 0 ? ground : k == HBSchema.K_WALL)) { verb = V_SET; return; }
         if (k == 0)
         {
             if (!ground) _miss = "Point at the floor or a wall.";
+            else if (change) { verb = V_SPOT; if (slab && Bare(_hitAt)) _spot = _hitId; }
             else if (draws) verb = V_DRAW;
             else if (tool == HBMenu.T_FURNITURE) verb = V_PIECE;
             else if (tool == HBMenu.T_STAIRS) verb = V_STAIR;
@@ -648,14 +672,13 @@ public class HBHand : UdonSharpBehaviour
             if (tool == HBMenu.T_FURNITURE) { verb = V_PIECE; return; }
             if (tool == HBMenu.T_STAIRS) { verb = V_STAIR; return; }
             _id = t[o];
-            if (!draws) { verb = V_OPEN; OnWall(t, o); return; } // measured on the wall's middle, like the drag: seen from the side its face is up to 100 mm off
+            if (!draws && !change) { verb = V_OPEN; OnWall(t, o); return; } // measured on the wall's middle, like the drag: seen from the side its face is up to 100 mm off
             _end = _freeEnd; // NearJoint has just worked it out
             verb = _end >= 0 ? V_END : V_WALL;
             return;
         }
         if (k == HBSchema.K_OPENING)
         {
-            if (tool == HBMenu.T_STAIRS) { verb = V_STAIR; return; }
             _id = t[o];
             OnWall(t, HBStore.Find(t, t[o + HBSchema.O_WALL]));
             _end = HBPlace.OpeningGrip(t, _id, _x, _y);
@@ -789,8 +812,11 @@ public class HBHand : UdonSharpBehaviour
                 Look(); Target(); Tip();
                 int x = tool == HBMenu.T_DELETE ? 0 : Deletable(); // what X would take is outlined here too
                 view.Mark(0, x, x > 0 ? L_THIN : 0);
-                state = IDLE; verb = V_NONE; _id = 0; _why = ""; _hint = "";
-                if (_line != _builtLine) { _line = _builtLine; _tagDirty = true; }
+                bool menus = Moves() || (verb == V_DRAW && KindOf(_thing) == HBSchema.K_WALL); // what a tap here would do now
+                state = IDLE; verb = V_NONE; _id = 0; _why = "";
+                string more = _builtGone ? (vr ? "Undo, on the bar, brings it back." : "U brings it back.")
+                    : vr ? (menus ? "Pull on it: menu, with Delete." : "Undo, on the bar, takes it back.") : "U takes it back." + (menus ? " Click: menu." : "") + (x > 0 ? " X: delete." : "");
+                if (_line != _builtLine || _hint != more) { _line = _builtLine; _hint = more; _tagDirty = true; }
                 return;
             }
             _built = false;
@@ -845,6 +871,7 @@ public class HBHand : UdonSharpBehaviour
             else if (wall) HBRoom.SnapWall(t, lv, _x, _y, REACH, GRID, _xy);
             else HBRoom.SnapCorner(t, lv, _x, _y, REACH, GRID, _xy);
             _sx = _xy[0]; _sy = _xy[1];
+            if (_only == 1 && drag && !wall) { if (Math.Abs(_sx - _x0) < Math.Abs(_sy - _y0)) _sx = _x0; else _sy = _y0; } // "Wall from here" stays a wall
             return;
         }
         if (!drag)
@@ -910,7 +937,7 @@ public class HBHand : UdonSharpBehaviour
             }
         }
         if (!building) return;
-        if (Time.time < _deafUntil) { Log("no: the house was replaced a moment ago"); return; }
+        if (Time.time < _deafUntil) { Log("no: a click too many, a moment after a choice"); return; }
         if (other) { Say("This hand builds now."); return; }
         if (house.codeField != null && house.codeField.isFocused) return;
         bool closes = menuOpen;
@@ -923,6 +950,13 @@ public class HBHand : UdonSharpBehaviour
         if (state == PINNED)
         {
             Follow();
+            if (_carry)
+            {
+                _second = true; _swallow = false; _onlyDrag = false;
+                Log("press " + Hands() + " puts it down");
+                Hold(PRESSED);
+                return;
+            }
             // near the corner it may become the drag that was meant at first; without one the corner stays pinned
             double px = _x - _x0, py = _y - _y0;
             Vector3 pin = view.transform.TransformPoint(At(_x0, _y0, 0)) - pointer.from;
@@ -945,7 +979,7 @@ public class HBHand : UdonSharpBehaviour
         Snap(false);
         if (NewKey()) Plan(false);
         _second = false; _swallow = false;
-        _onlyDrag = closes;
+        _onlyDrag = closes; _carry = false; _back = -1; _only = 0;
         _x0 = _sx; _y0 = _sy; _rawX = _x; _rawY = _y;
         _pressTip = pointer.from + pointer.dir * _hitDist;
         Grab();
@@ -1024,6 +1058,17 @@ public class HBHand : UdonSharpBehaviour
     private bool StrokePoint()
     {
         int[] t = house.table;
+        if (_carry && verb != V_SLIDE)
+        {
+            // carried things go where the player looks, as new furniture does: to the foot of a wall or onto the floor
+            Look();
+            int c = HBStore.Find(t, _id);
+            if (c < 0 || _board || (_hitId == 0 && !_floor)) return false;
+            bool self = _hitId == _id;
+            _x = self ? t[c + HBSchema.X0] : _hitId > 0 ? _hitX : _floorX; _y = self ? t[c + HBSchema.Y0] : _hitId > 0 ? _hitY : _floorY;
+            _tip = pointer.from + pointer.dir * (_hitId > 0 ? _hitDist : _floorDist);
+            return true;
+        }
         if (verb == V_OPEN || verb == V_EDGE || verb == V_SLIDE)
         {
             int o = HBStore.Find(t, _id);
@@ -1135,8 +1180,9 @@ public class HBHand : UdonSharpBehaviour
         if (!dragged && !_second)
         {
             if (_onlyDrag) { int menu = _parked; _parked = 0; Let(); _parked = menu; Unpark(); return; }
+            if (verb == V_DRAW && KindOf(_thing) == HBSchema.K_WALL) { _id = _thing; OpenMenu(); return; } // a corner of what stands there
             if (verb == V_DRAW) { Hold(PINNED); Again(); Log("pinned"); pointer.Tick(0.03f, 0.5f); return; }
-            if (Moves())
+            if (Moves() || verb == V_SPOT)
             {
                 Log("tap, the aim turned " + Vector3.Angle(_pressDir, pointer.dir).ToString("F1") + " degrees, the hand moved " + (pointer.from - _pressFrom).magnitude.ToString("F2") + " m");
                 OpenMenu();
@@ -1148,8 +1194,11 @@ public class HBHand : UdonSharpBehaviour
             string why = _why;
             Log("plan refused with code " + _code + ", " + VerbName() + (dragged ? ", dragged" : ", tapped"));
             bool still = _code == HBRules.NOTHING && (Moves() || (verb == V_DRAW && _sx == _x0 && _sy == _y0));
-            if (dragged && verb == V_OPEN) why += " To move the wall, choose Build.";
+            if (dragged && verb == V_OPEN) why += " To move the wall, choose Change.";
+            if (_carry && !still) { _second = false; Hold(PINNED); Again(); Refuse(why); return; } // still in hand: the next press may find a better place
+            bool carried = _carry;
             Let();
+            if (carried) Say("Left where it was.");
             if (still) Log("no: back where it was"); else Refuse(why);
             return;
         }
@@ -1158,22 +1207,37 @@ public class HBHand : UdonSharpBehaviour
         if (verb == V_WALL) did += " " + _got[0] + " mm, aimed at " + _sx;
         if (verb == V_PIECE) { _free = _lastTurn; _turn = -1; _step++; }
         _second = false; _manyCount = 0;
-        string built = verb == V_DELETE ? "Deleted" + _line.Substring(6) : verb == V_WALL ? "Wall moved " + M(_got[0]) : verb == V_SLIDE || verb == V_MOVE || verb == V_CLIMB || verb == V_DEVICE ? "Moved" : "Done: " + _line;
+        string built = verb == V_DELETE ? "Deleted" + _line.Substring(6) : verb == V_WALL ? "Wall moved " + M(_got[0]) : verb == V_SLIDE || verb == V_MOVE || verb == V_CLIMB || verb == V_DEVICE ? "Moved" : "Done: " + (verb == V_DRAW ? _line.Substring(4) : _line);
         Hold(HOVER);
         Send(did);
+        Home();
         if (_sent < 0) return;
         Built(built);
+    }
+
+    /// A stroke that began in the menu is over: nothing is carried, and the tool is the one from before.
+    private void Home()
+    {
+        _carry = false; _only = 0;
+        int to = _back;
+        _back = -1;
+        if (to < 0 || to == tool) return;
+        tool = to; kind = _kinds[to];
+        Fresh();
+        Again();
+        bar.Refresh();
     }
 
     /// What was just done, for line 1. It stays until the player aims at something else.
     private void Built(string words)
     {
         _built = true;
-        _builtLine = words + (words.EndsWith(".") ? "" : ".") + (words.StartsWith("Deleted") && !vr ? " U brings it back." : "");
+        _builtGone = words.StartsWith("Deleted");
+        _builtLine = words + (words.EndsWith(".") ? "" : ".");
     }
 
     // Right after an edit the beam still rests on what was just made; a new ghost or a reason there would only confuse.
-    private bool _built;
+    private bool _built, _builtGone;
     private string _builtLine = "";
 
     private void AimAgain()
@@ -1206,6 +1270,18 @@ public class HBHand : UdonSharpBehaviour
         _goUpFrom = 0;
         ClearGhost();
         Again();
+        if (menuOpen)
+        {
+            if (_looking) // the menu goes on with the thing as it looks now
+            {
+                _looking = false;
+                int own = HBStore.Find(house.table, menuId);
+                if (own >= 0) Array.Copy(house.table, own, _menuWas, 0, HBSchema.STRIDE);
+                KeysAgain();
+                _changedAt = -10; _keysChangedAt = -10;
+            }
+            Preview(_menuHover);
+        }
         if (code > HBRules.OK) { pointer.Tick(0.04f, 1f); Log("no: " + house.Reason(code)); }
         if (code != HBRules.OK || from == 0) return;
         int up = HBGeom.LevelAbove(house.table, from);
@@ -1218,6 +1294,7 @@ public class HBHand : UdonSharpBehaviour
         _second = false; _manyCount = 0; _pictureDue = false;
         DropParked("the stroke ended");
         if (stroke) Hold(building ? HOVER : AWAY);
+        Home();
         ClearGhost();
         Again();
     }
@@ -1230,7 +1307,7 @@ public class HBHand : UdonSharpBehaviour
         if (_sameArmed) { _sameArmed = false; Unsay(); return true; }
         if (!stroke && slots != 0) { slots = 0; DropAsk(); Unsay(); Again(); Changed(); return true; }
         if (!stroke) { bool asked = ask; DropAsk(); if (asked) Unsay(); return asked; }
-        if (Busy()) _swallow = true;
+        if (Busy()) _swallow = true; else _deafUntil = 0; // a corner or a thing in hand is given up: the next press is meant
         Let();
         Unsay(); // the ghost is gone: that says it
         Log("cancelled");
@@ -1276,6 +1353,7 @@ public class HBHand : UdonSharpBehaviour
             if (Offered(HBMenu.TAP_TURN)) Choose(HBMenu.TAP_TURN); else Refuse("This does not turn.");
             return;
         }
+        if (_carry) { Say("Put it down first."); return; }
         if (state == PINNED) Cancel();
         AimAgain();
         int by = house.table[HBSchema.GRID_KIND] == HBGrid.HEX ? 30 : 90;
@@ -1310,6 +1388,7 @@ public class HBHand : UdonSharpBehaviour
     {
         if (!building || Busy() || _sent >= 0) return;
         if (menuOpen) { _tileAt = Time.time; Choose(HBMenu.TAP_DELETE); return; }
+        if (_carry) { int held = _id; Cancel(); Log("cmd delete by " + Source()); DeleteThing(held); return; }
         if (state == PINNED) Cancel();
         AimAgain();
         int id = Deletable();
@@ -1351,6 +1430,7 @@ public class HBHand : UdonSharpBehaviour
 
     private Vector3 _pressTip, _menuFrom;
     private float _menuSince;
+    private bool _onFloor, _looking;  // the menu is for a spot of the floor; a new look is on its way to the house
     private int _menuTiles, _menuX, _menuY, _menuHover, _menuBase, _menuLevel;
     private int[] _menuWas, _seenOps;  // the thing as it was tapped, and the edit the player has been shown
     private int[] _keyDelete, _keyTurn; // what X and T would do, as the menu's first line tells it
@@ -1361,11 +1441,19 @@ public class HBHand : UdonSharpBehaviour
     /// The tapped thing and the tapped spot are kept; whatever is chosen acts on them, wherever the beam is by then.
     private void OpenMenu()
     {
-        int id = _id, k = KindOf(id);
+        _onFloor = verb == V_SPOT;
+        int id = _onFloor ? _spot : _id, k = KindOf(id);
         int[] t = house.table;
-        if (k == HBSchema.K_WALL)
+        const int ALWAYS = (1 << HBMenu.TAP_MOVE) | (1 << HBMenu.TAP_DELETE);
+        if (_onFloor)
         {
-            _menuTiles = (1 << HBMenu.TAP_DOOR) | (1 << HBMenu.TAP_WINDOW) | (1 << HBMenu.TAP_DELETE);
+            bool hole = id > 0 && t[HBStore.Find(t, id) + HBSchema.FL_TYPE] == HBSchema.FLOOR_VOID;
+            _menuTiles = (hole ? 0 : (1 << HBMenu.TAP_FURNISH) | (1 << HBMenu.TAP_WALL) | (1 << HBMenu.TAP_ROOM)) | (id > 0 ? 1 << HBMenu.TAP_DELETE : 0);
+            _menuX = HBGrid.Round(_rawX); _menuY = HBGrid.Round(_rawY);
+        }
+        else if (k == HBSchema.K_WALL)
+        {
+            _menuTiles = ALWAYS | (1 << HBMenu.TAP_DOOR) | (1 << HBMenu.TAP_WINDOW) | (1 << HBMenu.TAP_DRAW);
             // straight across to the wall's middle line, so that no other wall is nearer
             int w = HBStore.Find(t, id);
             HBRules.WallDistance(t, w, _rawX, _rawY, _along);
@@ -1373,10 +1461,11 @@ public class HBHand : UdonSharpBehaviour
             _menuX = HBGrid.Round(t[w + HBSchema.X0] + (t[w + HBSchema.X1] - t[w + HBSchema.X0]) * part);
             _menuY = HBGrid.Round(t[w + HBSchema.Y0] + (t[w + HBSchema.Y1] - t[w + HBSchema.Y0]) * part);
         }
-        else if (k == HBSchema.K_ELECTRICAL) _menuTiles = 1 << HBMenu.TAP_DELETE;
-        else _menuTiles = (Turns(id) ? 1 << HBMenu.TAP_TURN : 0) | (1 << HBMenu.TAP_SAME) | (1 << HBMenu.TAP_DELETE);
+        else if (k == HBSchema.K_ELECTRICAL) _menuTiles = ALWAYS;
+        else _menuTiles = ALWAYS | (Turns(id) ? 1 << HBMenu.TAP_TURN : 0) | (HBMenu.Looks(t, HBStore.Find(t, id)) > 1 ? 1 << HBMenu.TAP_LOOK : 0) | (1 << HBMenu.TAP_SAME);
         if (_menuWas == null) { _menuWas = new int[HBSchema.STRIDE]; _seenOps = HBEdit.NewBatch(HBEdit.MAX_OPS); _keyDelete = HBEdit.NewBatch(HBEdit.MAX_OPS); _keyTurn = HBEdit.NewBatch(HBEdit.MAX_OPS); }
-        Array.Copy(t, HBStore.Find(t, id), _menuWas, 0, HBSchema.STRIDE);
+        if (id > 0) Array.Copy(t, HBStore.Find(t, id), _menuWas, 0, HBSchema.STRIDE);
+        _looking = false;
         _menuBase = t[HBSchema.BASELINE]; _menuLevel = house.level; _changedAt = -10; _keysChangedAt = -10;
         Let();
         Unsay();
@@ -1384,7 +1473,7 @@ public class HBHand : UdonSharpBehaviour
         _menuSince = Time.time; _menuFrom = Networking.LocalPlayer.GetPosition();
         state = IDLE; verb = V_NONE; _id = id; _thing = 0;
         tap.Open(_pressTip, pointer.eye, pointer.look, pointer.from, pointer.dir, vr, _menuTiles);
-        Log("menu for " + HBSchema.KindName(k) + " " + id);
+        Log("menu for " + (id > 0 ? HBSchema.KindName(k) + " " + id : "the floor"));
         pointer.Tick(0.03f, 0.5f);
         _menuHover = -1;
         KeysAgain();
@@ -1412,7 +1501,7 @@ public class HBHand : UdonSharpBehaviour
     /// press was: a drag closes it, a tap closes it too, but not the second tap of a double click.
     private void Park()
     {
-        int id = menuId;
+        int id = menuId > 0 ? menuId : -1;
         LeaveMenu();
         ClearGhost();
         _parked = id;
@@ -1422,7 +1511,7 @@ public class HBHand : UdonSharpBehaviour
     {
         if (_parked == 0) return;
         if (Time.time - _menuSince > 0.35f) { DropParked("a press beside it"); return; }
-        menuOpen = true; menuId = _parked; _parked = 0;
+        menuOpen = true; menuId = Math.Max(0, _parked); _parked = 0;
         state = IDLE; verb = V_NONE; _id = menuId; _thing = 0; _menuHover = -1;
         _seenOps[0] = 0;
         MenuAgain(); // the house may have changed in the meantime
@@ -1440,8 +1529,8 @@ public class HBHand : UdonSharpBehaviour
     private bool Stale()
     {
         int[] t = house.table;
-        int o = HBStore.Find(t, menuId);
-        if (t[HBSchema.BASELINE] == _menuBase && house.level == _menuLevel && o >= 0 && HBStore.Same(t, o, _menuWas, 0)) return false;
+        int o = menuId > 0 ? HBStore.Find(t, menuId) : -1;
+        if (t[HBSchema.BASELINE] == _menuBase && house.level == _menuLevel && (menuId == 0 || (o >= 0 && (_looking || HBStore.Same(t, o, _menuWas, 0))))) return false;
         CloseMenu("the thing changed");
         Refuse("Someone else changed that.");
         return true;
@@ -1495,7 +1584,9 @@ public class HBHand : UdonSharpBehaviour
     private void PlanTile(int tile)
     {
         _ops[0] = 0; _code = HBRules.NOTHING;
+        if (menuId == 0) return; // over bare floor every tile only begins something
         if (tile == HBMenu.TAP_TURN) PlanTurn(menuId);
+        else if (tile == HBMenu.TAP_LOOK) _code = HBMenu.NextLook(house.table, _ops, menuId);
         else if (tile == HBMenu.TAP_DELETE) _code = HBRoom.Delete(house.table, _ops, menuId);
         else if (tile == HBMenu.TAP_DOOR || tile == HBMenu.TAP_WINDOW)
         {
@@ -1516,18 +1607,27 @@ public class HBHand : UdonSharpBehaviour
         if (tile < 0)
         {
             string what = DeleteWords(t);
-            _line = what.Length > 8 ? what.Substring(7, 1).ToUpper() + what.Substring(8) : "";
+            _line = _onFloor && !Offered(HBMenu.TAP_FURNISH) ? "Hole in the floor" : _onFloor ? "What goes here?" : what.Length > 8 ? what.Substring(7, 1).ToUpper() + what.Substring(8) : "";
             _hint = vr ? "Pull on a tile. Beside it: close." : "Click a tile. Beside it: close.";
             return;
         }
         _line = tile == HBMenu.TAP_DELETE ? DeleteWords(t) : HBMenu.TapName(tile);
-        if (tile == HBMenu.TAP_SAME) return;
+        if (tile == HBMenu.TAP_MOVE) _hint = "Then " + (vr ? "pull" : "click") + " where it should go.";
+        if (tile == HBMenu.TAP_WALL || tile == HBMenu.TAP_ROOM || tile == HBMenu.TAP_DRAW) _hint = "Then " + (vr ? "pull" : "click") + (tile == HBMenu.TAP_WALL ? " at its other end." : " at the other corner.");
+        if (tile == HBMenu.TAP_FURNISH) _hint = "Choose on the bar, then " + (vr ? "pull." : "click.");
+        if (tile == HBMenu.TAP_SAME || _hint.Length > 0) return;
         PlanTile(tile);
         Array.Copy(_ops, _seenOps, HBEdit.OpAt(_ops[0]));
         if (_code == HBRules.OK) _code = HBEdit.Try(t, _ops, Scratch(), _tryOps, _tryUndo);
         if (_code == HBRules.OK)
         {
-            if (tile != HBMenu.TAP_DELETE) Ghosts(_tryOps, _scratch, L_GOOD);
+            if (tile == HBMenu.TAP_LOOK) // no ghost: the thing itself changes with each press, and shows better what it looks like
+            {
+                int o = HBStore.Find(t, menuId);
+                _line = "Look: " + HBMenu.LookName(t, o) + ", " + (HBMenu.LookOf(t, o) + 1) + " of " + HBMenu.Looks(t, o);
+                _hint = vr ? "Pull: the next one." : "Click: the next one.";
+            }
+            else if (tile != HBMenu.TAP_DELETE) Ghosts(_tryOps, _scratch, L_GOOD);
             int r = tile == HBMenu.TAP_DOOR || tile == HBMenu.TAP_WINDOW ? OpeningIn() : -1;
             if (r >= 0) _line = OpeningWords(_scratch, r);
         }
@@ -1541,6 +1641,8 @@ public class HBHand : UdonSharpBehaviour
         Log("menu: " + HBMenu.TapName(tile));
         if (_dirty) Recount(); // looks at the thing again, and at what the tile would do
         if (!menuOpen) return;
+        if (!Offered(tile)) { Refuse(tile == HBMenu.TAP_DELETE ? "Nothing here to delete." : "That does not go here."); return; }
+        if (_sent >= 0) { Say("One moment."); return; }
         if ((tile == _menuHover ? _changedAt : _keysChangedAt) > _tileAt - 0.3f)
         {
             // it would do something else than what stood there when the player decided
@@ -1549,6 +1651,24 @@ public class HBHand : UdonSharpBehaviour
             return;
         }
         if (tile == HBMenu.TAP_SAME) { CloseMenu("chosen"); Same(id); bar.Refresh(); return; }
+        if (tile == HBMenu.TAP_MOVE) { CloseMenu("chosen"); Carry(id); return; }
+        if (tile == HBMenu.TAP_WALL || tile == HBMenu.TAP_ROOM || tile == HBMenu.TAP_DRAW) { CloseMenu("chosen"); DrawFrom(tile == HBMenu.TAP_WALL ? 1 : tile == HBMenu.TAP_ROOM ? 2 : 0); return; }
+        if (tile == HBMenu.TAP_FURNISH)
+        {
+            CloseMenu("chosen");
+            SetTool(HBMenu.T_FURNITURE);
+            _deafUntil = Time.time + DOUBLE;
+            Say(vr ? "Pull to place it. The bar has the others." : "Click to place it. E and Q: others.");
+            bar.Refresh();
+            return;
+        }
+        if (tile == HBMenu.TAP_LOOK)
+        {
+            PlanTile(tile);
+            _looking = true; _menuSince = Time.time; // the menu stays, for the next look
+            if (!Quick("look")) { _looking = false; Preview(_menuHover); }
+            return;
+        }
         PlanTile(tile);
         string words = tile == HBMenu.TAP_DELETE ? "Deleted" + DeleteWords(house.table).Substring(6) : "Turned";
         Hold(state); // what was done stays named until the aim leaves this spot
@@ -1560,6 +1680,51 @@ public class HBHand : UdonSharpBehaviour
         Built(r >= 0 ? "Done: " + OpeningWords(_scratch, r) : words);
     }
 
+    const float DOUBLE = 0.35f; // the second half of a double click on a tile must not end what the tile has just begun
+
+    /// Move: the thing follows the beam with no trigger held, and the next press puts it down.
+    private void Carry(int id)
+    {
+        int[] t = house.table;
+        int o = HBStore.Find(t, id), k = KindOf(id);
+        if (o < 0) { Refuse(house.Reason(HBRules.NO_SUCH_ID)); return; }
+        verb = k == HBSchema.K_WALL ? V_WALL : k == HBSchema.K_OPENING ? V_SLIDE : k == HBSchema.K_FURNITURE ? V_MOVE : k == HBSchema.K_STAIR ? V_CLIMB : V_DEVICE;
+        _id = id; _thing = id; _end = -1; _spot = 0;
+        _x = t[o + HBSchema.X0]; _y = t[o + HBSchema.Y0]; _z = 0; _rawX = _x; _rawY = _y;
+        Grab();
+        _tilt = 0; _planeZ = 0; _grabX = 0; _grabY = 0; // its middle, or the line of the wall, comes to where the beam is
+        _x0 = UNSET + 2; _y0 = UNSET + 2;
+        _carry = true;
+        Wait();
+        Log("carries " + HBSchema.KindName(k) + " " + id);
+    }
+
+    /// The first corner of a room or wall at the tapped spot, as if it had been pinned with Build.
+    private void DrawFrom(int only)
+    {
+        int from = tool;
+        SetTool(HBMenu.T_BUILD);
+        SetKind(HBMenu.B_ROOM);
+        _back = from; _only = only;
+        verb = V_DRAW; _id = 0; _thing = 0; _end = -1;
+        _x = _menuX; _y = _menuY; _z = 0;
+        Snap(false);
+        _x0 = _sx; _y0 = _sy; _rawX = _x; _rawY = _y;
+        Grab();
+        Wait();
+        Log("pinned from the menu");
+        bar.Refresh();
+    }
+
+    private void Wait()
+    {
+        _second = false; _onlyDrag = false; _swallow = false; _namedAt = -10;
+        _deafUntil = Time.time + DOUBLE;
+        Hold(PINNED);
+        Again();
+        pointer.Tick(0.03f, 0.5f);
+    }
+
     private string OpeningWords(int[] t, int o) { return OpeningName(t[o + HBSchema.O_TYPE]) + " " + (t[o + HBSchema.O_WIDTH] * 0.001).ToString("F2") + " m"; }
 
     // ---------------------------------------------------------------- the plan: the only place where strokes ask the kernel for edits
@@ -1569,7 +1734,7 @@ public class HBHand : UdonSharpBehaviour
         float from = Time.realtimeSinceStartup;
         int[] t = house.table;
         int lv = house.level, o = _id > 0 ? HBStore.Find(t, _id) : -1;
-        _why = verb == V_NONE ? _miss : "";
+        _why = verb == V_NONE ? _miss : verb == V_SPOT && drag ? "To draw a room or a wall, choose Build." : "";
         _ops[0] = 0; _code = HBRules.NOTHING; _got[0] = 0;
         bool start = drag && _sx == _x0 && _sy == _y0;
         switch (verb)
@@ -1651,7 +1816,8 @@ public class HBHand : UdonSharpBehaviour
     private void PlanDraw(int[] t, int lv)
     {
         bool flat = _sx == _x0 || _sy == _y0;
-        if (kind == HBMenu.B_SLANTED || (kind == HBMenu.B_ROOM && (flat || t[HBSchema.GRID_KIND] == HBGrid.HEX))) _code = HBRoom.Wall(t, _ops, lv, _x0, _y0, _sx, _sy, -1);
+        if (_only == 2 && flat) { _code = HBRules.BAD_SIZE; _why = "Go further in both directions."; }
+        else if (kind == HBMenu.B_SLANTED || (kind == HBMenu.B_ROOM && (flat || t[HBSchema.GRID_KIND] == HBGrid.HEX))) _code = HBRoom.Wall(t, _ops, lv, _x0, _y0, _sx, _sy, -1);
         else if (kind == HBMenu.B_ROOM) _code = HBRoom.Room(t, _ops, lv, _x0, _y0, _sx, _sy);
         else if (flat) { _code = HBRules.BAD_SIZE; _why = "Drag from corner to corner."; }
         else _code = HBRoom.Floor(t, _ops, lv, Math.Min(_x0, _sx), Math.Min(_y0, _sy), Math.Max(_x0, _sx), Math.Max(_y0, _sy), kind == HBMenu.B_HOLE ? HBSchema.FLOOR_VOID : HBSchema.FLOOR_SOLID);
@@ -1830,7 +1996,7 @@ public class HBHand : UdonSharpBehaviour
     /// Which way a grabbed thing can go.
     private void Arrow(int[] t)
     {
-        int o = _id > 0 && state != DRAGGING ? HBStore.Find(t, _id) : -1;
+        int o = _id > 0 && state != DRAGGING && !_carry ? HBStore.Find(t, _id) : -1;
         double ax = 0, ay = 0;
         bool both = verb != V_END;
         if (o >= 0 && verb == V_STRETCH) { ax = -HBStore.Sin(t[o + HBSchema.U_ROT]); ay = HBStore.Cos(t[o + HBSchema.U_ROT]); }
@@ -1894,6 +2060,7 @@ public class HBHand : UdonSharpBehaviour
             case V_DELETE: return "delete";
             case V_HOUSE: return "house item";
             case V_DEVICE: return "move device";
+            case V_SPOT: return "menu";
             default: return "nothing";
         }
     }
@@ -1909,10 +2076,11 @@ public class HBHand : UdonSharpBehaviour
             case V_DRAW:
                 double dx = _sx - _x0, dy = _sy - _y0;
                 bool wall = kind == HBMenu.B_SLANTED || (kind == HBMenu.B_ROOM && (dx == 0 || dy == 0 || t[HBSchema.GRID_KIND] == HBGrid.HEX));
-                if (!drag) _hint = kind == HBMenu.B_ROOM ? "Hold and drag a room. Straight = wall." : kind == HBMenu.B_SLANTED ? "Hold and drag along the wall." : "Hold and drag corner to corner.";
-                else if (wall) s = "Wall " + M(Math.Sqrt(dx * dx + dy * dy));
-                else s = (kind == HBMenu.B_FLOOR ? "Floor " : kind == HBMenu.B_HOLE ? "Hole " : "Room ") + (Math.Abs(dx) * 0.001).ToString("F1") + " x " + M(dy);
-                if (state == PINNED) { _hint = click + " the other corner, or drag."; if (dx == 0 && dy == 0) s = "First corner"; }
+                if (!drag && KindOf(_thing) == HBSchema.K_WALL) _hint = "Drag: draw from this wall. " + click + ": menu.";
+                else if (!drag) _hint = kind == HBMenu.B_ROOM ? "Hold and drag a room. Straight = wall." : kind == HBMenu.B_SLANTED ? "Hold and drag along the wall." : "Hold and drag corner to corner.";
+                else if (wall) s = "New wall " + M(Math.Sqrt(dx * dx + dy * dy));
+                else s = (kind == HBMenu.B_FLOOR ? "New floor " : kind == HBMenu.B_HOLE ? "New hole " : "New room ") + (Math.Abs(dx) * 0.001).ToString("F1") + " x " + M(dy);
+                if (state == PINNED) { _hint = click + (_only == 1 ? " its other end." : _only == 2 ? " the other corner." : " the other corner, or drag."); if (dx == 0 && dy == 0) s = "First corner"; }
                 else if (_wallCount == 0 && !_sawAbove && !drag) { s = _hint; _hint = vr ? "Tile: From above" : "F: look from above"; }
                 break;
             case V_WALL: s = drag && _got[0] != 0 ? "Move wall " + M(_got[0]) : "Drag to move this wall"; break;
@@ -1938,6 +2106,11 @@ public class HBHand : UdonSharpBehaviour
             case V_CLIMB: s = "Drag to move these stairs"; break;
             case V_DEVICE: int d = t[o + HBSchema.R_TYPE]; s = "Drag to move this " + (d == HBSchema.EL_OUTLET ? "outlet" : d == HBSchema.EL_SWITCH ? "switch" : d == HBSchema.EL_LIGHT ? "light" : "panel"); break;
             case V_DELETE: s = DeleteWords(t); break;
+            case V_SPOT:
+                bool hole = _spot > 0 && t[HBStore.Find(t, _spot) + HBSchema.FL_TYPE] == HBSchema.FLOOR_VOID;
+                s = drag ? "Nothing here to move" : hole ? "Hole in the floor" : "Floor";
+                if (!drag) _hint = click + (hole ? ": menu." : ": furniture, a wall or a room here.");
+                break;
             case V_HOUSE:
                 if (slots > 0) s += slot >= HBMenu.SLOTS ? ": before last change" : ": slot " + (slot + 1) + ((slotsFull & (1 << slot)) != 0 ? ", full" : ", empty");
                 _hint = vr ? "Pull on its tile." : slots > 0 ? "Click to do it. E: other slot." : "Click to do it. E: others.";
@@ -1945,6 +2118,11 @@ public class HBHand : UdonSharpBehaviour
             default: _hint = _why; break;
         }
         if (Moves()) _hint = drag ? "" : vr ? "Pull: menu." : "Click: menu. X: delete." + (Turnable() ? " T: turn." : "");
+        if (_carry)
+        {
+            if (s.StartsWith("Drag to ")) s = s.Substring(8, 1).ToUpper() + s.Substring(9);
+            _hint = vr ? "Pull to put it down. Grip: leave it." : "Click to put it down. Right button: leave it.";
+        }
         _line = s;
         _tagDirty = true;
     }
@@ -2037,11 +2215,11 @@ public class HBHand : UdonSharpBehaviour
         if (building)
         {
             a = !named ? _line : tool == HBMenu.T_FURNITURE || kind > 0 ? HBMenu.ToolName(tool) + ": " + KindWords() : "Tool: " + HBMenu.ToolName(tool);
-            bool hint = menuOpen || verb == V_NONE && !_built || verb == V_HOUSE || state == PINNED || Moves() || _hints[tool] < 2;
+            bool hint = menuOpen || verb == V_NONE && !_built || verb == V_HOUSE || verb == V_SPOT || _built || _carry || state == PINNED || Moves() || _hints[tool] < 2;
             if (b.Length == 0) b = _why;
             if (b.Length == 0) b = empty;
             if (b.Length == 0 && !menuOpen && _steep && _steepUntil > 0) b = "Step back to reach what is below you.";
-            if (b.Length == 0 && !stroke && !_built && _thing > 0 && (tool == HBMenu.T_BUILD || tool == HBMenu.T_HOUSE)) b = flow.Tip(_thing); // what feng shui minds about it
+            if (b.Length == 0 && !stroke && !_built && _thing > 0 && (tool == HBMenu.T_CHANGE || tool == HBMenu.T_BUILD || tool == HBMenu.T_HOUSE)) b = flow.Tip(_thing); // what feng shui minds about it
             if (b.Length == 0 && hint) b = _hint;
         }
         else if (house.table == null || house.level == 0) a = _line;
@@ -2086,6 +2264,13 @@ public class HBHand : UdonSharpBehaviour
             }
             if (t[o + HBSchema.LEVEL] != house.level || _emptyCount >= _empties.Length) continue;
             if ((k == HBSchema.K_OPENING && t[o + HBSchema.O_TYPE] == HBSchema.OP_PASSAGE) || (k == HBSchema.K_FLOOR && t[o + HBSchema.FL_TYPE] == HBSchema.FLOOR_VOID)) { _empties[_emptyCount] = o; _emptyCount++; }
+        }
+        if (t[HBSchema.BASELINE] != _houseIs)
+        {
+            // a new referee renumbers the house too, but it is the same house then, and has been edited
+            bool other = _houseIs == UNSET || t[HBSchema.REVISION] <= 1;
+            _houseIs = t[HBSchema.BASELINE];
+            if (other) Meets();
         }
         Changed();
         Again();

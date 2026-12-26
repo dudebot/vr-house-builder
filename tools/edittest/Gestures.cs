@@ -69,6 +69,7 @@ static class Gestures
             case 95: id = Pick(t, r, K_FURNITURE); return ($"FurnitureTurn {id}", HBPlace.FurnitureTurn(t, ops, id, 90));
             case 96: id = Pick(t, r, K_FURNITURE); return r.Next(2) == 0 ? ($"FurnitureSize {id}", HBPlace.FurnitureSize(t, ops, id, r.Next(3000), r.Next(1200), 0)) : ($"FurnitureStretch {id} {x:F0},{y:F0}", HBPlace.FurnitureStretch(t, ops, id, r.Next(2), x, y));
             case 97: return ($"Stair {at}", HBPlace.Stair(t, ops, lv, x, y, r.Next(-1, 24) * 15 is var d && d < 0 ? -1 : d));
+            case 98 when r.Next(2) == 0: id = Pick(t, r, r.Next(2) == 0 ? K_FURNITURE : K_OPENING); type = r.Next(9); return HBStore.Find(t, id) is var h && h >= 0 && t[h + KIND] == K_OPENING ? ($"OpeningStyle {id} {type}", HBPlace.OpeningStyle(t, ops, id, type)) : ($"FurnitureStyle {id} {type}", HBPlace.FurnitureStyle(t, ops, id, type));
             case 98: id = Pick(t, r, K_STAIR); return ($"StairMove {id} {at}", HBPlace.StairMove(t, ops, id, x, y, -1));
             default:
                 if (r.Next(2) == 0) { ops[0] = 0; int o = HBEdit.Add(ops, 1, 0, K_ELECTRICAL, lv); ops[o + X0] = ops[o + R_X1] = HBGrid.Round(x); ops[o + Y0] = ops[o + R_Y1] = HBGrid.Round(y); ops[o + R_Z0] = ops[o + R_Z1] = 400; ops[o + R_TYPE] = 1 + r.Next(3); ops[o + R_AUTO] = r.Next(2); return ($"Device {at}", Math.Abs(x) > 29000 ? 3 : 0); }
@@ -102,14 +103,14 @@ static class Promises
             int open0 = Open(before, 4), open1 = Open(t, 9);
             if (open1 > open0) return $"loose wall ends: {open0} before, {open1} after";
         }
-        if (name is "Furniture" or "FurnitureMove" or "FurnitureSpan" or "FurnitureTurn" or "FurnitureStretch" or "FurnitureSize")
+        if (name is "Furniture" or "FurnitureMove" or "FurnitureSpan" or "FurnitureTurn" or "FurnitureStretch" or "FurnitureSize" or "FurnitureStyle")
             foreach (int f in All(t, K_FURNITURE))
             {
                 int was = HBStore.Find(before, t[f]); if (t[f + U_TYPE] == FU_RUG || was >= 0 && HBStore.Same(before, was, t, f)) continue;
                 var me = Box(t, f);
                 foreach (int o in walls.Concat(All(t, K_FURNITURE)).Concat(All(t, K_STAIR)))
                 {
-                    if (o == f || t[o + LEVEL] != t[f + LEVEL] || t[o + KIND] == K_FURNITURE && t[o + U_TYPE] == FU_RUG) continue;
+                    if (o == f || t[o + LEVEL] != t[f + LEVEL] || t[o + KIND] == K_FURNITURE && (t[o + U_TYPE] == FU_RUG || !SameHeight(t, f, o))) continue;
                     double deep = Overlap(me, Box(t, o)); if (deep > 12 && !(was >= 0 && HBStore.Find(before, t[o]) is var q && q >= 0 && Overlap(Box(before, was), Box(before, q)) > 12)) return $"furniture {t[f]} stands {deep:F0} mm in {KindName(t[o + KIND])} {t[o]}";
                 }
             }
@@ -123,6 +124,13 @@ static class Promises
         if (t[o + KIND] == K_STAIR) { double c = Math.Cos(R(t[o + S_DIR])), s = Math.Sin(R(t[o + S_DIR])), h = t[o + S_RUN] / 2.0; return (t[o + X0] + c * h, t[o + Y0] + s * h, c, s, h, t[o + S_WIDTH] / 2.0); }
         return (t[o + X0], t[o + Y0], Math.Cos(R(t[o + U_ROT])), Math.Sin(R(t[o + U_ROT])), t[o + U_D] / 2.0, t[o + U_W] / 2.0);
     }
+    // a cabinet on the wall may be over a counter: only what shares some height can be in the way
+    static bool SameHeight(int[] t, int a, int b)
+    {
+        int la = HBProps.MountAt(t, a), lb = HBProps.MountAt(t, b);
+        return la < lb + t[b + U_H] && lb < la + t[a + U_H];
+    }
+
     static double Overlap((double x, double y, double ux, double uy, double a, double b) p, (double x, double y, double ux, double uy, double a, double b) q)
     {
         double least = 1e9;

@@ -191,8 +191,10 @@ public static class HBPictures
         _t = HBStore.Create(1000, 0, 500); _id = 0;
         int lv = Rec(HBSchema.K_LEVEL, 0, 0, 2440, 300);
         Rec(HBSchema.K_LEVEL, 0, 2740, 2440, 300);
-        Rec(HBSchema.K_FLOOR, lv, -1000, -1000, 21000, 33000, 0, 0, 0);
         string[] names = Words(HBSchema.K_FURNITURE, HBSchema.U_TYPE);
+        int sizes = 2000 + (names.Length + 4) / 5 * 5500; // the row of other sizes, after the last of the types
+        Rec(HBSchema.K_FLOOR, lv, -1000, -1000, 21000, 33000, 0, 0, 0);
+        Rec(HBSchema.K_FLOOR, lv, -1000, 33000, 21000, sizes + 3500, 0, 0, 0);
         int first = _id + 1;
         // rows of five, fronts to the camera (towards -y); a desk is seen from the chair
         for (int i = 0; i < names.Length; i++)
@@ -206,8 +208,8 @@ public static class HBPictures
         foreach (var m in more)
         {
             at += m.w / 2;
-            Rec(HBSchema.K_FURNITURE, lv, at, 29500, 270, m.type, m.w, m.d, HBSchema.FurnitureSize(m.type, 2));
-            Label(names[m.type] + " " + m.w, at, 29500 - m.d / 2 - 550  , 170);
+            Rec(HBSchema.K_FURNITURE, lv, at, sizes, 270, m.type, m.w, m.d, HBSchema.FurnitureSize(m.type, 2));
+            Label(names[m.type] + " " + m.w, at, sizes - m.d / 2 - 550, 170);
             at += m.w / 2 + 900;
         }
         // a wall with one opening of each type, a wall with the devices, a stair
@@ -237,7 +239,7 @@ public static class HBPictures
         for (int row = 0; row * 5 < names.Length; row++)
             for (int half = 0; half < 2; half++)
                 Shot("plot-row" + (row + 1) + (half == 0 ? "a" : "b"), P(half == 0 ? 2950 : 9700, 1500 + row * 5500 - 4300, 1600), P(half == 0 ? 2950 : 9700, 1500 + row * 5500, 700), 55);
-        Shot("plot-sizes", P(5500, 24300, 1700), P(5500, 29500, 500), 65);
+        Shot("plot-sizes", P(5500, sizes - 5200, 1700), P(5500, sizes, 500), 65);
         Shot("plot-openings", P(17600, -2300, 1600), P(17600, 3000, 1300), 60);
         Shot("plot-openings-behind", P(17600, 7300, 1600), P(17600, 3000, 1300), 65);
         Shot("plot-devices", P(17000, 5000, 1600), P(17000, 8000, 1500), 60);
